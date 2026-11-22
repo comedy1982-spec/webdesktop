@@ -1,5 +1,4 @@
 #!/bin/sh
-# macOS / Linux: 이 폴더를 http://localhost:8000 으로 띄움
+# macOS / Linux: 웹 데스크톱을 http://localhost:8000 으로 띄움 (ECU ALM 은 바탕화면에서 켜짐)
 cd "$(dirname "$0")"
-( sleep 2; (open http://localhost:8000/ 2>/dev/null || xdg-open http://localhost:8000/) >/dev/null 2>&1 ) &
-python3 -m http.server 8000 --bind 127.0.0.1
+exec python3 launcher.py "$@"

@@ -145,6 +145,10 @@
   .alm .hint { font-size: 12.5px; color: #94a3b8; }
   .alm .addr { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; color: #e2e8f0; font-size: 14px; outline: none; user-select: text; }
   .alm .addr:focus { border-color: #60a5fa; }
+  .alm .cfg { display: flex; flex-direction: column; gap: 8px; }
+  .alm .cfg[hidden], .alm [hidden] { display: none; }
+  .alm .go { border: 0; cursor: pointer; font-size: 14px; }
+  .alm .log { background: #020617; color: #94a3b8; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; user-select: text; }
   .alm .cmd { display: flex; gap: 8px; align-items: center; background: #020617; border-radius: 8px; padding: 8px 10px; }
   .alm .cmd code { flex: 1; color: #a7f3d0; font-size: 13px; user-select: text; }
   .alm .cmd button { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 4px 10px; cursor: pointer; font-size: 12px; }
@@ -537,6 +541,7 @@ function mountTerminal(root) {
         "  ls                 설치된 앱 목록",
         "  open <앱>          앱 실행   (예: open calc, open 메모장, open sheet, open alm)",
         "  web <주소>         브라우저 창으로 열기 (예: web localhost:8765)",
+        "  alm start|stop|status   ECU ALM 서버 켜기·끄기·상태 (내 PC에서 실행 시)",
         "  calc <수식>        바로 계산 (예: calc (3+4)*2)",
         "  memo <내용>        새 메모 만들고 메모장 열기",
         "  notes              메모 목록 보기",
@@ -580,6 +585,24 @@ function mountTerminal(root) {
       const pid = Number(args[0]);
       WM.wins.has(pid) ? WM.focus(pid) : print(`pid 없음: ${args[0] ?? ""}`, "err");
     },
+    async alm(args) {
+      const sub = args[0] || "open";
+      if (sub === "open") return commands.open(["alm"]);
+      if (!IS_LOCAL) return print("alm start/stop/status 는 내 PC에서 start_web_desktop 으로 열었을 때만 됩니다.", "err");
+      try {
+        if (sub === "status") {
+          const s = await Launcher.status();
+          if (!s) return print("런처 없음 (launcher.py 로 실행하세요)", "err");
+          print(`상태: ${s.state}${s.message ? " - " + s.message : ""}\n주소: ${s.url}\n폴더: ${s.alm_dir || "(못 찾음)"}`);
+        } else if (sub === "start") {
+          const r = await Launcher.post("start");
+          r.ok ? print("ECU ALM 켜는 중… ('alm status' 로 확인)", "dim") : print(r.error, "err");
+        } else if (sub === "stop") {
+          const r = await Launcher.post("stop");
+          r.ok ? print("ECU ALM 종료됨", "dim") : print(r.error, "err");
+        } else print("사용법: alm [open|start|stop|status]", "err");
+      } catch { print("런처에 연결할 수 없음", "err"); }
+    },
     web(args) {
       const pid = WM.open("browser", { url: args[0] || "" });
       print(`브라우저 실행 (pid ${pid})`, "dim");
@@ -617,12 +640,84 @@ function mountTerminal(root) {
    - 이 페이지를 로컬에서 열면 창 안에 ALM 을 바로 띄움(iframe)
    - claude.ai 같은 외부 주소에서는 iframe 이 막혀 있으니 새 탭으로 열기
    ========================================================= */
-function mountAlm(root) {
-  if (IS_LOCAL) {
-    // 로컬(http://localhost)에서 열었으면 창 안에 ECU ALM 을 바로 띄움
-    root.innerHTML = `<iframe src="${store.get("webdesktop.almUrl", "") || ALM_URL}" style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
-    return;
+/* 런처(launcher.py)와 통신: ECU ALM 서버 상태 확인 · 켜기 · 끄기 */
+const Launcher = {
+  async status() {
+    try {
+      const r = await fetch("/api/alm/status", { cache: "no-store" });
+      return r.ok ? await r.json() : null;          // null = 런처 없음 (http.server 등으로 띄운 경우)
+    } catch { return null; }
+  },
+  async post(path, body = {}) {
+    const r = await fetch("/api/alm/" + path, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body),
+    });
+    return r.json();
+  },
+};
+
+// 로컬: ALM 이 꺼져 있으면 런처로 켜고, 켜지면 창 안에 띄움
+function mountAlmLocal(root) {
+  let alive = true, timer;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">
+        <div class="logo" style="background:#1F5FBF">${APPS.alm.glyph}</div>
+        <div><b>ECU ALM</b><small class="st">상태 확인 중…</small></div>
+      </div>
+      <div class="cfg" hidden>
+        <label class="hint">ECU ALM 폴더 경로 (ecualm 폴더와 pyproject.toml 이 있는 폴더)</label>
+        <input class="addr dir" placeholder="예: C:\\work\\Alm" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 실행</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 시도</button>
+      <pre class="log" hidden></pre>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir"),
+        retry = root.querySelector(".retry"), log = root.querySelector(".log");
+
+  const show = url => {
+    root.innerHTML = `<iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
+  };
+
+  async function poll() {
+    if (!alive) return;
+    const s = await Launcher.status();
+    if (!alive) return;
+    if (!s) {                                    // 런처 없이 띄운 경우: 예전처럼 주소로 바로 열기
+      return show(store.get("webdesktop.almUrl", "") || ALM_URL);
+    }
+    if (s.state === "running") return show(s.url);
+    st.textContent = s.message || { stopped: "꺼져 있음", starting: "켜는 중…", installing: "설치 중…" }[s.state] || s.state;
+    log.hidden = !(s.state === "installing" || s.state === "error") || !s.log;
+    log.textContent = s.log;
+    log.scrollTop = log.scrollHeight;
+    if (s.state === "error") {
+      retry.hidden = false;
+      if (!s.alm_dir) { cfg.hidden = false; retry.hidden = true; }
+      return;
+    }
+    if (s.state === "stopped") {
+      const r = await Launcher.post("start");
+      if (!r.ok) { st.textContent = r.error; cfg.hidden = false; return; }
+    }
+    timer = setTimeout(poll, 1000);
   }
+
+  retry.onclick = () => { retry.hidden = true; Launcher.post("start").then(poll); };
+  root.querySelector(".save").onclick = async () => {
+    const r = await Launcher.post("config", { alm_dir: dir.value });
+    if (!r.ok) { st.textContent = r.error; return; }
+    cfg.hidden = true;
+    await Launcher.post("start");
+    poll();
+  };
+  poll();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
+function mountAlm(root) {
+  if (IS_LOCAL) return mountAlmLocal(root);
   const stages = ["SYS.1", "SYS.2", "SYS.3", "SWE.1", "SWE.2", "SWE.3", "SWE.4", "SWE.5", "SWE.6", "SYS.4", "SYS.5"];
   root.innerHTML = `
     <div class="alm">

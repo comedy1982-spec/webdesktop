@@ -1,2 +1,5 @@
 .DS_Store
 Thumbs.db
+alm.log
+launcher.json
+__pycache__/

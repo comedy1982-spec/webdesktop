@@ -17,10 +17,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem Open the browser after the server has started
-start "" cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:8000/"
-
-echo  Close this window to stop Web Desktop.
-echo  (Run ECU ALM separately with run_windows.bat - http://localhost:8765)
+rem launcher.py serves Web Desktop on http://localhost:8000, opens the browser,
+rem and starts/stops ECU ALM when you open it from the desktop.
+echo  Close this window to stop Web Desktop (ECU ALM started from it stops too).
 echo.
-python -m http.server 8000 --bind 127.0.0.1
+python "%~dp0launcher.py" %*
+pause
