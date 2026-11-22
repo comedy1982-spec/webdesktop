@@ -145,6 +145,8 @@
   .alm .hint { font-size: 12.5px; color: #94a3b8; }
   .alm .addr { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; color: #e2e8f0; font-size: 14px; outline: none; user-select: text; }
   .alm .addr:focus { border-color: #60a5fa; }
+  .almtab { position: absolute; right: 10px; bottom: 10px; padding: 5px 10px; border-radius: 6px; background: rgba(15,23,42,.75); color: #fff; font-size: 12px; text-decoration: none; opacity: .55; }
+  .almtab:hover { opacity: 1; }
   .alm .cfg { display: flex; flex-direction: column; gap: 8px; }
   .alm .cfg[hidden], .alm [hidden] { display: none; }
   .alm .go { border: 0; cursor: pointer; font-size: 14px; }
@@ -235,7 +237,11 @@ const APPS = {
 };
 const ALM_URL = "http://localhost:8765";
 // 내 PC에서 띄웠는지 (start_web_desktop.bat 으로 열면 http://localhost:8000)
-const IS_LOCAL = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+// ECU ALM 로그인 쿠키는 SameSite=Strict 라서, 웹 데스크톱과 ALM(localhost:8765)이 같은 사이트여야
+// 창 안에서 로그인이 유지됨. 127.0.0.1 로 열었으면 localhost 로 바꿔서 다시 열고,
+// 파일(file://)로 열었으면 창 안 대신 새 탭으로 ALM 을 엶.
+if (location.hostname === "127.0.0.1") location.replace(location.href.replace("//127.0.0.1", "//localhost"));
+const IS_LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 
 /* =========================================================
    3. 윈도우 매니저 (창 열기/닫기/포커스/드래그/크기조절)
@@ -677,7 +683,12 @@ function mountAlmLocal(root) {
         retry = root.querySelector(".retry"), log = root.querySelector(".log");
 
   const show = url => {
-    root.innerHTML = `<iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
+    // 창 안에서 문제가 있으면 바로 실제 탭으로 열 수 있게 버튼을 같이 둠
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="ECU ALM 을 크롬 새 탭에서 열기">↗ 새 탭</a>
+      </div>`;
   };
 
   async function poll() {
