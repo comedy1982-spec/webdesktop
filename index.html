@@ -233,6 +233,8 @@ const APPS = {
   memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
   sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
               glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 6h13M1.5 10h13M6 2v12M10.5 2v12"/></svg>` },
+  gems:     { name: "반짝 퍼즐", color: "#9333ea", w: 460, h: 620, mount: mountGemPuzzle,
+              glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16"><path d="M8 1.5l3.2 3.4L8 8.3 4.8 4.9z" fill="#fde047"/><circle cx="4.3" cy="11" r="3" fill="#f87171"/><path d="M11.7 7.8l3 5.2h-6z" fill="#4ade80"/></svg>` },
   star:     { name: "별빛 방어대", color: "#be185d", w: 440, h: 640, mount: mountStarDefense,
               glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16" fill="#fff"><path d="M8 1.5l2 5.5 3.5 2.5v2L10 10.5 9 13H7l-1-2.5L2.5 11.5v-2L6 7z"/><circle cx="3" cy="3" r=".8"/><circle cx="13" cy="4" r=".6"/></svg>` },
   browser:  { name: "브라우저", color: "#7c3aed", w: 900, h: 600, mount: mountBrowser,
@@ -1531,6 +1533,420 @@ function mountStarDefense(root) {
   raf = requestAnimationFrame(loop);
   setTimeout(() => box.focus(), 0);
 
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); try { ac && ac.close(); } catch {} };
+}
+
+/* =========================================================
+   앱: 반짝 퍼즐 — 같은 보석 3개 이상을 맞춰 없애는 오리지널 3매치 퍼즐
+   - 4개 줄 맞추기 → 줄 보석 (그 줄 전체 제거)
+   - L·T 모양      → 폭탄 보석 (주변 3×3 제거)
+   - 5개 이상      → 프리즘 (바꾼 보석과 같은 색 전부 제거)
+   조작: 보석을 옆으로 끌거나, 두 보석을 차례로 탭
+   ========================================================= */
+function mountGemPuzzle(root) {
+  const N = 8, TYPES = 6, HUD = 70;
+  const COLORS = [
+    ["#fca5a5", "#dc2626"], ["#fdba74", "#ea580c"], ["#fde68a", "#ca8a04"],
+    ["#86efac", "#16a34a"], ["#93c5fd", "#2563eb"], ["#d8b4fe", "#9333ea"],
+  ];
+  root.innerHTML = `<div class="game" tabindex="0"><canvas></canvas><button class="mute" title="소리 켜기/끄기">🔊</button></div>`;
+  const box = root.querySelector(".game"), cv = root.querySelector("canvas"), ctx = cv.getContext("2d");
+  const muteBtn = root.querySelector(".mute");
+  let W = 0, H = 0, dpr = 1, cell = 40, bx = 0, by = 0;
+
+  function resize() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = box.clientWidth; H = box.clientHeight;
+    if (!W || !H) return;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const size = Math.max(160, Math.min(W - 16, H - HUD - 14));
+    cell = size / N; bx = (W - size) / 2; by = HUD + Math.max(0, (H - HUD - size) / 2 - 4);
+  }
+  const ro = new ResizeObserver(resize); ro.observe(box); resize();
+
+  // ---------- 소리
+  let ac = null, muted = store.get("webdesktop.gems.mute", false);
+  muteBtn.textContent = muted ? "🔇" : "🔊";
+  function sfx(f1, f2, dur, type = "sine", vol = 0.07) {
+    if (muted) return;
+    try {
+      ac ??= new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(f2, 1), t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+    } catch { /* 소리 없이 진행 */ }
+  }
+  muteBtn.onclick = e => { e.stopPropagation(); muted = !muted; store.set("webdesktop.gems.mute", muted); muteBtn.textContent = muted ? "🔇" : "🔊"; };
+
+  // ---------- 상태
+  let grid = [], mode = "title", phase = "idle", time = 0, idleT = 0;
+  let level = 1, moves = 0, levelScore = 0, total = 0, combo = 1, target = 0;
+  let best = store.get("webdesktop.gems.best", { level: 0, score: 0 });
+  let sel = null, swapPair = null, creates = [], hint = null, pops = [], msg = null;
+  let uid = 0;
+  const gem = (t, sp = null, x = 0, y = 0) => ({ id: uid++, t, sp, x, y, s: 1, dying: false, fired: false });
+  const at = (r, c) => (r >= 0 && r < N && c >= 0 && c < N ? grid[r][c] : null);
+  const randT = () => Math.floor(Math.random() * TYPES);
+
+  function newBoard() {
+    grid = Array.from({ length: N }, () => Array(N).fill(null));
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      let t;
+      do { t = randT(); } while (
+        (c >= 2 && grid[r][c - 1].t === t && grid[r][c - 2].t === t) ||
+        (r >= 2 && grid[r - 1][c].t === t && grid[r - 2][c].t === t));
+      grid[r][c] = gem(t, null, c, r - N - 1);       // 위에서 떨어지며 등장
+    }
+    if (!findMove()) return newBoard();
+    phase = "fall";
+  }
+  function startLevel(lv) {
+    level = lv; moves = 20 + Math.min(10, lv); levelScore = 0; combo = 1;
+    target = 1000 + (lv - 1) * 900;
+    sel = null; hint = null; idleT = 0; newBoard(); mode = "play";
+    msg = { text: `레벨 ${lv}  ·  목표 ${target}점`, t: 2 };
+  }
+
+  // ---------- 매치 찾기
+  function findRuns() {
+    const runs = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N;) {
+      const g = grid[r][c]; let e = c + 1;
+      if (g && g.t >= 0) while (e < N && grid[r][e] && grid[r][e].t === g.t) e++;
+      if (g && g.t >= 0 && e - c >= 3) runs.push({ dir: "h", cells: Array.from({ length: e - c }, (_, i) => [r, c + i]) });
+      c = e;
+    }
+    for (let c = 0; c < N; c++) for (let r = 0; r < N;) {
+      const g = grid[r][c]; let e = r + 1;
+      if (g && g.t >= 0) while (e < N && grid[e][c] && grid[e][c].t === g.t) e++;
+      if (g && g.t >= 0 && e - r >= 3) runs.push({ dir: "v", cells: Array.from({ length: e - r }, (_, i) => [r + i, c]) });
+      r = e;
+    }
+    return runs;
+  }
+  function swapCells(a, b) { const t = grid[a[0]][a[1]]; grid[a[0]][a[1]] = grid[b[0]][b[1]]; grid[b[0]][b[1]] = t; }
+  function findMove() {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of [[0, 1], [1, 0]]) {
+      const a = [r, c], b = [r + dr, c + dc];
+      if (!at(...b)) continue;
+      if (at(...a).sp === "rainbow" || at(...b).sp === "rainbow") return [a, b];
+      swapCells(a, b); const ok = findRuns().length > 0; swapCells(a, b);
+      if (ok) return [a, b];
+    }
+    return null;
+  }
+  function shuffle() {
+    const all = grid.flat();
+    for (let k = 0; k < 200; k++) {
+      for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) grid[r][c] = all[r * N + c];
+      if (!findRuns().length && findMove()) break;
+    }
+    msg = { text: "섞는 중…", t: 1.2 }; phase = "fall";
+  }
+
+  // ---------- 바꾸기 → 제거 → 떨어뜨리기 → 연쇄
+  function trySwap(a, b) {
+    if (phase !== "idle" || mode !== "play") return;
+    if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1 || !at(...a) || !at(...b)) return;
+    sel = null; hint = null; idleT = 0;
+    swapCells(a, b); swapPair = [a, b]; phase = "swap";
+    sfx(520, 640, 0.08, "triangle", 0.05);
+  }
+  function afterSwap() {
+    const [a, b] = swapPair, ga = at(...a), gb = at(...b);
+    if (ga.sp === "rainbow" || gb.sp === "rainbow") {          // 프리즘: 바꾼 보석 색 전부
+      moves--; combo = 1;
+      const rb = ga.sp === "rainbow" ? a : b, other = rb === a ? gb : ga;
+      at(...rb).fired = true;
+      const cells = [rb];
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const g = grid[r][c];
+        if (other.sp === "rainbow" || g.t === other.t) cells.push([r, c]);
+      }
+      sfx(400, 1600, 0.5, "sine", 0.08);
+      return startClear(cells, []);
+    }
+    const runs = findRuns();
+    if (!runs.length) { swapCells(a, b); phase = "swapback"; sfx(200, 120, 0.15, "square", 0.04); return; }
+    moves--; combo = 1;
+    processRuns(runs, [a, b]);
+  }
+  function processRuns(runs, swapped) {
+    const key = (r, c) => r * N + c, cells = [], made = new Map();
+    const inH = new Map(), inV = new Map();
+    for (const run of runs) for (const [r, c] of run.cells) { cells.push([r, c]); (run.dir === "h" ? inH : inV).set(key(r, c), run); }
+    const used = new Set();
+    for (const [k, hr] of inH) if (inV.has(k)) {                 // L·T 모양 → 폭탄
+      const vr = inV.get(k); if (used.has(hr) || used.has(vr)) continue;
+      used.add(hr); used.add(vr);
+      const r = Math.floor(k / N), c = k % N;
+      made.set(k, { r, c, t: grid[r][c].t, sp: "bomb" });
+    }
+    for (const run of runs) {
+      if (used.has(run) || run.cells.length < 4) continue;
+      const piv = run.cells.find(([r, c]) => swapped.some(s => s[0] === r && s[1] === c)) || run.cells[Math.floor(run.cells.length / 2)];
+      const k = key(...piv);
+      if (made.has(k)) continue;
+      const g = grid[piv[0]][piv[1]];
+      made.set(k, run.cells.length >= 5 ? { r: piv[0], c: piv[1], t: -1, sp: "rainbow" } : { r: piv[0], c: piv[1], t: g.t, sp: run.dir });
+    }
+    startClear(cells, [...made.values()]);
+  }
+  function startClear(cells, mk) {
+    creates = mk;
+    const seen = new Set(), q = [];
+    const add = (r, c) => { if (!at(r, c)) return; const k = r * N + c; if (!seen.has(k)) { seen.add(k); q.push([r, c]); } };
+    cells.forEach(([r, c]) => add(r, c));
+    let fired = 0;
+    while (q.length) {                                            // 특수 보석 연쇄 발동
+      const [r, c] = q.pop(), g = at(r, c);
+      if (!g.sp || g.fired) continue;
+      g.fired = true; fired++;
+      if (g.sp === "h") for (let i = 0; i < N; i++) add(r, i);
+      if (g.sp === "v") for (let i = 0; i < N; i++) add(i, c);
+      if (g.sp === "bomb") for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) add(r + i, c + j);
+      if (g.sp === "rainbow") {
+        const colors = grid.flat().filter(x => x && x.t >= 0).map(x => x.t), t = colors[Math.floor(Math.random() * colors.length)];
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (grid[i][j] && grid[i][j].t === t) add(i, j);
+      }
+    }
+    let gained = 0;
+    for (const k of seen) {
+      const r = Math.floor(k / N), c = k % N;
+      grid[r][c].dying = true; gained += 10 * combo;
+    }
+    gained += fired * 60 * combo + creates.length * 40;
+    levelScore += gained; total += gained;
+    const cx = [...seen].reduce((s, k) => s + (k % N), 0) / seen.size, cy = [...seen].reduce((s, k) => s + Math.floor(k / N), 0) / seen.size;
+    pops.push({ x: cx, y: cy, text: `+${gained}`, t: 0.9, big: combo > 1 });
+    if (combo > 1) pops.push({ x: cx, y: cy - 0.7, text: `${combo} 연쇄!`, t: 0.9, big: true });
+    sfx(500 + combo * 90, 900 + combo * 140, 0.18, "sine", 0.07);
+    if (fired) sfx(180, 60, 0.35, "sawtooth", 0.05);
+    phase = "clear";
+  }
+  function applyClear() {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r][c] && grid[r][c].dying) grid[r][c] = null;
+    for (const m of creates) { const g = gem(m.t, m.sp, m.c, m.r); g.s = 0.3; grid[m.r][m.c] = g; }
+    if (creates.length) sfx(900, 1400, 0.2, "triangle", 0.06);
+    creates = [];
+    for (let c = 0; c < N; c++) {                                 // 중력 + 새 보석 채우기
+      let w = N - 1;
+      for (let r = N - 1; r >= 0; r--) if (grid[r][c]) { const g = grid[r][c]; grid[r][c] = null; grid[w][c] = g; w--; }
+      for (let r = w, k = 1; r >= 0; r--, k++) grid[r][c] = gem(randT(), null, c, -k);
+    }
+    phase = "fall";
+  }
+  function afterFall() {
+    const runs = findRuns();
+    if (runs.length && mode === "play") { combo++; return processRuns(runs, []); }
+    phase = "idle"; combo = 1;
+    if (mode !== "play") return;
+    if (levelScore >= target) {
+      mode = "clear"; sfx(523, 1046, 0.5, "triangle", 0.08);
+      if (level > best.level || (level === best.level && total > best.score)) { best = { level, score: total }; store.set("webdesktop.gems.best", best); }
+      return;
+    }
+    if (moves <= 0) {
+      mode = "over"; sfx(300, 80, 0.7, "sawtooth", 0.06);
+      if (level - 1 > best.level || (level - 1 === best.level && total > best.score)) { best = { level: level - 1, score: total }; store.set("webdesktop.gems.best", best); }
+      return;
+    }
+    if (!findMove()) shuffle();
+  }
+
+  // ---------- 진행
+  function update(dt) {
+    time += dt;
+    for (const p of pops) { p.t -= dt; p.y -= dt * 0.8; }
+    pops = pops.filter(p => p.t > 0);
+    if (msg && (msg.t -= dt) <= 0) msg = null;
+    if (!grid.length) return;
+    if (phase === "swap" || phase === "swapback" || phase === "fall") {
+      const sp = (phase === "fall" ? 11 : 7) * dt;
+      let moving = false;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const g = grid[r][c]; if (!g) continue;
+        if (g.s < 1) g.s = Math.min(1, g.s + dt * 4);
+        const dx = c - g.x, dy = r - g.y;
+        if (Math.abs(dx) > sp) { g.x += Math.sign(dx) * sp; moving = true; } else g.x = c;
+        if (Math.abs(dy) > sp) { g.y += Math.sign(dy) * sp; moving = true; } else g.y = r;
+      }
+      if (!moving) {
+        if (phase === "swap") afterSwap();
+        else if (phase === "swapback") phase = "idle";
+        else afterFall();
+      }
+    } else if (phase === "clear") {
+      let left = false;
+      for (const g of grid.flat()) if (g && g.dying) { g.s -= dt * 5; if (g.s > 0) left = true; }
+      if (!left) applyClear();
+    } else if (mode === "play") {
+      for (const g of grid.flat()) if (g && g.s < 1) g.s = Math.min(1, g.s + dt * 4);
+      idleT += dt;
+      if (idleT > 6 && !hint) hint = findMove();
+    }
+  }
+
+  // ---------- 입력: 끌기 또는 두 번 탭
+  const cellAt = e => {
+    const rc = box.getBoundingClientRect(), x = e.clientX - rc.left - bx, y = e.clientY - rc.top - by;
+    const c = Math.floor(x / cell), r = Math.floor(y / cell);
+    return r >= 0 && r < N && c >= 0 && c < N ? [r, c] : null;
+  };
+  let drag = null;
+  box.addEventListener("pointerdown", e => {
+    if (e.target === muteBtn) return;
+    box.focus();
+    if (mode === "title" || mode === "over") { total = 0; startLevel(1); return; }
+    if (mode === "clear") { startLevel(level + 1); return; }
+    const p = cellAt(e); if (!p) { sel = null; return; }
+    drag = { p, x: e.clientX, y: e.clientY, done: false };
+    box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener("pointermove", e => {
+    if (!drag || drag.done) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * 0.35) return;
+    drag.done = true;
+    const [r, c] = drag.p, d = Math.abs(dx) > Math.abs(dy) ? [0, Math.sign(dx)] : [Math.sign(dy), 0];
+    trySwap([r, c], [r + d[0], c + d[1]]);
+  });
+  box.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const { p, done } = drag; drag = null;
+    if (done || phase !== "idle") return;
+    if (sel && Math.abs(sel[0] - p[0]) + Math.abs(sel[1] - p[1]) === 1) trySwap(sel, p);
+    else sel = sel && sel[0] === p[0] && sel[1] === p[1] ? null : p;
+  });
+  box.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && mode !== "play") {
+      e.preventDefault();
+      if (mode === "clear") startLevel(level + 1); else { total = 0; startLevel(1); }
+    }
+  });
+
+  // ---------- 그리기 (보석 모양은 모두 직접 그린 기본 도형)
+  function shape(t, R) {
+    ctx.beginPath();
+    if (t === 0) ctx.arc(0, 0, R * 0.92, 0, Math.PI * 2);
+    else if (t === 1) { const s = R * 0.8; ctx.roundRect(-s, -s, s * 2, s * 2, R * 0.28); }
+    else if (t === 2) for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.45 : R; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr + R * 0.06); }
+    else if (t === 3) { ctx.moveTo(0, -R); ctx.lineTo(R * 0.95, R * 0.75); ctx.lineTo(-R * 0.95, R * 0.75); }
+    else if (t === 4) { ctx.moveTo(0, -R); ctx.lineTo(R * 0.8, 0); ctx.lineTo(0, R); ctx.lineTo(-R * 0.8, 0); }
+    else for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(Math.cos(a) * R * 0.95, Math.sin(a) * R * 0.95); }
+    ctx.closePath();
+  }
+  function drawGem(g, cx, cy, R) {
+    ctx.save(); ctx.translate(cx, cy);
+    if (g.sp === "rainbow") {
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = COLORS[i][1]; ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.arc(0, 0, R * 0.92, time * 2 + i * Math.PI / 3, time * 2 + (i + 1) * Math.PI / 3); ctx.fill();
+      }
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, R * 0.38, 0, Math.PI * 2); ctx.fill();
+      ctx.restore(); return;
+    }
+    const [light, dark] = COLORS[g.t];
+    const grad = ctx.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.1);
+    grad.addColorStop(0, light); grad.addColorStop(1, dark);
+    if (g.sp === "bomb") { ctx.shadowColor = light; ctx.shadowBlur = R * (0.5 + 0.3 * Math.sin(time * 6)); }
+    shape(g.t, R); ctx.fillStyle = grad; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = Math.max(1, R * 0.08); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.45)";                     // 광택
+    ctx.beginPath(); ctx.ellipse(-R * 0.28, -R * 0.36, R * 0.26, R * 0.13, -0.6, 0, Math.PI * 2); ctx.fill();
+    if (g.sp === "h" || g.sp === "v") {                             // 줄 보석: 흰 띠
+      if (g.sp === "v") ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(-R * 0.85, -R * 0.11, R * 1.7, R * 0.22);
+      ctx.beginPath(); ctx.moveTo(R * 1.05, 0); ctx.lineTo(R * 0.7, -R * 0.25); ctx.lineTo(R * 0.7, R * 0.25); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-R * 1.05, 0); ctx.lineTo(-R * 0.7, -R * 0.25); ctx.lineTo(-R * 0.7, R * 0.25); ctx.fill();
+    }
+    if (g.sp === "bomb") {
+      ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = R * 0.12;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.42, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function txt(s, x, y, size, color = "#fff", align = "center", weight = 700) {
+    ctx.font = `${weight} ${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#2e1065"); bg.addColorStop(1, "#0f172a");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const size = cell * N;
+
+    if (mode === "title") {
+      txt("반짝 퍼즐", W / 2, H * 0.3, Math.min(42, W / 9), "#f5d0fe");
+      txt("GEM PUZZLE", W / 2, H * 0.3 + 26, 13, "#a78bfa");
+      for (let i = 0; i < 6; i++) drawGem({ t: i }, W / 2 + (i - 2.5) * 46, H * 0.45, 17);
+      txt("같은 보석 3개 이상을 맞춰 없애세요", W / 2, H * 0.56, 14, "#e9d5ff", "center", 500);
+      txt("4개 → 줄 보석   L·T 모양 → 폭탄   5개 → 프리즘", W / 2, H * 0.6, 12, "#c4b5fd", "center", 500);
+      if (best.level) txt(`최고 기록: 레벨 ${best.level} 클리어 · ${best.score}점`, W / 2, H * 0.66, 12, "#fde68a", "center", 500);
+      if (Math.floor(time * 2) % 2) txt("화면을 눌러 시작", W / 2, H * 0.76, 17);
+      return;
+    }
+
+    // HUD
+    txt(`레벨 ${level}`, 14, 26, 15, "#f5d0fe", "left");
+    txt(`남은 이동 ${moves}`, W - 52, 26, 15, moves <= 5 ? "#fca5a5" : "#e9d5ff", "right");
+    const pw = W - 28, prog = Math.min(1, levelScore / target);
+    ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.roundRect(14, 40, pw, 12, 6); ctx.fill();
+    const pg = ctx.createLinearGradient(14, 0, 14 + pw, 0); pg.addColorStop(0, "#c084fc"); pg.addColorStop(1, "#facc15");
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.roundRect(14, 40, Math.max(12, pw * prog), 12, 6); ctx.fill();
+    txt(`${levelScore} / ${target}`, W / 2, 66, 11, "#c4b5fd", "center", 500);
+
+    // 판
+    ctx.fillStyle = "rgba(15,23,42,.55)"; ctx.beginPath(); ctx.roundRect(bx - 6, by - 6, size + 12, size + 12, 12); ctx.fill();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      ctx.fillStyle = (r + c) % 2 ? "rgba(255,255,255,.04)" : "rgba(255,255,255,.08)";
+      ctx.fillRect(bx + c * cell, by + r * cell, cell, cell);
+    }
+    const mark = (p, color, w) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.roundRect(bx + p[1] * cell + 2, by + p[0] * cell + 2, cell - 4, cell - 4, 8); ctx.stroke(); };
+    if (sel) mark(sel, "#fde047", 3);
+    if (hint && phase === "idle") { const a = 0.35 + 0.35 * Math.sin(time * 6); hint.forEach(p => mark(p, `rgba(255,255,255,${a})`, 2.5)); }
+
+    ctx.save(); ctx.beginPath(); ctx.rect(bx, by, size, size); ctx.clip();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const g = grid[r]?.[c]; if (!g || g.s <= 0) continue;
+      const bob = sel && sel[0] === r && sel[1] === c ? Math.sin(time * 8) * cell * 0.04 : 0;
+      drawGem(g, bx + (g.x + 0.5) * cell, by + (g.y + 0.5) * cell + bob, cell * 0.4 * Math.max(0, g.s));
+    }
+    ctx.restore();
+
+    for (const p of pops) {
+      ctx.globalAlpha = Math.min(1, p.t * 2);
+      txt(p.text, bx + (p.x + 0.5) * cell, by + (p.y + 0.5) * cell, p.big ? 20 : 15, p.big ? "#fde047" : "#fff");
+    }
+    ctx.globalAlpha = 1;
+    if (msg) { ctx.globalAlpha = Math.min(1, msg.t * 2); txt(msg.text, W / 2, by + size / 2, 20, "#fff"); ctx.globalAlpha = 1; }
+
+    if (mode === "clear" || mode === "over") {
+      ctx.fillStyle = "rgba(15,23,42,.72)"; ctx.fillRect(0, 0, W, H);
+      if (mode === "clear") {
+        txt("레벨 클리어!", W / 2, H * 0.4, 32, "#86efac");
+        txt(`레벨 점수 ${levelScore}  ·  누적 ${total}`, W / 2, H * 0.4 + 34, 14, "#e9d5ff", "center", 500);
+        if (Math.floor(time * 2) % 2) txt("눌러서 다음 레벨", W / 2, H * 0.4 + 80, 16);
+      } else {
+        txt("이동 횟수를 다 썼어요", W / 2, H * 0.4, 24, "#fca5a5");
+        txt(`레벨 ${level}  ·  ${levelScore} / ${target}점  ·  누적 ${total}`, W / 2, H * 0.4 + 32, 13, "#e9d5ff", "center", 500);
+        if (Math.floor(time * 2) % 2) txt("눌러서 처음부터", W / 2, H * 0.4 + 78, 16);
+      }
+    }
+  }
+
+  // ---------- 루프 (창이 최소화되면 멈춤)
+  let raf, last = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.05); last = now;
+    if (box.offsetParent !== null) { update(dt); draw(); }
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+  setTimeout(() => box.focus(), 0);
   return () => { cancelAnimationFrame(raf); ro.disconnect(); try { ac && ac.close(); } catch {} };
 }
 
