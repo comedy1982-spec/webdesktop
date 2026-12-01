@@ -18,6 +18,9 @@
 4. 실행 창(검은 창)을 닫으면 웹 데스크톱과, 거기서 켠 ECU ALM이 함께 종료됩니다.
 
 필요한 것: Python 3.9 이상
+- `start_web_desktop.bat`은 `py` 런처, PATH의 `python`/`python3`, 일반 설치 폴더(`%LOCALAPPDATA%\Programs\Python\Python3*` 등) 순서로 Python을 찾습니다.
+- 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요).
+- 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀·게임은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
 
 ### 런처(launcher.py)가 하는 일
 
