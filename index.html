@@ -233,6 +233,8 @@ const APPS = {
   memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
   sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
               glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 6h13M1.5 10h13M6 2v12M10.5 2v12"/></svg>` },
+  pinball:  { name: "별똥별 핀볼", color: "#0e7490", w: 420, h: 700, mount: mountPinball,
+              glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16"><circle cx="9.5" cy="5" r="2.6" fill="#e2e8f0"/><path d="M2 13.5l4.5-1.6M14 13.5l-4.5-1.6" stroke="#f9a8d4" stroke-width="2" stroke-linecap="round"/><path d="M3 3.5l1.6 1.2M2.4 6.6l1.8.2" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/></svg>` },
   gems:     { name: "반짝 퍼즐", color: "#9333ea", w: 460, h: 620, mount: mountGemPuzzle,
               glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16"><path d="M8 1.5l3.2 3.4L8 8.3 4.8 4.9z" fill="#fde047"/><circle cx="4.3" cy="11" r="3" fill="#f87171"/><path d="M11.7 7.8l3 5.2h-6z" fill="#4ade80"/></svg>` },
   star:     { name: "별빛 방어대", color: "#be185d", w: 440, h: 640, mount: mountStarDefense,
@@ -1943,6 +1945,358 @@ function mountGemPuzzle(root) {
   function loop(now) {
     const dt = Math.min((now - last) / 1000, 0.05); last = now;
     if (box.offsetParent !== null) { update(dt); draw(); }
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+  setTimeout(() => box.focus(), 0);
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); try { ac && ac.close(); } catch {} };
+}
+
+/* =========================================================
+   앱: 별똥별 핀볼 — 오리지널 테이블 핀볼
+   조작: Z / ← 왼쪽 플리퍼, M / → 오른쪽 플리퍼, Space / ↓ 꾹 눌렀다 떼서 발사
+   터치: 화면 왼쪽 = 왼쪽 플리퍼, 오른쪽 = 오른쪽 플리퍼(공이 발사대에 있으면 발사 충전)
+   ========================================================= */
+function mountPinball(root) {
+  const FW = 400, FH = 720, R = 9, G = 760, SUB = 8;
+  root.innerHTML = `<div class="game" tabindex="0"><canvas></canvas><button class="mute" title="소리 켜기/끄기">🔊</button></div>`;
+  const box = root.querySelector(".game"), cv = root.querySelector("canvas"), ctx = cv.getContext("2d");
+  const muteBtn = root.querySelector(".mute");
+  let scale = 1, ox = 0, oy = 0, dpr = 1;
+  function resize() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    cv.width = W * dpr; cv.height = H * dpr;
+    scale = Math.min(W / FW, H / FH); ox = (W - FW * scale) / 2; oy = (H - FH * scale) / 2;
+  }
+  const ro = new ResizeObserver(resize); ro.observe(box); resize();
+
+  // ---------- 소리
+  let ac = null, muted = store.get("webdesktop.pinball.mute", false);
+  muteBtn.textContent = muted ? "🔇" : "🔊";
+  function sfx(f1, f2, dur, type = "square", vol = 0.05) {
+    if (muted) return;
+    try {
+      ac ??= new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(f2, 1), t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+    } catch { /* 소리 없이 진행 */ }
+  }
+  muteBtn.onclick = e => { e.stopPropagation(); muted = !muted; store.set("webdesktop.pinball.mute", muted); muteBtn.textContent = muted ? "🔇" : "🔊"; box.focus(); };
+
+  // ---------- 테이블 (벽은 선분, 두께 r 의 캡슐로 충돌)
+  const segs = [];
+  const seg = (ax, ay, bx, by, o = {}) => segs.push({ ax, ay, bx, by, r: o.r ?? 2, e: o.e ?? 0.45, kick: o.kick || 0, oneWay: !!o.oneWay, kind: o.kind || "wall", flash: 0 });
+  const ARC = { x: 202, y: 210, r: 182 };
+  for (let i = 0; i < 30; i++) {
+    const a1 = Math.PI + (i / 30) * Math.PI, a2 = Math.PI + ((i + 1) / 30) * Math.PI;
+    seg(ARC.x + ARC.r * Math.cos(a1), ARC.y + ARC.r * Math.sin(a1), ARC.x + ARC.r * Math.cos(a2), ARC.y + ARC.r * Math.sin(a2));
+  }
+  seg(20, 210, 20, 520); seg(20, 520, 107, 604);                     // 왼쪽 벽 + 인레인 가이드
+  seg(355, 240, 355, 702); seg(355, 520, 268, 604);                  // 발사 레인 칸막이 + 오른쪽 가이드
+  seg(384, 210, 384, 702); seg(355, 702, 384, 702);                  // 바깥 벽 + 레인 바닥
+  seg(355, 112, 355, 240, { oneWay: true, r: 1 });                   // 한쪽 문: 레인 → 판으로만 통과
+  seg(165, 56, 165, 98, { r: 3 }); seg(210, 56, 210, 98, { r: 3 });  // 롤오버 레인 칸막이
+  const sling = (A, B, C) => { seg(...A, ...B, { r: 3 }); seg(...B, ...C, { r: 3 }); seg(...A, ...C, { r: 3, kick: 430, e: 0.6, kind: "sling" }); };
+  // 슬링샷과 인레인 가이드 사이를 공 지름보다 넉넉하게 둬서 끼지 않게 함
+  const slings = [[[58, 440], [58, 505], [98, 535]], [[317, 440], [317, 505], [277, 535]]];
+  slings.forEach(t => sling(...t));
+
+  const bumpers = [
+    { x: 135, y: 192, r: 21, c: "#22d3ee", flash: 0 },
+    { x: 240, y: 192, r: 21, c: "#f472b6", flash: 0 },
+    { x: 187, y: 264, r: 21, c: "#facc15", flash: 0 },
+    // 양옆 벽을 타고 내려오는 공을 판 가운데로 쳐 주는 작은 포스트
+    { x: 40, y: 330, r: 9, c: "#a5b4fc", flash: 0, kick: 170, score: 25 },
+    { x: 335, y: 330, r: 9, c: "#a5b4fc", flash: 0, kick: 170, score: 25 },
+  ];
+  const lanes = [{ x: 143, y: 80 }, { x: 187, y: 80 }, { x: 232, y: 80 }].map(l => ({ ...l, lit: false, inside: false }));
+
+  // 플리퍼: 축(px,py), 길이, 방향(+1 왼쪽 / -1 오른쪽)
+  const flippers = [
+    { px: 115, py: 610, len: 62, dir: 1, a: 0.5, held: false },
+    { px: 260, py: 610, len: 62, dir: -1, a: 0.5, held: false },
+  ];
+  const REST = 0.5, UP = -0.45;
+  const tip = f => ({ x: f.px + f.dir * Math.cos(f.a) * f.len, y: f.py + Math.sin(f.a) * f.len });
+
+  // ---------- 상태
+  let mode = "title", time = 0, score = 0, balls = 3, mult = 1, msg = null;
+  let hi = store.get("webdesktop.pinball.hi", 0);
+  let ball = null, charge = 0, charging = false, slowT = 0;
+  const newBall = () => { ball = { x: 370, y: 702 - R - 2, vx: 0, vy: 0 }; charge = 0; };
+  const inLane = () => ball && ball.x > 355 && ball.y > 240;
+  function startGame() { score = 0; balls = 3; mult = 1; lanes.forEach(l => l.lit = false); newBall(); mode = "play"; msg = { text: "Space를 꾹 눌렀다 떼서 발사", t: 2.5 }; }
+  const addScore = n => { score += n * mult; };
+
+  // ---------- 충돌
+  function hitSegment(b, ax, ay, bx, by, rad, e, vsx = 0, vsy = 0) {
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    let t = L2 ? ((b.x - ax) * dx + (b.y - ay) * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + dx * t, cy = ay + dy * t;
+    let nx = b.x - cx, ny = b.y - cy;
+    const d = Math.hypot(nx, ny), min = R + rad;
+    if (d >= min || d === 0) return null;
+    nx /= d; ny /= d;
+    b.x = cx + nx * min; b.y = cy + ny * min;
+    const rvx = b.vx - vsx, rvy = b.vy - vsy, vn = rvx * nx + rvy * ny;
+    if (vn < 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+    return { nx, ny, vn, t };
+  }
+
+  function step(dt) {
+    const b = ball;
+    b.vy += G * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+
+    for (const s of segs) {
+      if (s.oneWay && b.x >= 355) continue;
+      const h = hitSegment(b, s.ax, s.ay, s.bx, s.by, s.r, s.e);
+      if (h && s.kick && h.vn < -40) {
+        b.vx += h.nx * s.kick; b.vy += h.ny * s.kick; s.flash = 0.12;
+        addScore(10); sfx(220, 110, 0.08, "square", 0.05);
+      }
+    }
+    for (const bp of bumpers) {
+      let nx = b.x - bp.x, ny = b.y - bp.y; const d = Math.hypot(nx, ny), min = R + bp.r;
+      if (d < min && d > 0) {
+        nx /= d; ny /= d; b.x = bp.x + nx * min; b.y = bp.y + ny * min;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) { b.vx -= 1.8 * vn * nx; b.vy -= 1.8 * vn * ny; }
+        const kick = bp.kick ?? 330;
+        b.vx += nx * kick; b.vy += ny * kick;
+        if (bp.flash <= 0) { addScore(bp.score ?? 100); sfx(bp.kick ? 900 : 660, bp.kick ? 1200 : 990, 0.07, "triangle", 0.06); }
+        bp.flash = 0.15;
+      }
+    }
+    for (const f of flippers) {
+      const p = tip(f), q = f.prevTip || p;
+      const h = hitSegment(b, f.px, f.py, p.x, p.y, 7, 0.25, 0, 0);
+      if (h) {                                                    // 플리퍼가 움직이는 속도를 공에 더해 줌
+        const vtx = ((p.x - q.x) / dt) * h.t, vty = ((p.y - q.y) / dt) * h.t;
+        const push = vtx * h.nx + vty * h.ny;
+        if (push > 0) { b.vx += h.nx * push * 1.05; b.vy += h.ny * push * 1.05; }
+      }
+    }
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 2300) { b.vx *= 2300 / sp; b.vy *= 2300 / sp; }
+  }
+
+  function update(dt) {
+    time += dt;
+    if (msg && (msg.t -= dt) <= 0) msg = null;
+    for (const bp of bumpers) bp.flash -= dt;
+    for (const s of segs) s.flash -= dt;
+    if (mode !== "play" || !ball) return;
+
+    // 플리퍼 각도
+    for (const f of flippers) {
+      const target = f.held ? UP : REST, sp = f.held ? 24 : 13;
+      f.a += Math.max(-sp * dt, Math.min(sp * dt, target - f.a));
+    }
+    // 발사 충전
+    if (charging && inLane() && ball.y > 660) charge = Math.min(1, charge + dt * 1.1);
+
+    const h = dt / SUB;
+    // 하위 단계마다 플리퍼를 조금씩 회전시켜, 빠르게 휘두를 때도 공이 뚫고 지나가지 않게 함
+    const from = flippers.map(f => f.prevA ?? f.a), to = flippers.map(f => f.a);
+    for (let i = 0; i < SUB; i++) {
+      flippers.forEach((f, k) => {
+        f.a = from[k] + (to[k] - from[k]) * (i / SUB); f.prevTip = tip(f);
+        f.a = from[k] + (to[k] - from[k]) * ((i + 1) / SUB);
+      });
+      step(h);
+    }
+    flippers.forEach((f, k) => { f.a = to[k]; f.prevA = to[k]; });
+
+    // 롤오버 레인
+    for (const l of lanes) {
+      const d = Math.hypot(ball.x - l.x, ball.y - l.y);
+      if (d < 14 && !l.inside) {
+        l.inside = true;
+        if (!l.lit) { l.lit = true; addScore(50); sfx(880, 1320, 0.1, "triangle", 0.06); }
+        if (lanes.every(x => x.lit)) {
+          mult = Math.min(5, mult + 1); addScore(500);
+          lanes.forEach(x => x.lit = false);
+          msg = { text: `배수 x${mult}!`, t: 1.5 }; sfx(523, 1568, 0.4, "triangle", 0.08);
+        }
+      } else if (d > 20) l.inside = false;
+    }
+
+    // 끼임 방지: 판 위에서 오래 거의 멈춰 있으면 살짝 튕겨 줌
+    if (!inLane() && !flippers.some(f => f.held) && Math.hypot(ball.vx, ball.vy) < 12) {
+      if ((slowT += dt) > 2.5) { ball.vy = -350; ball.vx = (Math.random() - 0.5) * 200; slowT = 0; }
+    } else slowT = 0;
+
+    // 공 잃음
+    if (ball.y > FH + 20) {
+      balls--; sfx(300, 60, 0.6, "sawtooth", 0.06);
+      if (balls <= 0) {
+        mode = "over"; ball = null;
+        if (score > hi) { hi = score; store.set("webdesktop.pinball.hi", hi); }
+      } else { msg = { text: `남은 공 ${balls}`, t: 1.5 }; mult = 1; newBall(); }
+    }
+  }
+  function launch() {
+    if (!ball || !inLane() || ball.y < 660) { charge = 0; return; }
+    ball.vy = -(650 + charge * 1450); ball.vx = 0;
+    sfx(150, 600, 0.25, "sawtooth", 0.05);
+    charge = 0;
+  }
+
+  // ---------- 입력
+  const setFlip = (k, v) => { if (flippers[k].held !== v && v) sfx(140, 90, 0.05, "square", 0.03); flippers[k].held = v; };
+  const L = new Set(["z", "arrowleft", "a", "shift"]), Rk = new Set(["m", "arrowright", "/", "l"]), P = new Set([" ", "arrowdown", "enter"]);
+  box.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    if (mode !== "play") { if (k === "enter" || k === " ") { e.preventDefault(); startGame(); } return; }
+    if (L.has(k)) setFlip(0, true);
+    else if (Rk.has(k)) setFlip(1, true);
+    else if (P.has(k)) charging = true;
+    else return;
+    e.preventDefault();
+  });
+  box.addEventListener("keyup", e => {
+    const k = e.key.toLowerCase();
+    if (L.has(k)) setFlip(0, false);
+    if (Rk.has(k)) setFlip(1, false);
+    if (P.has(k) && charging) { charging = false; launch(); }
+  });
+  box.addEventListener("blur", () => { setFlip(0, false); setFlip(1, false); charging = false; });
+  const touches = new Map();
+  box.addEventListener("pointerdown", e => {
+    if (e.target === muteBtn) return;
+    box.focus();
+    if (mode !== "play") { if (mode === "title" || time > 0.5) startGame(); return; }
+    const rc = box.getBoundingClientRect(), right = e.clientX - rc.left > rc.width / 2;
+    const role = right ? (inLane() ? "plunger" : "R") : "L";
+    touches.set(e.pointerId, role);
+    if (role === "L") setFlip(0, true); else if (role === "R") setFlip(1, true); else charging = true;
+  });
+  const release = e => {
+    const role = touches.get(e.pointerId); touches.delete(e.pointerId);
+    if (role === "L") setFlip(0, [...touches.values()].includes("L"));
+    if (role === "R") setFlip(1, [...touches.values()].includes("R"));
+    if (role === "plunger") { charging = false; launch(); }
+  };
+  box.addEventListener("pointerup", release); box.addEventListener("pointercancel", release);
+
+  // ---------- 그리기 (모든 요소는 직접 그린 오리지널 디자인)
+  function txt(s, x, y, size, color = "#fff", align = "center") {
+    ctx.font = `700 ${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+
+    // 바탕
+    const bg = ctx.createLinearGradient(0, 0, 0, FH); bg.addColorStop(0, "#1e1b4b"); bg.addColorStop(1, "#020617");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, FW, FH);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(ARC.x, ARC.y, ARC.r, Math.PI, 0); ctx.lineTo(384, FH); ctx.lineTo(20, FH); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = "#0b1033"; ctx.fillRect(0, 0, FW, FH);
+    for (let i = 0; i < 40; i++) {                                 // 배경 별 (고정 패턴)
+      const x = (i * 97) % 360 + 22, y = (i * 173) % 560 + 40;
+      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 2 + i); ctx.fillStyle = "#c7d2fe"; ctx.fillRect(x, y, 1.6, 1.6);
+    }
+    ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(187, 390); ctx.rotate(-0.35);        // 가운데 별똥별 장식
+    ctx.strokeStyle = "rgba(253,224,71,.18)"; ctx.lineWidth = 10; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-70, 0); ctx.lineTo(20, 0); ctx.stroke();
+    ctx.fillStyle = "rgba(253,224,71,.28)"; ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 9 : 22; ctx.lineTo(40 + Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.fill(); ctx.restore();
+    txt(`x${mult}`, 187, 440, 18, mult > 1 ? "#fde047" : "rgba(255,255,255,.18)");
+    ctx.restore();
+
+    // 벽
+    ctx.lineCap = "round"; ctx.shadowColor = "#818cf8"; ctx.shadowBlur = 8;
+    for (const s of segs) {
+      if (s.kind === "sling") continue;
+      ctx.strokeStyle = s.oneWay ? "rgba(148,163,184,.35)" : "#a5b4fc"; ctx.lineWidth = s.oneWay ? 2 : Math.max(3, s.r * 2);
+      ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    // 슬링샷
+    slings.forEach((tri, i) => {
+      const s = segs.filter(x => x.kind === "sling")[i];
+      ctx.fillStyle = s.flash > 0 ? "#fdf2f8" : "#be185d"; ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = 3;
+      ctx.beginPath(); tri.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+    // 롤오버 레인 불빛
+    for (const l of lanes) {
+      ctx.fillStyle = l.lit ? "#fde047" : "rgba(253,224,71,.15)";
+      ctx.shadowColor = "#fde047"; ctx.shadowBlur = l.lit ? 14 : 0;
+      ctx.beginPath(); ctx.arc(l.x, l.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    // 범퍼
+    for (const bp of bumpers) {
+      const on = bp.flash > 0;
+      ctx.shadowColor = bp.c; ctx.shadowBlur = on ? 26 : 10;
+      ctx.fillStyle = on ? "#fff" : "#0f172a"; ctx.strokeStyle = bp.c; ctx.lineWidth = bp.r > 12 ? 5 : 3;
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, bp.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = on ? bp.c : bp.c + "aa"; ctx.beginPath();
+      const k = bp.r / 21;
+      for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + i * Math.PI / 4, rr = (i % 2 ? 4 : 10) * k; ctx.lineTo(bp.x + Math.cos(a) * rr, bp.y + Math.sin(a) * rr); }
+      ctx.fill();
+    }
+    // 발사대
+    const plY = 702 + charge * 22;
+    ctx.fillStyle = "#475569"; ctx.fillRect(360, plY - 2, 20, 6);
+    ctx.fillStyle = "#334155"; ctx.fillRect(366, plY + 4, 8, 14);
+    if (charge > 0) { ctx.fillStyle = `hsl(${120 - charge * 120},90%,55%)`; ctx.fillRect(388, 700 - charge * 120, 8, charge * 120); }
+    // 플리퍼
+    for (const f of flippers) {
+      const p = tip(f);
+      ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = 17; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.fillStyle = "#be185d"; ctx.beginPath(); ctx.arc(f.px, f.py, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    // 공
+    if (ball) {
+      const g = ctx.createRadialGradient(ball.x - 3, ball.y - 3, 1, ball.x, ball.y, R);
+      g.addColorStop(0, "#fff"); g.addColorStop(0.5, "#cbd5e1"); g.addColorStop(1, "#475569");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ball.x, ball.y, R, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // HUD (위쪽 모서리)
+    txt(String(score), 10, 20, 15, "#e0e7ff", "left");
+    txt(`HI ${hi}`, 10, 38, 11, "#a5b4fc", "left");
+    for (let i = 0; i < balls - (ball ? 1 : 0) && mode === "play"; i++) { ctx.fillStyle = "#cbd5e1"; ctx.beginPath(); ctx.arc(FW - 60 - i * 16, 16, 5, 0, Math.PI * 2); ctx.fill(); }
+    if (msg) { ctx.globalAlpha = Math.min(1, msg.t * 2); txt(msg.text, 187, 350, 16, "#fde047"); ctx.globalAlpha = 1; }
+
+    if (mode === "title" || mode === "over") {
+      ctx.fillStyle = "rgba(2,6,23,.72)"; ctx.fillRect(0, 0, FW, FH);
+      if (mode === "title") {
+        txt("별똥별 핀볼", FW / 2, 250, 36, "#f9a8d4");
+        txt("STARFALL PINBALL", FW / 2, 278, 13, "#a5b4fc");
+        txt("Z / ←  왼쪽 플리퍼     M / →  오른쪽 플리퍼", FW / 2, 340, 13, "#e0e7ff");
+        txt("Space 꾹 눌렀다 떼기: 발사 (오래 누를수록 세게)", FW / 2, 362, 13, "#e0e7ff");
+        txt("터치: 왼쪽·오른쪽 화면 = 플리퍼, 발사대에선 오른쪽 = 발사", FW / 2, 384, 12, "#a5b4fc");
+        txt("위쪽 레인 3개를 모두 켜면 점수 배수 +1 (최대 x5)", FW / 2, 412, 12, "#fde68a");
+        if (Math.floor(time * 2) % 2) txt("Enter 또는 화면을 눌러 시작", FW / 2, 470, 16);
+      } else {
+        txt("GAME OVER", FW / 2, 280, 34, "#f87171");
+        txt(`점수 ${score}`, FW / 2, 320, 18);
+        if (score >= hi && score > 0) txt("최고 기록!", FW / 2, 348, 15, "#fde047");
+        if (Math.floor(time * 2) % 2) txt("Enter 또는 화면을 눌러 다시 시작", FW / 2, 400, 15);
+      }
+    }
+  }
+
+  // ---------- 루프 (창이 최소화되면 멈춤)
+  let raf, last = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+    if (box.offsetParent !== null) { update(dt); draw(); }
+    box.dataset.state = `${mode} ${score} ${balls} ${ball ? Math.round(ball.x) + "," + Math.round(ball.y) : "-"}`;  // 상태 확인용
     raf = requestAnimationFrame(loop);
   }
   raf = requestAnimationFrame(loop);
