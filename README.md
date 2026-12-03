@@ -37,6 +37,7 @@
 
 | 앱 | 내용 |
 |---|---|
+| ASPICE 총괄 | ASPICE(PAM 4.0) 단계별 AI 에이전트를 총괄하는 대시보드(컨셉)입니다. 이해관계자 요구를 적으면 SYS.1→SWE.3을 차례로 전개하고, 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트 케이스를 만듭니다. 단계 간 추적성 커버리지, 검토·승인, 도구별 테스트 스크립트 초안 생성을 지원합니다. 툴(TRACE32·CANoe·CANape) 연결과 자동 실행은 아직 컨셉 단계입니다. |
 | ECU ALM | 아이콘을 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
 | 엑셀 | 수식(사칙연산, 비교, `&`, 셀·범위 참조)과 SUM·AVERAGE·MIN·MAX·COUNT·COUNTA·PRODUCT·IF·AND·OR·NOT·ROUND·ABS·SQRT·CONCAT·LEN·UPPER·LOWER를 지원합니다. .xlsx/.xls/.csv를 열고 .xlsx로 저장합니다(SheetJS를 cdnjs에서 필요할 때 불러옴). 엑셀과 복사·붙여넣기로 주고받을 수 있습니다. |
 | 브라우저 | 주소창이 있는 iframe 브라우저입니다. 로컬 서버는 창 안에 열리고, 다른 페이지 안에 뜨는 걸 막아 둔 사이트(구글, 네이버 등)는 `↗ 새 탭`으로 엽니다. |
@@ -46,6 +47,22 @@
 | 반짝 퍼즐 | 오리지널 3매치 퍼즐입니다. 보석을 끌거나 두 번 탭해서 바꿉니다. 4개를 맞추면 줄 보석, L·T 모양은 폭탄, 5개는 프리즘이 생깁니다. 이동 횟수 안에 목표 점수를 넘기면 다음 레벨로 갑니다. |
 | 별똥별 핀볼 | 오리지널 테이블 핀볼입니다. Z/← 와 M/→ 로 플리퍼를 움직이고, Space를 꾹 눌렀다 떼서 발사합니다(오래 누를수록 세게). 터치로는 화면 왼쪽·오른쪽을 누릅니다. 위쪽 레인 3개를 모두 켜면 점수 배수가 올라갑니다(최대 x5). |
 | 터미널 | `help`, `ls`, `open <앱>`, `web <주소>`, `calc <수식>`, `memo <내용>`, `notes`, `alm start\|stop\|status`, `ps`, `kill <pid>`, `focus <pid>` |
+
+## AI(LLM) 연결
+
+ASPICE 총괄 앱의 에이전트는 LLM으로 동작합니다. 앱의 **AI 연결** 탭에서 설정하고 연결을 테스트할 수 있습니다.
+
+| 어디서 열었나 | 연결 방식 |
+|---|---|
+| 내 PC (`start_web_desktop`) | 런처가 LLM 서버를 대신 호출합니다. **Claude API** 또는 **OpenAI 호환 서버**(사내 LLM 게이트웨이, Ollama 등)를 고를 수 있습니다. |
+| claude.ai 아티팩트 | 페이지가 Claude를 직접 호출합니다(처음 실행할 때 허용을 묻습니다). |
+| 그 밖 | 예시 데이터로 화면 흐름만 볼 수 있습니다. |
+
+- 설정은 `launcher.json`의 `llm`에 저장됩니다(API 키 포함, 평문). 이 파일은 `.gitignore`에 들어 있고 런처가 웹으로 내보내지 않습니다.
+- 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
+- Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 탭에서 바꿀 수 있습니다.
+- 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` → `{ok, text}`).
+- 요구사항과 설계 내용이 선택한 LLM 서버로 전송됩니다. 회사 자료를 넣기 전에 보안 정책을 확인하세요.
 
 ## 앱 추가하기
 

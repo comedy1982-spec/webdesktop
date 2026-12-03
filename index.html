@@ -15,7 +15,7 @@
 
   /* ---------- 바탕화면 아이콘 ---------- */
   #desktop { position: absolute; inset: 0 0 48px 0; }
-  #icons { position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 10px; }
+  #icons { position: absolute; top: 16px; left: 16px; bottom: 8px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 10px 6px; }
   .icon {
     width: 84px; padding: 8px 4px; border-radius: 10px; text-align: center; cursor: pointer;
     border: 1px solid transparent;
@@ -197,6 +197,100 @@
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .game .mute { position: absolute; right: 8px; top: 8px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; padding: 4px 8px; cursor: pointer; }
 
+  /* ---------- ASPICE 총괄 대시보드 ---------- */
+  .asp { display: flex; flex-direction: column; height: 100%; background: #0b1220; color: #e2e8f0; font-size: 13px; position: relative; container-type: inline-size; }
+  .asp [hidden] { display: none !important; }
+  .asp .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0f172a; border-bottom: 1px solid #1e293b; flex-wrap: wrap; }
+  .asp .top b { font-size: 14px; }
+  .asp .chip { font-size: 11.5px; padding: 2px 8px; border-radius: 10px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+  .asp .chip.ai { cursor: pointer; margin-left: auto; }
+  .asp .chip.on { background: #052e16; border-color: #16a34a; color: #86efac; }
+  .asp .chip.off { background: #422006; border-color: #d97706; color: #fcd34d; }
+  .asp .tabs { display: flex; gap: 2px; padding: 0 8px; background: #0f172a; overflow-x: auto; flex-shrink: 0; }
+  .asp .tabs button { border: 0; background: transparent; color: #94a3b8; padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .asp .tabs button.on { color: #fff; border-bottom-color: #818cf8; }
+  .asp .view { flex: 1; overflow: auto; padding: 12px; user-select: text; -webkit-user-select: text; }
+  .asp h4 { font-size: 13px; margin: 16px 0 6px; color: #c7d2fe; }
+  .asp p { line-height: 1.6; margin: 4px 0; }
+  .asp .banner { background: #1e1b4b; border: 1px solid #4338ca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; color: #c7d2fe; font-size: 12.5px; line-height: 1.5; }
+  .asp .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .asp .kpi { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; }
+  .asp .kpi b { display: block; font-size: 20px; }
+  .asp .kpi span { font-size: 11.5px; color: #94a3b8; }
+  .asp .cols { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 14px; }
+  .asp textarea, .asp input, .asp select { width: 100%; background: #020617; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; padding: 8px; font: inherit; outline: none; user-select: text; }
+  .asp textarea:focus, .asp input:focus, .asp select:focus { border-color: #818cf8; }
+  .asp textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
+  .asp label { display: block; font-size: 12px; color: #94a3b8; margin: 8px 0 4px; }
+  .asp .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .asp button.b { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
+  .asp button.b:hover { background: #475569; }
+  .asp button.b.pri { background: #4f46e5; color: #fff; font-weight: 600; }
+  .asp button.b.sm { padding: 2px 8px; font-size: 11.5px; margin-left: 4px; }
+  .asp button.b:disabled { opacity: .45; cursor: default; }
+  .asp .hint { font-size: 11.5px; color: #94a3b8; margin-top: 6px; line-height: 1.55; }
+  .asp .vgrid { display: grid; grid-template-columns: 1fr 22px 1fr; gap: 6px 0; align-content: start; }
+  .asp .vhead { font-size: 11.5px; color: #94a3b8; text-align: center; padding-bottom: 2px; }
+  .asp .mid { display: flex; align-items: center; justify-content: center; color: #475569; font-size: 12px; }
+  .asp .card { text-align: left; border: 1px solid #1e293b; border-left: 4px solid #475569; border-radius: 8px; background: #111a2e; color: #e2e8f0; padding: 7px 9px; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .asp .card.orch { cursor: default; border-left-color: #818cf8; background: #1e1b4b; }
+  .asp .card b { font-size: 12.5px; color: #a5b4fc; }
+  .asp .card span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .asp .card i { font-style: normal; font-size: 11.5px; color: #94a3b8; }
+  .asp .st-run { border-left-color: #3b82f6; animation: asp-pulse 1s ease-in-out infinite; }
+  .asp .st-run i { color: #93c5fd; }
+  .asp .st-review { border-left-color: #f59e0b; } .asp .st-review i { color: #fcd34d; }
+  .asp .st-ok { border-left-color: #22c55e; } .asp .st-ok i { color: #86efac; }
+  .asp .st-err { border-left-color: #ef4444; } .asp .st-err i { color: #fca5a5; }
+  .asp .st-stale { border-left-color: #a855f7; } .asp .st-stale i { color: #d8b4fe; }
+  @keyframes asp-pulse { 50% { background: #172554; } }
+  .asp .stsel { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+  .asp .stsel button { border: 1px solid #334155; background: #111a2e; color: #cbd5e1; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+  .asp .stsel button.on { background: #4f46e5; border-color: #818cf8; color: #fff; }
+  .asp .shead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .asp .shead b { font-size: 15px; }
+  .asp .item { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+  .asp code.id { font: 600 11.5px ui-monospace, Menlo, Consolas, monospace; color: #fde68a; background: #1e293b; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  .asp .lnk { font-size: 11.5px; color: #94a3b8; }
+  .asp .warn { color: #fca5a5; }
+  .asp .cov { display: grid; grid-template-columns: 110px 54px 1fr; gap: 4px 10px; align-items: center; font-size: 12.5px; }
+  .asp .bar { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+  .asp .bar > div { height: 100%; background: #22c55e; }
+  .asp .miss { grid-column: 1 / -1; font-size: 11.5px; color: #fca5a5; margin-bottom: 4px; }
+  .asp details { margin: 3px 0 3px 14px; }
+  .asp summary { cursor: pointer; line-height: 1.9; }
+  .asp .leaf { margin: 3px 0 3px 28px; line-height: 1.7; }
+  .asp .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .asp .tool { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; }
+  .asp .tool b { display: block; }
+  .asp .tool .tag { display: inline-block; margin-top: 6px; }
+  .asp .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid #475569; color: #cbd5e1; white-space: nowrap; }
+  .asp .tag.done { border-color: #16a34a; color: #86efac; }
+  .asp .tag.next { border-color: #d97706; color: #fcd34d; }
+  .asp table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .asp th, .asp td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e293b; vertical-align: top; }
+  .asp th { color: #94a3b8; font-weight: 500; font-size: 11.5px; }
+  .asp .scroll { overflow-x: auto; }
+  .asp .log { background: #020617; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #94a3b8; max-height: 130px; overflow: auto; white-space: pre-wrap; }
+  .asp .form { max-width: 520px; }
+  .asp .arch { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 4px; }
+  .asp .abox { border: 1px solid #334155; background: #111a2e; border-radius: 8px; padding: 8px 12px; text-align: center; line-height: 1.5; }
+  .asp .abox b { display: block; color: #c7d2fe; }
+  .asp .abox.orch { border-color: #818cf8; background: #1e1b4b; width: min(560px, 100%); }
+  .asp .arow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; width: min(700px, 100%); }
+  .asp .arr { color: #64748b; font-size: 11.5px; }
+  .asp .modal { position: absolute; inset: 0; background: rgba(2, 6, 23, .78); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 5; }
+  .asp .mbox { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .asp .mh { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; }
+  .asp .mbox pre { flex: 1; overflow: auto; margin: 0; padding: 12px; background: #020617; color: #a7f3d0; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; min-height: 120px; }
+  .asp .mf { display: flex; gap: 6px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
+  .asp .mf .hint { flex: 1; margin: 0; min-width: 160px; }
+  @container (max-width: 680px) {
+    .asp .cols { grid-template-columns: 1fr; }
+    .asp .kpis { grid-template-columns: repeat(2, 1fr); }
+    .asp .cov { grid-template-columns: 96px 44px 1fr; }
+  }
+
   @media (max-width: 640px) {
     .memo .list { width: 120px; }
     #clock { display: none; }
@@ -229,6 +323,8 @@ const store = {
    2. 앱 레지스트리 — 앱을 추가하려면 여기에 항목만 넣으면 됨
    ========================================================= */
 const APPS = {
+  aspice:   { name: "ASPICE 총괄", color: "#4f46e5", w: 1040, h: 700, mount: mountAspice,
+              glyph: `<svg width="66%" height="66%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5L8 12.5l5.5-9"/><circle cx="2.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="13.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="8" cy="12.5" r="1.3" fill="#fde047" stroke="#fde047"/><path d="M5.6 8h4.8" stroke-dasharray="1.2 1.6"/></svg>` },
   calc:     { name: "계산기", glyph: "=",  color: "#2563eb", w: 300, h: 430, mount: mountCalc },
   memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
   sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
@@ -556,7 +652,7 @@ function mountTerminal(root) {
       print([
         "사용 가능한 명령:",
         "  ls                 설치된 앱 목록",
-        "  open <앱>          앱 실행   (예: open calc, open 메모장, open sheet, open alm)",
+        "  open <앱>          앱 실행   (예: open aspice, open calc, open sheet, open alm)",
         "  web <주소>         브라우저 창으로 열기 (예: web localhost:8765)",
         "  alm start|stop|status   ECU ALM 서버 켜기·끄기·상태 (내 PC에서 실행 시)",
         "  calc <수식>        바로 계산 (예: calc (3+4)*2)",
@@ -2302,6 +2398,536 @@ function mountPinball(root) {
   raf = requestAnimationFrame(loop);
   setTimeout(() => box.focus(), 0);
   return () => { cancelAnimationFrame(raf); ro.disconnect(); try { ac && ac.close(); } catch {} };
+}
+
+/* =========================================================
+   AI(LLM) 연결 — 에이전트들이 공통으로 쓰는 창구
+   - 내 PC(launcher.py)   : /api/llm/chat → Claude API 또는 OpenAI 호환(사내·로컬) LLM
+   - claude.ai 아티팩트   : 페이지의 Claude 호출 기능(sample)
+   - 둘 다 없으면         : 예시 데이터로 흐름만 보여 줌
+   ========================================================= */
+const LLM = {
+  mode: "none", label: "", cfg: null, _sample: null,
+  get ready() { return this.mode === "launcher" || this.mode === "claude"; },
+  async detect() {
+    this.mode = "none"; this.label = ""; this.cfg = null;
+    if (IS_LOCAL) {
+      try {
+        const r = await fetch("/api/llm/status", { cache: "no-store" });
+        if (r.ok) {
+          this.cfg = await r.json();
+          if (this.cfg.configured) { this.mode = "launcher"; this.label = this.cfg.model || this.cfg.provider; }
+          else this.mode = "setup";                       // 런처는 있는데 아직 설정 전
+          return this.mode;
+        }
+      } catch { /* 런처 없이 연 경우 */ }
+    }
+    try {
+      if (window.claude && typeof window.claude.use === "function") {
+        this._sample ??= await window.claude.use("sample");
+        if (this._sample) { this.mode = "claude"; this.label = "Claude"; }
+      }
+    } catch { /* 기능 없음 */ }
+    return this.mode;
+  },
+  async ask(system, prompt, maxTokens = 2000) {
+    if (this.mode === "launcher") {
+      const r = await fetch("/api/llm/chat", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ system, prompt, max_tokens: maxTokens }),
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || "LLM 오류");
+      return j.text;
+    }
+    if (this.mode === "claude") {
+      try { return (await this._sample(`${system}\n\n---\n\n${prompt}`)).text; }
+      catch (e) {
+        const code = e && e.code;
+        throw new Error(code === "not_granted" ? "Claude 사용이 허용되지 않았습니다" : code === "rate_limited" ? "요청이 많아 잠시 제한되었습니다. 조금 뒤에 다시 실행하세요" : (e && e.message) || "Claude 호출 실패");
+      }
+    }
+    throw new Error("AI(LLM)가 연결되지 않았습니다");
+  },
+};
+
+/* =========================================================
+   앱: ASPICE 총괄 대시보드 — 단계별 에이전트를 총괄(오케스트레이션)
+   - 전개: SYS.1 → SYS.2 → SYS.3 → SWE.1 → SWE.2 → SWE.3  (요구사항 → 설계)
+   - 검증: SWE.4 · SWE.5 · SWE.6 · SYS.4 · SYS.5           (V 모델에서 짝이 되는 단계의 테스트)
+   - 각 에이전트는 상위 산출물을 입력으로 받아 LLM 으로 자기 산출물을 만들고, 상위 ID 에 연결(추적성)
+   - 툴 연결(TRACE32·CANoe·CANape 등)은 아직 컨셉 단계: 테스트 스크립트 초안까지만 만듦
+   ========================================================= */
+const ASP_STAGES = [
+  { id: "SYS.1", name: "요구사항 수집", out: "이해관계자 요구사항", pre: "STK", from: null },
+  { id: "SYS.2", name: "시스템 요구사항 분석", out: "시스템 요구사항", pre: "SYS", from: "SYS.1" },
+  { id: "SYS.3", name: "시스템 아키텍처 설계", out: "시스템 아키텍처 요소", pre: "SAE", from: "SYS.2" },
+  { id: "SWE.1", name: "SW 요구사항 분석", out: "SW 요구사항", pre: "SWR", from: "SYS.3", ctx: "SYS.2" },
+  { id: "SWE.2", name: "SW 아키텍처 설계", out: "SW 컴포넌트", pre: "SWC", from: "SWE.1" },
+  { id: "SWE.3", name: "SW 상세 설계·유닛 구현", out: "SW 유닛", pre: "SWU", from: "SWE.2" },
+  { id: "SWE.4", name: "SW 유닛 검증", out: "유닛 테스트", pre: "UT", from: "SWE.3", tools: ["유닛 테스트", "TRACE32"] },
+  { id: "SWE.5", name: "SW 컴포넌트·통합 검증", out: "SW 통합 테스트", pre: "IT", from: "SWE.2", tools: ["TRACE32", "CANoe"] },
+  { id: "SWE.6", name: "SW 검증", out: "SW 검증 테스트", pre: "ST", from: "SWE.1", tools: ["CANoe", "TRACE32"] },
+  { id: "SYS.4", name: "시스템 통합·통합 검증", out: "시스템 통합 테스트", pre: "SIT", from: "SYS.3", tools: ["CANoe", "CANape"] },
+  { id: "SYS.5", name: "시스템 검증", out: "시스템 검증 테스트", pre: "SVT", from: "SYS.2", tools: ["CANoe", "CANape", "RS232"] },
+];
+// V 모델의 짝: [전개 단계, 그 산출물을 검증하는 단계]
+const ASP_ROWS = [["SYS.1", null], ["SYS.2", "SYS.5"], ["SYS.3", "SYS.4"], ["SWE.1", "SWE.6"], ["SWE.2", "SWE.5"], ["SWE.3", "SWE.4"]];
+const ASP_TOOLS = [
+  { id: "TRACE32", desc: "디버거 — 유닛·통합 테스트 실행, 변수·메모리 확인", via: "Remote API (Python)" },
+  { id: "CANoe", desc: "버스 시뮬레이션 — SW·시스템 검증 테스트 실행", via: "COM 자동화 (Python)" },
+  { id: "CANape", desc: "측정·캘리브레이션 — 신호 기록, 파라미터 변경", via: "COM/API (Python)" },
+  { id: "RS232", desc: "시리얼 — 로그 수집, 명령 전송", via: "Web Serial / pyserial" },
+  { id: "Ethernet", desc: "DoIP 진단, 리프로그래밍", via: "런처 소켓" },
+  { id: "유닛 테스트", desc: "PC에서 도는 유닛 테스트 프레임워크", via: "런처가 빌드·실행" },
+];
+const ASP_SAMPLE_NEED = "문을 열면 실내등이 켜지고, 문을 닫으면 부드럽게 꺼졌으면 좋겠다.\n시동을 끈 채 문을 오래 열어 둬도 배터리가 방전되면 안 된다.";
+// [단계, 이름, 내용, 상위 ID, 도구, 기대 결과]
+const ASP_SAMPLE = [
+  ["SYS.1", "도어 연동 점등", "문이 열리면 실내등이 켜지고, 닫히면 부드럽게 꺼져야 한다.", []],
+  ["SYS.1", "배터리 보호", "시동이 꺼진 채 문이 오래 열려 있어도 배터리가 방전되지 않아야 한다.", []],
+  ["SYS.2", "점등 응답 시간", "도어 열림 신호를 받은 뒤 200ms 이내에 실내등을 켠다.", ["STK-001"]],
+  ["SYS.2", "서서히 소등", "모든 도어가 닫히면 실내등 밝기를 2초에 걸쳐 0%까지 줄인다.", ["STK-001"]],
+  ["SYS.2", "자동 소등", "IGN OFF 상태에서 도어 열림이 10분 이어지면 실내등을 끈다.", ["STK-002"]],
+  ["SYS.3", "도어·IGN 상태 입력부", "CAN으로 BCM의 도어 상태와 IGN 상태를 받는다.", ["SYS-001", "SYS-003"]],
+  ["SYS.3", "램프 제어 SW", "점등·소등·자동 소등을 판단하는 제어 로직.", ["SYS-001", "SYS-002", "SYS-003"]],
+  ["SYS.3", "램프 구동부", "PWM 출력으로 실내등 밝기를 조절하는 드라이버.", ["SYS-001", "SYS-002"]],
+  ["SWE.1", "도어 상태 수신", "DoorStatus CAN 메시지(10ms 주기)로 도어 상태를 갱신하고, 100ms 동안 수신이 없으면 타임아웃으로 처리한다.", ["SAE-001"]],
+  ["SWE.1", "점등 요구 판단", "도어가 하나라도 열려 있으면 램프 요구 상태를 ON으로 둔다.", ["SAE-002"]],
+  ["SWE.1", "페이드 아웃", "소등할 때 PWM 듀티를 100%에서 0%까지 2초 동안 선형으로 줄인다.", ["SAE-002", "SAE-003"]],
+  ["SWE.1", "배터리 세이버", "IGN OFF이고 도어 열림이 600초 지나면 램프 요구 상태를 OFF로 바꾼다.", ["SAE-002"]],
+  ["SWE.2", "ComIf", "CAN 신호 수신과 타임아웃 감시를 맡는 컴포넌트.", ["SWR-001"]],
+  ["SWE.2", "LampCtrl", "점등 요구와 배터리 세이버를 처리하는 상태 머신 컴포넌트.", ["SWR-002", "SWR-004"]],
+  ["SWE.2", "PwmDrv", "듀티를 단계적으로 바꿔 출력하는 컴포넌트.", ["SWR-003"]],
+  ["SWE.3", "ComIf_RxDoorStatus()", "수신 콜백에서 도어 상태를 저장하고 타임아웃 카운터를 초기화한다.", ["SWC-001"]],
+  ["SWE.3", "LampCtrl_MainFunction()", "10ms마다 도어 상태를 읽어 램프 요구 상태를 결정한다.", ["SWC-002"]],
+  ["SWE.3", "LampCtrl_BatterySaver()", "IGN OFF에서 도어 열림 시간을 세고 600초에 OFF를 요구한다.", ["SWC-002"]],
+  ["SWE.3", "PwmDrv_FadeOut()", "호출될 때마다 듀티를 0.5%p씩 줄인다(10ms 주기).", ["SWC-003"]],
+  ["SWE.4", "수신 타임아웃 경계값", "미수신 시간을 90·100·110ms로 바꿔 가며 타임아웃 플래그를 확인한다.", ["SWU-001"], "유닛 테스트", "100ms 이상에서만 타임아웃 플래그가 선다."],
+  ["SWE.4", "상태 전이 커버리지", "도어 열림/닫힘 조합을 모두 넣어 요구 상태를 확인한다.", ["SWU-002"], "유닛 테스트", "모든 전이를 지나고 요구 상태가 설계와 같다."],
+  ["SWE.4", "600초 경계", "타깃에서 타이머 변수를 599·600초로 바꿔 요구 상태를 읽는다.", ["SWU-003"], "TRACE32", "600초에서 요구 상태가 OFF로 바뀐다."],
+  ["SWE.4", "듀티 선형 감소", "FadeOut을 200번 호출하며 듀티를 기록한다.", ["SWU-004"], "유닛 테스트", "호출마다 0.5%p씩 줄어 200번째에 0%가 된다."],
+  ["SWE.5", "ComIf–LampCtrl 연동", "DoorStatus 메시지를 보내고 LampCtrl의 요구 상태 변화를 본다.", ["SWC-001", "SWC-002"], "CANoe", "도어 열림 메시지 뒤 한 주기 안에 요구 상태가 ON이 된다."],
+  ["SWE.5", "LampCtrl–PwmDrv 연동", "요구 상태를 OFF로 바꾼 뒤 PwmDrv 듀티 변수를 추적한다.", ["SWC-002", "SWC-003"], "TRACE32", "듀티가 2초 동안 끊김 없이 0%까지 내려간다."],
+  ["SWE.6", "메시지 중단 처리", "DoorStatus 송신을 멈추고 SW의 반응을 본다.", ["SWR-001"], "CANoe", "100ms 뒤 타임아웃 처리되고 마지막 상태를 유지하지 않는다."],
+  ["SWE.6", "도어 조합 점등", "4개 도어의 열림 조합 15가지를 차례로 보낸다.", ["SWR-002"], "CANoe", "하나라도 열려 있으면 요구 상태가 ON이다."],
+  ["SWE.6", "페이드 아웃 시간", "소등 구간의 듀티 변수를 기록해 시간을 잰다.", ["SWR-003"], "TRACE32", "100%에서 0%까지 2초 ±5%."],
+  ["SWE.6", "배터리 세이버 동작", "IGN OFF와 도어 열림을 600초 유지한다(시간 가속).", ["SWR-004"], "CANoe", "600초에 요구 상태가 OFF가 된다."],
+  ["SYS.4", "입력부–제어 SW 통합", "BCM 시뮬레이션 노드를 ECU에 연결하고 도어·IGN 신호를 보낸다.", ["SAE-001", "SAE-002"], "CANoe", "ECU가 신호를 받아 내부 상태에 반영한다."],
+  ["SYS.4", "제어 SW–구동부 통합", "점등·소등을 반복하며 PWM 출력을 측정한다.", ["SAE-002", "SAE-003"], "CANape", "출력 듀티가 제어 SW의 요구와 일치한다."],
+  ["SYS.5", "점등 지연 측정", "도어 열림 신호와 램프 출력을 함께 기록해 지연을 잰다.", ["SYS-001"], "CANape", "지연이 200ms 이내."],
+  ["SYS.5", "소등 시간 측정", "도어 닫힘부터 밝기 0%까지의 시간을 잰다.", ["SYS-002"], "CANape", "2초 ±10%."],
+  ["SYS.5", "10분 자동 소등", "IGN OFF에서 도어를 연 채 10분을 기다린다.", ["SYS-003"], "CANoe", "10분에 실내등이 꺼진다."],
+];
+
+function aspSystemPrompt(st) {
+  const test = !!st.tools;
+  return `당신은 Automotive SPICE(PAM 4.0) ${st.id} "${st.name}" 프로세스를 맡은 엔지니어링 에이전트입니다.
+${st.from ? `입력으로 받은 상위 산출물에서 "${st.out}"을(를) 도출합니다.` : `사용자가 자유롭게 적은 요구를 "${st.out}"(으)로 정리합니다.`}
+규칙:
+- 항목은 3~5개. 각 항목은 검증할 수 있고 모호하지 않게, 한국어로 씁니다.
+${st.from ? `- 상위 항목마다 최소 1개의 항목이 연결되어야 합니다(추적성).
+- links 에는 "상위 산출물"에 있는 id 만 씁니다.` : `- links 는 빈 배열로 둡니다.`}
+${test ? `- 각 항목은 테스트 케이스입니다. text 에 절차를, expected 에 합격 기준을 씁니다.
+- tool 은 다음 중 하나만 씁니다: ${st.tools.join(", ")}` : ""}
+출력은 설명이나 코드 블록 표시 없이 JSON 배열만 씁니다:
+[{"title": "짧은 이름", "text": "내용", "links": ["상위 id"]${test ? ', "expected": "합격 기준", "tool": "도구"' : ""}}]`;
+}
+function aspParse(text) {
+  const a = text.indexOf("["), b = text.lastIndexOf("]");
+  if (a < 0 || b <= a) throw new Error("AI 응답에서 JSON 배열을 찾지 못했습니다");
+  let arr;
+  try { arr = JSON.parse(text.slice(a, b + 1)); } catch { throw new Error("AI 응답의 JSON 형식이 올바르지 않습니다"); }
+  if (!Array.isArray(arr) || !arr.length) throw new Error("AI 응답이 비어 있습니다");
+  return arr.filter(x => x && typeof x === "object");
+}
+
+function mountAspice(root) {
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const stg = id => ASP_STAGES.find(s => s.id === id);
+  const STATUS = { idle: "대기", run: "실행 중…", review: "검토 대기", ok: "승인됨", err: "오류", stale: "재실행 필요" };
+  const TABS = [["over", "개요"], ["art", "산출물"], ["trace", "추적성"], ["test", "테스트 자동화"], ["ai", "AI 연결"], ["concept", "컨셉"]];
+  const blank = () => ({ need: "", data: {}, status: {}, err: {}, scripts: {}, log: [], sample: false });
+  function sampleState() {
+    const S = blank();
+    for (const [sid, title, text, links, tool, expected] of ASP_SAMPLE) {
+      const st = stg(sid), list = (S.data[sid] ??= []);
+      list.push({ id: `${st.pre}-${String(list.length + 1).padStart(3, "0")}`, title, text, links, ...(st.tools ? { tool, expected } : {}) });
+    }
+    ASP_STAGES.forEach(s => { S.status[s.id] = "review"; });
+    S.need = ASP_SAMPLE_NEED; S.sample = true;
+    return S;
+  }
+
+  let S = store.get("webdesktop.aspice", null);
+  if (!S || typeof S.data !== "object" || !S.data) S = sampleState();
+  S.status ??= {}; S.err ??= {}; S.scripts ??= {}; S.log ??= [];
+  for (const k in S.status) if (S.status[k] === "run") S.status[k] = "idle";      // 실행 중에 닫혔던 경우
+  let tab = "over", selStage = "SYS.2", busy = false, alive = true, aiMsg = "", modal = null;
+
+  root.innerHTML = `
+    <div class="asp">
+      <div class="top"><b>ASPICE 총괄 대시보드</b><span class="chip">PAM 4.0 · SYS.1–5 · SWE.1–6</span><span class="chip ai" data-act="tab" data-tab="ai"></span></div>
+      <div class="tabs">${TABS.map(([k, n]) => `<button data-act="tab" data-tab="${k}">${n}</button>`).join("")}</div>
+      <div class="view"></div>
+      <div class="modal" hidden></div>
+    </div>`;
+  const view = root.querySelector(".view"), aiChip = root.querySelector(".chip.ai"), modalEl = root.querySelector(".modal");
+
+  const save = () => store.set("webdesktop.aspice", S);
+  function log(m) {
+    S.log.push({ t: new Date().toLocaleTimeString("ko-KR", { hour12: false }), m });
+    if (S.log.length > 80) S.log.splice(0, S.log.length - 80);
+  }
+  const allItems = () => ASP_STAGES.flatMap(s => (S.data[s.id] || []).map(it => ({ ...it, st: s.id })));
+  function coverage() {
+    return ASP_STAGES.filter(s => s.from).map(s => {
+      const ups = S.data[s.from] || [], downs = S.data[s.id] || [];
+      const linked = new Set(downs.flatMap(d => d.links || []));
+      const miss = ups.filter(u => !linked.has(u.id));
+      return { from: s.from, to: s.id, total: ups.length, covered: ups.length - miss.length, miss, has: downs.length > 0 };
+    });
+  }
+
+  // ---------- 화면
+  function viewOver() {
+    const cov = coverage().filter(c => c.has), tot = cov.reduce((a, c) => a + c.total, 0), cv = cov.reduce((a, c) => a + c.covered, 0);
+    const count = test => ASP_STAGES.filter(s => !!s.tools === test).reduce((a, s) => a + (S.data[s.id]?.length || 0), 0);
+    const nOk = ASP_STAGES.filter(s => S.status[s.id] === "ok").length;
+    const card = (id, i, right) => {
+      if (!id) return `<div class="card orch ${busy ? "st-run" : ""}"><b>총괄</b><span>오케스트레이터</span><i>${busy ? "에이전트 실행 중…" : "대기"}</i></div>`;
+      const s = stg(id), st = S.status[id] || "idle", n = S.data[id]?.length || 0;
+      return `<button class="card st-${st}" data-act="open" data-id="${id}" style="margin-${right ? "right" : "left"}:${i * 5}px"><b>${id}</b><span>${s.name}</span><i>${STATUS[st]}${n ? ` · ${n}건` : ""}</i></button>`;
+    };
+    return `
+      ${S.sample ? `<div class="banner">지금 보이는 내용은 <b>예시 데이터</b>(실내등 제어 ECU)입니다. ${LLM.ready
+        ? "요구를 적고 ‘전체 전개 실행’을 누르면 AI 에이전트들이 실제로 전개합니다."
+        : "AI가 연결되지 않아 ‘전체 전개 실행’은 이 예시로 흐름만 보여 줍니다. ‘AI 연결’ 탭을 확인하세요."}</div>` : ""}
+      <div class="kpis">
+        <div class="kpi"><b>${count(false)}</b><span>요구사항·설계 산출물</span></div>
+        <div class="kpi"><b>${count(true)}</b><span>테스트 케이스</span></div>
+        <div class="kpi"><b>${tot ? Math.round(cv / tot * 100) + "%" : "–"}</b><span>추적성 커버리지</span></div>
+        <div class="kpi"><b>${nOk} / ${ASP_STAGES.length}</b><span>검토·승인된 단계</span></div>
+      </div>
+      <div class="cols">
+        <div>
+          <label>이해관계자 요구 (자유롭게 적으세요)</label>
+          <textarea class="needin" ${busy ? "disabled" : ""} placeholder="예: 문을 열면 실내등이 켜져야 한다…">${esc(S.need)}</textarea>
+          <div class="btns">
+            <button class="b pri" data-act="run" ${busy ? "disabled" : ""}>▶ 전체 전개 실행</button>
+            <button class="b" data-act="sample" ${busy ? "disabled" : ""}>예시 불러오기</button>
+            <button class="b" data-act="clear" ${busy ? "disabled" : ""}>비우기</button>
+          </div>
+          <div class="hint">총괄 오케스트레이터가 SYS.1부터 SWE.3까지 차례로 전개하고, 각 단계가 끝나면 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트를 만듭니다. 결과는 사람이 검토하고 승인합니다.</div>
+        </div>
+        <div class="vgrid">
+          <div class="vhead">전개 (요구사항 → 설계)</div><div></div><div class="vhead">검증 (테스트)</div>
+          ${ASP_ROWS.map(([l, r], i) => `${card(l, i, false)}<div class="mid">${r ? "↔" : ""}</div>${card(r, i, true)}`).join("")}
+        </div>
+      </div>
+      <h4>오케스트레이터 로그</h4>
+      <div class="log">${S.log.length ? esc(S.log.map(l => `${l.t}  ${l.m}`).join("\n")) : "아직 실행 기록이 없습니다."}</div>`;
+  }
+
+  function itemHtml(it, st) {
+    const links = it.links?.length ? "↑ " + it.links.map(l => `<code class="id">${esc(l)}</code>`).join(" ") : (st.from ? `<span class="warn">⚠ 상위 연결 없음</span>` : "");
+    return `<div class="item"><code class="id">${esc(it.id)}</code> <b>${esc(it.title)}</b><p>${esc(it.text)}</p>
+      ${it.expected ? `<p><span class="lnk">합격 기준:</span> ${esc(it.expected)}</p>` : ""}
+      <div class="lnk">${links}${it.tool ? ` · 도구: ${esc(it.tool)} <button class="b sm" data-act="script" data-id="${esc(it.id)}">자동화 스크립트</button>` : ""}</div></div>`;
+  }
+  function viewArt() {
+    const s = stg(selStage), st = S.status[s.id] || "idle", items = S.data[s.id] || [];
+    return `
+      <div class="stsel">${ASP_STAGES.map(x => `<button data-act="open" data-id="${x.id}" class="${x.id === s.id ? "on" : ""}">${x.id}</button>`).join("")}</div>
+      <div class="shead">
+        <div><b>${s.id} ${s.name}</b>
+          <div class="hint">산출물: ${s.out} · 상태: ${STATUS[st]}${st === "err" && S.err[s.id] ? " — " + esc(S.err[s.id]) : ""}${s.from ? ` · 입력: ${s.from}` : ""}${s.tools ? ` · 도구: ${s.tools.join(", ")}` : ""}</div></div>
+        <div class="btns">
+          <button class="b" data-act="rerun" data-id="${s.id}" ${busy || !LLM.ready ? "disabled" : ""}>이 단계 다시 실행</button>
+          <button class="b pri" data-act="approve" data-id="${s.id}" ${items.length && st === "review" ? "" : "disabled"}>검토 완료 · 승인</button>
+        </div>
+      </div>
+      ${items.length ? items.map(it => itemHtml(it, s)).join("") : `<div class="hint">아직 산출물이 없습니다. ‘개요’ 탭에서 전체 전개를 실행하거나, 상위 단계를 먼저 실행하세요.</div>`}`;
+  }
+
+  function viewTrace() {
+    const cov = coverage(), all = allItems();
+    let budget = 1500;                                           // 화면이 지나치게 길어지지 않게
+    const node = (it, d) => {
+      if (--budget < 0) return "";
+      const kids = d < 8 ? all.filter(x => (x.links || []).includes(it.id)) : [];
+      const head = `<code class="id">${esc(it.id)}</code> ${esc(it.title)} <span class="lnk">${it.st}</span>`;
+      return kids.length ? `<details ${d < 1 ? "open" : ""}><summary>${head}</summary>${kids.map(k => node(k, d + 1)).join("")}</details>` : `<div class="leaf">${head}</div>`;
+    };
+    const roots = all.filter(x => x.st === "SYS.1");
+    return `
+      <h4 style="margin-top:0">단계 간 추적성 커버리지</h4>
+      <div class="hint" style="margin:0 0 8px">상위 항목 가운데 하위 단계의 항목과 하나 이상 연결된 비율입니다. 연결이 없는 항목은 아래에 표시됩니다.</div>
+      <div class="cov">${cov.map(c => `
+        <span><code class="id">${c.from}</code> → <code class="id">${c.to}</code></span>
+        <span>${c.has ? `${c.covered}/${c.total}` : "–"}</span>
+        <div class="bar"><div style="width:${c.has && c.total ? c.covered / c.total * 100 : 0}%"></div></div>
+        ${c.has && c.miss.length ? `<div class="miss">⚠ ${c.to}에 연결되지 않음: ${c.miss.map(m => esc(m.id)).join(", ")}</div>` : ""}`).join("")}
+      </div>
+      <h4>요구사항에서 테스트까지 (펼쳐 보기)</h4>
+      ${roots.length ? roots.map(r => node(r, 0)).join("") : `<div class="hint">아직 산출물이 없습니다.</div>`}`;
+  }
+
+  function viewTest() {
+    const tests = allItems().filter(x => x.tool);
+    return `
+      <h4 style="margin-top:0">테스트 자동화 툴셋</h4>
+      <div class="hint" style="margin:0 0 8px">툴 연결은 아직 컨셉 단계입니다. 지금은 테스트 케이스와 자동화 스크립트 초안까지 만들고, 실행과 결과 수집은 다음 단계에서 런처(launcher.py)를 거쳐 연결합니다.</div>
+      <div class="tools">${ASP_TOOLS.map(t => `<div class="tool"><b>${t.id}</b><span class="lnk">${t.desc}</span><div class="lnk">연결 방식: ${t.via}</div>
+        <span class="tag next">미연결 · 다음 단계</span> <span class="tag">테스트 ${tests.filter(x => x.tool === t.id).length}건</span></div>`).join("")}</div>
+      <h4>테스트 케이스 (${tests.length}건)</h4>
+      ${tests.length ? `<div class="scroll"><table><tr><th>ID</th><th>단계</th><th>테스트</th><th>도구</th><th>검증 대상</th><th>실행</th><th></th></tr>
+        ${tests.map(t => `<tr><td><code class="id">${esc(t.id)}</code></td><td>${t.st}</td><td>${esc(t.title)}</td><td>${esc(t.tool)}</td>
+          <td>${(t.links || []).map(l => `<code class="id">${esc(l)}</code>`).join(" ")}</td><td><span class="lnk">툴 연결 필요</span></td>
+          <td><button class="b sm" data-act="script" data-id="${esc(t.id)}">${S.scripts[t.id] ? "스크립트 보기" : "스크립트 생성"}</button></td></tr>`).join("")}
+        </table></div>` : `<div class="hint">아직 테스트 케이스가 없습니다.</div>`}`;
+  }
+
+  function viewAI() {
+    const c = LLM.cfg;
+    const state = LLM.mode === "launcher" ? `연결됨 — ${c.provider === "anthropic" ? "Claude API" : "OpenAI 호환 서버"} · 모델 ${esc(c.model)}`
+      : LLM.mode === "claude" ? "연결됨 — claude.ai의 Claude"
+      : LLM.mode === "setup" ? "런처는 실행 중이지만 LLM 설정이 아직 없습니다. 아래에 입력하세요."
+      : IS_LOCAL ? "런처(launcher.py)가 응답하지 않습니다. start_web_desktop 으로 웹 데스크톱을 실행하세요."
+      : "연결되지 않음 — 예시 모드로 동작합니다.";
+    const form = c ? `
+      <h4>LLM 설정 (이 PC의 launcher.json 에 저장)</h4>
+      <div class="form">
+        <label>제공자</label>
+        <select name="provider">
+          <option value="anthropic" ${c.provider === "anthropic" ? "selected" : ""}>Claude (Anthropic API)</option>
+          <option value="openai" ${c.provider === "openai" ? "selected" : ""}>OpenAI 호환 (사내 LLM, Ollama 등)</option>
+        </select>
+        <label>서버 주소 (비우면 기본값: Claude는 https://api.anthropic.com, OpenAI 호환은 http://localhost:11434/v1)</label>
+        <input name="base_url" value="${esc(c.base_url)}" spellcheck="false" autocomplete="off">
+        <label>모델 (Claude 기본값: claude-sonnet-5-5 · OpenAI 호환은 반드시 입력)</label>
+        <input name="model" value="${esc(c.model)}" spellcheck="false" autocomplete="off">
+        <label>API 키 ${c.has_key ? `(저장됨${c.key_source === "env" ? " · 환경 변수" : ""} — 바꿀 때만 입력)` : "(로컬 LLM은 비워도 됨)"}</label>
+        <input name="api_key" type="password" autocomplete="off" placeholder="${c.has_key ? "••••••••" : ""}">
+        <div class="btns"><button class="b pri" data-act="savecfg">저장</button><button class="b" data-act="testllm">연결 테스트</button></div>
+      </div>` : `<div class="btns"><button class="b" data-act="testllm" ${LLM.ready ? "" : "disabled"}>연결 테스트</button><button class="b" data-act="redetect">다시 확인</button></div>`;
+    return `
+      <h4 style="margin-top:0">AI(LLM) 연결 상태</h4>
+      <p>${state}</p>
+      ${aiMsg ? `<p class="lnk">${esc(aiMsg)}</p>` : ""}
+      ${form}
+      <h4>어디서 열었는지에 따라 이렇게 연결됩니다</h4>
+      <p><b>내 PC (start_web_desktop)</b> — 런처가 LLM 서버를 대신 호출합니다. API 키는 브라우저가 아니라 PC의 launcher.json(평문)에 저장되고, 환경 변수 ANTHROPIC_API_KEY / OPENAI_API_KEY 로 줄 수도 있습니다.</p>
+      <p><b>claude.ai 안</b> — 페이지가 Claude를 직접 호출합니다. 처음 실행할 때 허용 여부를 묻습니다.</p>
+      <p><b>둘 다 아니면</b> — 예시 데이터로 화면 흐름만 볼 수 있습니다.</p>
+      <div class="banner" style="margin-top:10px">요구사항과 설계 내용이 선택한 LLM 서버로 전송됩니다. 회사 자료를 넣기 전에 보안 정책을 확인하세요. 외부 전송이 안 되는 환경이면 ‘OpenAI 호환’으로 사내·로컬 LLM을 지정할 수 있습니다.</div>`;
+  }
+
+  function viewConcept() {
+    const row = (name, what, done) => `<tr><td>${name}</td><td>${what}</td><td><span class="tag ${done ? "done" : "next"}">${done ? "이 화면에서 동작" : "다음 단계"}</span></td></tr>`;
+    return `
+      <h4 style="margin-top:0">무엇을 하려는가</h4>
+      <p>이해관계자 요구 하나에서 출발해, ASPICE 단계마다 맡은 에이전트가 산출물을 전개하고, 짝이 되는 검증 단계의 테스트까지 만든 뒤, 테스트 자동화 툴로 실행해 결과를 다시 요구사항에 연결합니다. 이 화면은 그 전체를 한 곳에서 지휘하고 지켜보는 총괄 대시보드입니다.</p>
+      <h4>구조</h4>
+      <div class="arch">
+        <div class="abox"><b>사람 (엔지니어)</b>요구 입력 · 단계별 검토와 승인</div>
+        <div class="arr">↓ 요구 · 승인　　↑ 진행 상황 · 빠진 연결 알림</div>
+        <div class="abox orch"><b>총괄 오케스트레이터</b>실행 순서 결정 · 상위 산출물 전달 · 병렬 실행 · 오류 처리 · 추적성 점검</div>
+        <div class="arr">↓ 작업 지시　　↑ 산출물</div>
+        <div class="arow">
+          <div class="abox"><b>전개 에이전트 6</b>SYS.1 · SYS.2 · SYS.3<br>SWE.1 · SWE.2 · SWE.3</div>
+          <div class="abox"><b>검증 에이전트 5</b>SWE.4 · SWE.5 · SWE.6<br>SYS.4 · SYS.5</div>
+        </div>
+        <div class="arr">↓ 에이전트들이 함께 쓰는 것</div>
+        <div class="arow">
+          <div class="abox"><b>LLM</b>Claude 또는 사내 LLM<br>산출물·테스트 작성</div>
+          <div class="abox"><b>ECU ALM</b>산출물 저장 · 버전<br>추적 매트릭스</div>
+          <div class="abox"><b>테스트 자동화 툴셋</b>TRACE32 · CANoe · CANape<br>RS232 · Ethernet</div>
+        </div>
+        <div class="arr">브라우저가 직접 못 하는 일(LLM 키 보관, 툴 제어)은 PC의 런처(launcher.py)가 대신합니다</div>
+      </div>
+      <h4>에이전트가 하는 일</h4>
+      <div class="scroll"><table><tr><th>단계</th><th>에이전트</th><th>입력</th><th>산출물</th><th>도구</th></tr>
+        ${ASP_STAGES.map(s => `<tr><td><code class="id">${s.id}</code></td><td>${s.name}</td><td>${s.from || "사용자 요구"}</td><td>${s.out}</td><td>${s.tools ? s.tools.join(", ") : "–"}</td></tr>`).join("")}
+      </table></div>
+      <h4>원칙</h4>
+      <p>① 모든 산출물은 상위 항목의 ID에 연결하고, 빠진 연결은 대시보드가 바로 표시합니다. ② AI가 만든 결과는 ‘검토 대기’로 두고 사람이 승인해야 다음으로 넘어간 것으로 봅니다. ③ 상위 단계를 다시 만들면 하위 단계는 ‘재실행 필요’로 표시합니다. ④ 실시간성이 필요한 실행은 각 툴이 맡고, 대시보드는 지시와 결과 정리를 맡습니다.</p>
+      <h4>단계별 구현 계획</h4>
+      <div class="scroll"><table><tr><th>기능</th><th>내용</th><th>상태</th></tr>
+        ${row("LLM 전개", "요구 → 11개 단계 산출물·테스트 케이스 생성, 검증 단계는 병렬 실행", true)}
+        ${row("추적성 점검", "단계 간 커버리지 계산, 연결 없는 항목 표시, 요구→테스트 펼쳐 보기", true)}
+        ${row("검토 게이트", "단계별 승인, 재실행 시 하위 단계 표시", true)}
+        ${row("테스트 스크립트 초안", "도구별 형식(CAPL, PRACTICE, Python, C)으로 초안 생성", true)}
+        ${row("ECU ALM 연동", "산출물을 ALM에 저장하고 ALM의 요구사항을 불러와 전개", false)}
+        ${row("툴 연결·자동 실행", "런처가 TRACE32·CANoe·CANape를 제어해 테스트 실행, 결과·로그 수집", false)}
+        ${row("결과 반영", "합격·불합격을 테스트와 요구사항에 연결, 검증 커버리지 표시", false)}
+        ${row("변경 영향 분석", "요구가 바뀌면 영향받는 설계·테스트를 찾아 다시 전개", false)}
+      </table></div>`;
+  }
+  const VIEWS = { over: viewOver, art: viewArt, trace: viewTrace, test: viewTest, ai: viewAI, concept: viewConcept };
+
+  function paint() {
+    if (!alive) return;
+    aiChip.textContent = LLM.ready ? `AI 연결됨 · ${LLM.label}` : "AI 미연결 · 예시 모드";
+    aiChip.className = "chip ai " + (LLM.ready ? "on" : "off");
+    root.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    const y = view.scrollTop;
+    view.innerHTML = VIEWS[tab]();
+    view.scrollTop = y;
+    const lg = view.querySelector(".log"); if (lg) lg.scrollTop = lg.scrollHeight;
+    root.firstElementChild.dataset.state = `${busy ? "busy" : "idle"} ${ASP_STAGES.map(s => S.status[s.id] || "idle").join(",")}`;   // 상태 확인용
+  }
+
+  // ---------- 에이전트 실행
+  async function runStage(id) {
+    const st = stg(id), t0 = performance.now();
+    S.status[id] = "run"; delete S.err[id]; log(`${id} 에이전트 시작 — ${st.name}`); paint();
+    try {
+      let prompt;
+      if (!st.from) prompt = `사용자가 적은 요구:\n${S.need}`;
+      else {
+        const ups = S.data[st.from] || [];
+        if (!ups.length) throw new Error(`${st.from} 산출물이 없어 실행할 수 없습니다`);
+        const slim = list => JSON.stringify(list.map(({ id, title, text }) => ({ id, title, text })), null, 1);
+        prompt = `상위 산출물 (${st.from} ${stg(st.from).out}):\n${slim(ups)}`;
+        if (st.ctx && S.data[st.ctx]?.length) prompt += `\n\n참고 자료 (${st.ctx} ${stg(st.ctx).out} — links 에는 쓰지 않음):\n${slim(S.data[st.ctx])}`;
+      }
+      const arr = aspParse(await LLM.ask(aspSystemPrompt(st), prompt, 2500));
+      const valid = new Set((S.data[st.from] || []).map(u => u.id));
+      S.data[id] = arr.slice(0, 8).map((x, i) => ({
+        id: `${st.pre}-${String(i + 1).padStart(3, "0")}`,
+        title: String(x.title || "(이름 없음)").slice(0, 80), text: String(x.text || ""),
+        links: [...new Set((Array.isArray(x.links) ? x.links : []).map(String).filter(l => valid.has(l)))],
+        ...(st.tools ? { expected: String(x.expected || ""), tool: st.tools.includes(x.tool) ? x.tool : st.tools[0] } : {}),
+      }));
+      for (const it of S.data[id]) delete S.scripts[it.id];
+      S.status[id] = "review";
+      log(`${id} 완료 — ${S.data[id].length}건 (${((performance.now() - t0) / 1000).toFixed(1)}초)`);
+    } catch (e) {
+      S.status[id] = "err"; S.err[id] = e.message; log(`${id} 오류 — ${e.message}`);
+      throw e;
+    } finally { save(); paint(); }
+  }
+  function markStale(id) {
+    for (const s of ASP_STAGES) if (s.from === id && S.data[s.id]?.length) { S.status[s.id] = "stale"; markStale(s.id); }
+  }
+  async function playSample() {                                   // AI 미연결: 예시 데이터로 흐름만 재생
+    const full = sampleState(), need = S.need;
+    S = blank(); S.need = need; S.sample = true;
+    log("오케스트레이터: AI가 연결되지 않아 예시 데이터로 전개 흐름만 보여 줍니다 (입력한 요구는 반영되지 않음)");
+    const show = async id => {
+      S.status[id] = "run"; paint();
+      await new Promise(r => setTimeout(r, 350));
+      S.data[id] = full.data[id]; S.status[id] = "review"; log(`${id} 예시 산출물 ${S.data[id].length}건`); paint();
+    };
+    for (const [l, r] of ASP_ROWS) { await show(l); if (r) await show(r); }
+    log("오케스트레이터: 예시 전개 끝");
+  }
+  async function runAll() {
+    if (busy) return;
+    if (!S.need.trim()) { log("요구를 먼저 입력하세요"); paint(); return; }
+    busy = true;
+    try {
+      if (!LLM.ready) { await playSample(); return; }
+      const need = S.need, logs = S.log;
+      S = blank(); S.need = need; S.log = logs;
+      log(`오케스트레이터: 전개 시작 (AI: ${LLM.label})`);
+      // 런처에서는 검증 에이전트를 옆에서 병렬로, claude.ai 에서는 요청 제한을 피하려고 차례로 실행
+      const side = [], parallel = LLM.mode === "launcher";
+      const verify = async id => { const p = runStage(id).catch(() => {}); if (parallel) side.push(p); else await p; };
+      try {
+        for (const [l, r] of ASP_ROWS) { await runStage(l); if (r) await verify(r); }
+      } catch { log("오케스트레이터: 오류로 전개를 멈췄습니다. ‘산출물’ 탭에서 해당 단계를 다시 실행하세요"); }
+      await Promise.all(side);
+      const bad = ASP_STAGES.filter(s => S.status[s.id] === "err").length;
+      log(bad ? `오케스트레이터: 끝 — 오류 ${bad}개 단계` : "오케스트레이터: 전개 끝 — 각 단계를 검토하고 승인하세요");
+    } finally { busy = false; save(); paint(); }
+  }
+
+  // ---------- 테스트 자동화 스크립트 초안
+  function paintModal() {
+    if (!modal) { modalEl.hidden = true; modalEl.innerHTML = ""; return; }
+    modalEl.hidden = false;
+    modalEl.innerHTML = `<div class="mbox"><div class="mh"><b></b><button class="b" data-act="mclose">✕</button></div><pre></pre>
+      <div class="mf"><span class="hint">AI가 만든 초안입니다. 신호·심볼 이름을 확인하고 실제 툴에서 검증한 뒤 쓰세요.</span>
+      <button class="b" data-act="mcopy" ${modal.loading ? "disabled" : ""}>복사</button><button class="b" data-act="mregen" ${modal.loading || !LLM.ready ? "disabled" : ""}>다시 생성</button></div></div>`;
+    modalEl.querySelector("b").textContent = modal.title;
+    modalEl.querySelector("pre").textContent = modal.text;
+  }
+  async function genScript(tid, force) {
+    const t = allItems().find(x => x.id === tid && x.tool);
+    if (!t) return;
+    modal = { id: tid, title: `${t.id} · ${t.tool} 자동화 스크립트`, text: S.scripts[tid] || "", loading: false };
+    if (modal.text && !force) return paintModal();
+    if (!LLM.ready) { modal.text = "AI가 연결되어 있어야 스크립트를 만들 수 있습니다. ‘AI 연결’ 탭을 확인하세요."; return paintModal(); }
+    modal.loading = true; modal.text = "스크립트를 만드는 중…"; paintModal();
+    const targets = allItems().filter(x => (t.links || []).includes(x.id)).map(({ id, title, text }) => ({ id, title, text }));
+    const sys = `당신은 차량 ECU 테스트 자동화 엔지니어입니다. 주어진 테스트 케이스를 ${t.tool}에서 자동으로 실행할 스크립트 초안을 씁니다.
+형식: TRACE32 → PRACTICE 스크립트(.cmm), CANoe → CAPL 테스트 모듈, CANape → Python(COM 자동화), RS232 → Python(pyserial), 유닛 테스트 → C 유닛 테스트 코드.
+실제 신호·메시지·심볼 이름을 모르면 <이름> 꼴의 자리표시자로 두고 주석으로 알립니다. 합격 기준을 코드에서 판정하고 결과를 남깁니다.
+맨 위 주석에 테스트 ID와 검증 대상 ID를 적습니다. 설명 없이 코드만 씁니다. 주석은 한국어로 씁니다.`;
+    try {
+      const out = await LLM.ask(sys, `테스트 케이스:\n${JSON.stringify({ id: t.id, title: t.title, 절차: t.text, 합격기준: t.expected, 도구: t.tool }, null, 1)}\n\n검증 대상:\n${JSON.stringify(targets, null, 1)}`, 3000);
+      const code = out.trim().replace(/^```[\w+-]*\n?/, "").replace(/\n?```\s*$/, "");
+      S.scripts[tid] = code; save();
+      if (modal && modal.id === tid) { modal.text = code; modal.loading = false; }
+    } catch (e) {
+      if (modal && modal.id === tid) { modal.text = "만들지 못했습니다: " + e.message; modal.loading = false; }
+    }
+    if (alive) { paintModal(); if (tab === "test") paint(); }
+  }
+
+  // ---------- 입력 처리
+  root.addEventListener("click", async e => {
+    const el = e.target.closest("[data-act]");
+    if (!el || !root.contains(el) || el.disabled) return;
+    const a = el.dataset.act, id = el.dataset.id;
+    if (a === "tab") { tab = el.dataset.tab; view.scrollTop = 0; paint(); }
+    else if (a === "open") { selStage = id; tab = "art"; paint(); }
+    else if (a === "run") runAll();
+    else if (a === "sample") { S = sampleState(); save(); paint(); }
+    else if (a === "clear") { S = blank(); save(); paint(); }
+    else if (a === "approve") { S.status[id] = "ok"; log(`${id} 검토 완료 — 승인`); save(); paint(); }
+    else if (a === "rerun") {
+      if (busy) return;
+      busy = true;
+      try { await runStage(id); markStale(id); } catch { /* 상태와 로그에 이미 기록됨 */ }
+      busy = false; save(); paint();
+    }
+    else if (a === "script") genScript(id, false);
+    else if (a === "mregen") genScript(modal.id, true);
+    else if (a === "mclose") { modal = null; paintModal(); }
+    else if (a === "mcopy") {
+      try { await navigator.clipboard.writeText(modal.text); el.textContent = "복사됨"; }
+      catch { el.textContent = "직접 선택해 복사하세요"; }
+    }
+    else if (a === "redetect") { aiMsg = "확인 중…"; paint(); await LLM.detect(); aiMsg = ""; paint(); }
+    else if (a === "savecfg") {
+      const f = k => view.querySelector(`[name=${k}]`).value.trim();
+      try {
+        const r = await fetch("/api/llm/config", {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+          body: JSON.stringify({ provider: f("provider"), base_url: f("base_url"), model: f("model"), api_key: f("api_key") }),
+        });
+        const j = await r.json();
+        aiMsg = j.ok ? "저장했습니다." : "저장 실패: " + j.error;
+      } catch { aiMsg = "런처에 연결할 수 없습니다."; }
+      await LLM.detect(); paint();
+    }
+    else if (a === "testllm") {
+      aiMsg = "테스트 중…"; paint();
+      const t0 = performance.now();
+      try { const t = await LLM.ask("짧게 답하는 도우미입니다.", "‘연결됨’이라고만 답하세요.", 50); aiMsg = `응답: ${t.trim().slice(0, 80)} (${Math.round(performance.now() - t0)}ms)`; }
+      catch (err) { aiMsg = "실패: " + err.message; }
+      paint();
+    }
+  });
+  view.addEventListener("input", e => { if (e.target.classList.contains("needin")) S.need = e.target.value; });
+  view.addEventListener("change", e => { if (e.target.classList.contains("needin")) save(); });
+
+  paint();
+  LLM.detect().then(paint);
+  return () => { alive = false; };
 }
 
 function mountBrowser(root, opts) {
