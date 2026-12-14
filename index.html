@@ -341,6 +341,9 @@ const APPS = {
   // ECU-ALM 저장소의 로고(파란 사각형 + 가로줄 3개)를 그대로 사용
   alm: { name: "ECU ALM", color: "#1F5FBF", w: 900, h: 600, mount: mountAlm,
          glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M2 3h12M2 8h8M2 13h12"/></svg>` },
+  // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
+  aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
 };
 const ALM_URL = "http://localhost:8765";
 // 내 PC에서 띄웠는지 (start_web_desktop.bat 으로 열면 http://localhost:8000)
@@ -652,7 +655,7 @@ function mountTerminal(root) {
       print([
         "사용 가능한 명령:",
         "  ls                 설치된 앱 목록",
-        "  open <앱>          앱 실행   (예: open aspice, open calc, open sheet, open alm)",
+        "  open <앱>          앱 실행   (예: open aspice, open sheet, open alm, open aod)",
         "  web <주소>         브라우저 창으로 열기 (예: web localhost:8765)",
         "  alm start|stop|status   ECU ALM 서버 켜기·끄기·상태 (내 PC에서 실행 시)",
         "  calc <수식>        바로 계산 (예: calc (3+4)*2)",
@@ -770,7 +773,7 @@ const Launcher = {
 };
 
 // 로컬: ALM 이 꺼져 있으면 런처로 켜고, 켜지면 창 안에 띄움
-function mountAlmLocal(root) {
+function mountAlmLocal(root, opts = {}) {
   let alive = true, timer;
   root.innerHTML = `
     <div class="alm almwait">
@@ -796,6 +799,7 @@ function mountAlmLocal(root) {
         <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="ECU ALM 을 크롬 새 탭에서 열기">↗ 새 탭</a>
       </div>`;
+    try { Bridge.attach(opts.pid, "alm", root.querySelector("iframe"), new URL(url).origin); } catch {}
   };
 
   async function poll() {
@@ -831,11 +835,11 @@ function mountAlmLocal(root) {
     poll();
   };
   poll();
-  return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
-function mountAlm(root) {
-  if (IS_LOCAL) return mountAlmLocal(root);
+function mountAlm(root, opts) {
+  if (IS_LOCAL) return mountAlmLocal(root, opts);
   const stages = ["SYS.1", "SYS.2", "SYS.3", "SWE.1", "SWE.2", "SWE.3", "SWE.4", "SWE.5", "SWE.6", "SYS.4", "SYS.5"];
   root.innerHTML = `
     <div class="alm">
@@ -866,6 +870,139 @@ function mountAlm(root) {
     catch { b.textContent = "직접 선택"; }
     setTimeout(() => b.textContent = "복사", 1500);
   });
+}
+
+/* =========================================================
+   7-2. 앱: AllInOneDesign + 창끼리 주고받기(Bridge)
+   - 런처(launcher.py)가 AllInOneDesign 의 빌드 결과를 /aod/ 로 같이 띄움 (Node 필요 없음)
+   - AllInOne 의 [ECU-ALM에서 불러오기]·[ECU-ALM에 보내기]는 런처의 /alm/* 를 거쳐
+     ECU ALM 창에서 로그인한 계정으로 동작
+   - ECU ALM 창과 AllInOne 창은 이 데스크톱을 거쳐 postMessage 로 주고받음
+       ECU ALM → alm.design {project, blocks} → AllInOne 에서 불러오기 (aod.pull)
+       ECU ALM → alm.show-in-design {alm_id}   → AllInOne 에서 그 블록 선택 (aod.select)
+       AllInOne → aod.open-alm {id}            → ECU ALM 에서 그 항목 열기 (alm.open)
+       AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh)
+   ========================================================= */
+const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+const Bridge = {
+  frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
+  pending: { alm: [], aod: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  aiReady: null,
+
+  attach(pid, kind, frame, origin) {
+    if (!frame || pid == null) return;
+    const st = { pid, kind, frame, origin, ready: false };
+    this.frames.set(pid, st);
+    frame.addEventListener("load", () => { st.ready = false; this.hello(st); });
+  },
+  detach(pid) {
+    const st = this.frames.get(pid);
+    this.frames.delete(pid);
+    if (st && ![...WM.wins.values()].some(w => w.app === st.kind && w.pid !== pid)) this.pending[st.kind] = [];
+  },
+  async hello(st) {
+    if (st.kind === "aod" && this.aiReady === null) {
+      try { const r = await fetch("/v1/backend", { cache: "no-store" }); this.aiReady = r.ok && !!(await r.json()).key; }
+      catch { this.aiReady = false; }
+    }
+    this.post(st, { type: "hello", ai: { ready: !!this.aiReady } });
+  },
+  post(st, msg) {
+    try { st.frame.contentWindow.postMessage({ wd: 1, ...msg }, st.origin); } catch {}
+  },
+  // 해당 종류의 창을 열거나 앞으로 가져오고, 준비되면 메시지를 보냄
+  send(kind, msg, { open = true } = {}) {
+    let win = [...WM.wins.values()].find(w => w.app === kind);
+    if (!win) {
+      if (!open) return false;
+      win = WM.wins.get(WM.open(kind));
+    } else if (open) WM.focus(win.pid);
+    const st = this.frames.get(win.pid);
+    if (st && st.ready) this.post(st, msg);
+    else this.pending[kind] = [...this.pending[kind].slice(-9), msg];
+    return true;
+  },
+  ready(st) {
+    st.ready = true;
+    const q = this.pending[st.kind];
+    this.pending[st.kind] = [];
+    q.forEach(m => this.post(st, m));
+  },
+  handle(st, d) {
+    const id = v => typeof v === "string" && BRIDGE_ID.test(v);
+    if (st.kind === "aod") {
+      if (d.type === "aod.ready") return this.ready(st);
+      if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
+      if (d.type === "aod.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+    }
+    if (st.kind === "alm") {
+      if (d.type === "alm.ready") return this.ready(st);
+      if (d.type === "alm.design" && id(d.project)) {
+        const blocks = Array.isArray(d.blocks) ? d.blocks.filter(id).slice(0, 500) : [];
+        return this.send("aod", { type: "aod.pull", project: d.project, blocks });
+      }
+      if (d.type === "alm.show-in-design" && id(d.alm_id)) return this.send("aod", { type: "aod.select", alm_id: d.alm_id });
+    }
+  },
+};
+addEventListener("message", e => {
+  const d = e.data;
+  if (!d || typeof d !== "object" || d.wd !== 1 || typeof d.type !== "string") return;
+  // 이 데스크톱이 띄운 ECU ALM·AllInOne 창에서, 그 창의 주소로 온 메시지만 받음
+  const st = [...Bridge.frames.values()].find(x => x.frame.contentWindow === e.source);
+  if (!st || e.origin !== st.origin) return;
+  Bridge.handle(st, d);
+});
+
+function mountAod(root, opts = {}) {
+  let alive = true;
+  const logo = `<div class="logo" style="background:${APPS.aod.color}">${APPS.aod.glyph}</div>`;
+  if (!IS_LOCAL) {
+    root.innerHTML = `
+      <div class="alm">
+        <div class="head">${logo}<div><b>AllInOneDesign</b><small>회로·PCB 설계</small></div></div>
+        <p class="hint">AllInOneDesign 은 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 창 안에서 실행됩니다.</p>
+      </div>`;
+    return;
+  }
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>AllInOneDesign</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">AllInOneDesign 폴더 경로 (pcb-viewer 저장소: dist 와 src 폴더가 있는 폴더)</label>
+        <input class="addr dir" placeholder="예: C:\\work\\pcb-viewer" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="AllInOneDesign 을 크롬 새 탭에서 열기">↗ 새 탭</a>
+      </div>`;
+    Bridge.attach(opts.pid, "aod", root.querySelector("iframe"), location.origin);
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/aod/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "AllInOneDesign 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/aod/config", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ aod_dir: dir.value }),
+      }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; Bridge.detach(opts.pid); };
 }
 
 /* =========================================================

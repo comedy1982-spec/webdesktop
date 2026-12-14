@@ -1,0 +1,223 @@
+"""런처의 AllInOne 경로(/aod/, /alm/*, /v1/*) 테스트. 가짜 ECU ALM·가짜 Claude API 서버를 띄워 확인합니다.
+
+python -m unittest discover -s tests
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import launcher  # noqa: E402
+
+
+class FakeAlm(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        FakeAlm.seen.append(("GET", self.path, self.headers))
+        if "ecualm_sid=ok" not in self.headers.get("Cookie", ""):
+            return self._reply(401, {"error": "login"})
+        if self.path == "/api/projects":
+            return self._reply(200, {"current": "P1", "projects": [{"id": "P1", "name": "Proj"}]})
+        if self.path.startswith("/api/hwpkg"):
+            return self._reply(200, {"format": "ecualm-hwpkg/1", "path": self.path})
+        self._reply(404, {})
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        FakeAlm.seen.append(("POST", self.path, self.headers, self.rfile.read(n)))
+        if self.headers.get("X-ECUALM") != "1":
+            return self._reply(403, {"error": "app header"})
+        self._reply(200, {"ok": True, "rev": 3})
+
+
+class FakeClaude(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        FakeClaude.seen.append((self.path, self.headers, self.rfile.read(n)))
+        body = b'{"type":"message","content":[]}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve(handler):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+class LauncherAodTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        aod = root / "pcb-viewer"
+        (aod / "dist").mkdir(parents=True)
+        (aod / "src" / "core").mkdir(parents=True)
+        (aod / "dist" / "index.html").write_text("<!doctype html><title>AOD</title>", encoding="utf-8")
+        (aod / "src" / "core" / "almlink.js").write_text("", encoding="utf-8")
+        (aod / "secret.txt").write_text("nope", encoding="utf-8")
+        cls.aod_dir = aod
+
+        cls.alm_srv = serve(FakeAlm)
+        cls.claude_srv = serve(FakeClaude)
+        alm = launcher.AlmManager.__new__(launcher.AlmManager)
+        alm.port = cls.alm_srv.server_address[1]
+        alm.port_open = lambda: True
+
+        handler = type("H", (launcher.Handler,), {})
+        handler.alm = alm
+        handler.aod = launcher.AodSite(aod)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(handler, directory=str(launcher.HERE)))
+        port = cls.srv.server_address[1]
+        handler.allowed_origins = {f"http://localhost:{port}", f"http://127.0.0.1:{port}"}
+        handler.allowed_hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
+        cls.port = port
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        for s in (cls.srv, cls.alm_srv, cls.claude_srv):
+            s.shutdown()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        FakeAlm.seen.clear()
+        FakeClaude.seen.clear()
+
+    def req(self, method, path, headers=None, body=None, host=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Host": host or f"localhost:{self.port}"}
+        h.update(headers or {})
+        c.request(method, path, body=body, headers=h)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, data, r
+
+    # ---- /aod/
+    def test_serves_aod_index_and_blocks_traversal(self):
+        code, data, _ = self.req("GET", "/aod/")
+        self.assertEqual(code, 200)
+        self.assertIn(b"AOD", data)
+        code, _, r = self.req("GET", "/aod")
+        self.assertEqual((code, r.getheader("Location")), (301, "/aod/"))
+        for bad in ("/aod/../secret.txt", "/aod/%2e%2e/secret.txt", "/aod/../../launcher.py"):
+            code, data, _ = self.req("GET", bad)
+            self.assertEqual(code, 404, bad)
+            self.assertNotIn(b"nope", data)
+
+    def test_aod_status_and_config(self):
+        code, data, _ = self.req("GET", "/api/aod/status")
+        self.assertTrue(json.loads(data)["found"])
+        with mock.patch.object(launcher, "save_config") as save:
+            code, data, _ = self.req("POST", "/api/aod/config", {"X-Web-Desktop": "1", "Content-Type": "application/json"},
+                                     json.dumps({"aod_dir": str(self.aod_dir.parent)}))
+            self.assertFalse(json.loads(data)["ok"])
+            save.assert_not_called()
+        code, _, _ = self.req("POST", "/api/aod/config", {"Content-Type": "application/json"}, "{}")
+        self.assertEqual(code, 403)
+
+    # ---- /alm/*
+    def test_alm_status_forwards_only_alm_cookies(self):
+        code, data, _ = self.req("GET", "/alm/status", {"Cookie": "other=x; ecualm_sid=ok; ecualm_proj=P1"})
+        j = json.loads(data)
+        self.assertEqual(code, 200)
+        self.assertTrue(j["reachable"])
+        self.assertEqual(j["current"], "P1")
+        self.assertFalse(j["token"])
+        sent = FakeAlm.seen[-1][2]
+        self.assertEqual(sent["Cookie"], "ecualm_sid=ok; ecualm_proj=P1")
+
+    def test_alm_status_not_logged_in(self):
+        _, data, _ = self.req("GET", "/alm/status")
+        self.assertIn("로그인", json.loads(data)["error"])
+
+    def test_alm_hwpkg_passes_blocks_and_project(self):
+        code, data, _ = self.req("GET", "/alm/hwpkg?project=P1&blocks=HW-1,bad%20id,HW-2", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(code, 200)
+        method, path, headers = FakeAlm.seen[-1]
+        self.assertEqual(path, "/api/hwpkg?blocks=HW-1%2CHW-2")
+        self.assertEqual(headers["X-Project"], "P1")
+        code, _, _ = self.req("GET", "/alm/hwpkg?project=../x", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(code, 400)
+
+    def test_alm_rejects_other_hosts_and_origins(self):
+        code, _, _ = self.req("GET", "/alm/status", {"Cookie": "ecualm_sid=ok"}, host="evil.example:80")
+        self.assertEqual(code, 403)
+        code, _, _ = self.req("GET", "/alm/status", {"Cookie": "ecualm_sid=ok", "Origin": "http://evil.example"})
+        self.assertEqual(code, 403)
+        self.assertEqual(FakeAlm.seen, [])
+
+    def test_alm_import_guards_and_app_header(self):
+        pkg = json.dumps({"format": "ecualm-hwpkg/1"})
+        ok = {"Cookie": "ecualm_sid=ok", "X-AOD-ALM": "1", "Content-Type": "application/json"}
+        for missing in ("X-AOD-ALM", "Content-Type"):
+            h = {k: v for k, v in ok.items() if k != missing}
+            code, _, _ = self.req("POST", "/alm/hwpkg/import", h, pkg)
+            self.assertIn(code, (403, 415), missing)
+        code, _, _ = self.req("POST", "/alm/hwpkg/import", ok, "not json")
+        self.assertEqual(code, 400)
+        self.assertEqual(FakeAlm.seen, [])
+        code, data, _ = self.req("POST", "/alm/hwpkg/import?project=P1", ok, pkg)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(data)["rev"], 3)
+        _, path, headers, body = FakeAlm.seen[-1]
+        self.assertEqual((path, headers["X-ECUALM"], headers["X-Project"]), ("/api/hwpkg/import", "1", "P1"))
+        self.assertEqual(body, pkg.encode())
+
+    # ---- /v1/*
+    def test_ai_uses_launcher_key_only_for_claude(self):
+        base = f"http://127.0.0.1:{self.claude_srv.server_address[1]}"
+        msg = json.dumps({"model": "m", "messages": []})
+        claude = {"provider": "anthropic", "api_key": "sk-test", "base_url": base, "model": "m"}
+        with mock.patch.object(launcher, "llm_settings", return_value=claude):
+            _, data, _ = self.req("GET", "/v1/backend")
+            self.assertEqual(json.loads(data)["key"], True)
+            self.assertNotIn(b"sk-test", data)
+            code, _, _ = self.req("POST", "/v1/messages", {"Content-Type": "application/json"}, msg)
+            self.assertEqual(code, 200)
+            self.assertEqual(FakeClaude.seen[-1][1]["x-api-key"], "sk-test")
+            code, _, _ = self.req("POST", "/v1/messages", {"Content-Type": "text/plain"}, msg)
+            self.assertEqual(code, 403)
+            code, _, _ = self.req("POST", "/v1/messages", {"Content-Type": "application/json", "Origin": "http://evil.example"}, msg)
+            self.assertEqual(code, 403)
+        self.assertEqual(len(FakeClaude.seen), 1)
+        other = dict(claude, provider="openai")
+        with mock.patch.object(launcher, "llm_settings", return_value=other):
+            _, data, _ = self.req("GET", "/v1/backend")
+            self.assertFalse(json.loads(data)["key"])
+            code, data, _ = self.req("POST", "/v1/messages", {"Content-Type": "application/json"}, msg)
+            self.assertEqual(code, 401)
+            self.assertEqual(json.loads(data)["error"]["type"], "not_configured")
+
+
+if __name__ == "__main__":
+    unittest.main()
