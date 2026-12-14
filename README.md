@@ -4,10 +4,11 @@
 
 ## 실행
 
-1. 이 저장소와 [ECU ALM](https://github.com/comedy1982-spec/Alm) 저장소를 **같은 상위 폴더**에 받습니다.
+1. 이 저장소와 [ECU ALM](https://github.com/comedy1982-spec/Alm) 저장소를 **같은 상위 폴더**에 받습니다. AllInOneDesign도 쓰려면 [pcb-viewer](https://github.com/comedy1982-spec/pcb-viewer) 저장소도 같은 곳에 받습니다.
    ```
    work/
      Alm/          ← ECU ALM
+     pcb-viewer/   ← AllInOneDesign (선택)
      webdesktop/   ← 이 저장소
    ```
 2. `start_web_desktop.bat`(Windows) 또는 `./start_web_desktop.sh`(macOS·Linux)를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -29,6 +30,12 @@
 - `index.html`을 http://localhost:8000 으로 제공합니다(127.0.0.1에서만 접속 가능).
 - `/api/alm/start`, `/api/alm/stop`, `/api/alm/status`로 ECU ALM 서버(`python -m ecualm serve`, 포트 8765)를 켜고 끕니다.
 - 켜기·끄기 요청은 같은 출처에서 `X-Web-Desktop` 헤더를 붙인 요청만 받습니다. 다른 웹사이트가 이 기능을 호출할 수 없습니다.
+- AllInOneDesign의 빌드 결과(`dist/index.html`)를 `/aod/`로 제공합니다. Node.js는 필요 없습니다.
+  폴더는 `--aod-dir` 옵션, `AOD_DIR` 환경 변수, `launcher.json`의 `aod_dir`, 이 폴더 옆의 `pcb-viewer`·`AllInOneDesign` 폴더 순서로 찾고, 못 찾으면 AllInOneDesign 창에서 경로를 입력합니다.
+- AllInOne 페이지가 부르는 ECU-ALM 연결(`GET /alm/status`, `GET /alm/hwpkg`, `POST /alm/hwpkg/import`)을 런처가 ECU ALM으로 넘깁니다.
+  토큰 없이 브라우저의 ECU ALM 로그인 쿠키(`ecualm_sid`, `ecualm_proj`)만 넘기므로, ECU ALM 창에서 로그인한 계정의 권한으로 동작합니다.
+  같은 주소(localhost:8000)에서 온 요청만 받고, 보내기(POST)는 AllInOne 페이지의 `X-AOD-ALM` 헤더와 JSON 본문이 있어야 합니다.
+- AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
 - 표준 라이브러리만 사용합니다.
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.
@@ -39,6 +46,7 @@
 |---|---|
 | ASPICE 총괄 | ASPICE(PAM 4.0) 단계별 AI 에이전트를 총괄하는 대시보드(컨셉)입니다. 이해관계자 요구를 적으면 SYS.1→SWE.3을 차례로 전개하고, 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트 케이스를 만듭니다. 단계 간 추적성 커버리지, 검토·승인, 도구별 테스트 스크립트 초안 생성을 지원합니다. 툴(TRACE32·CANoe·CANape) 연결과 자동 실행은 아직 컨셉 단계입니다. |
 | ECU ALM | 아이콘을 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
+| AllInOneDesign | 회로·PCB 설계 도구([pcb-viewer](https://github.com/comedy1982-spec/pcb-viewer))를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
 | 엑셀 | 수식(사칙연산, 비교, `&`, 셀·범위 참조)과 SUM·AVERAGE·MIN·MAX·COUNT·COUNTA·PRODUCT·IF·AND·OR·NOT·ROUND·ABS·SQRT·CONCAT·LEN·UPPER·LOWER를 지원합니다. .xlsx/.xls/.csv를 열고 .xlsx로 저장합니다(SheetJS를 cdnjs에서 필요할 때 불러옴). 엑셀과 복사·붙여넣기로 주고받을 수 있습니다. |
 | 브라우저 | 주소창이 있는 iframe 브라우저입니다. 로컬 서버는 창 안에 열리고, 다른 페이지 안에 뜨는 걸 막아 둔 사이트(구글, 네이버 등)는 `↗ 새 탭`으로 엽니다. |
 | 메모장 | 여러 메모를 브라우저(localStorage)에 자동 저장합니다. |
@@ -46,7 +54,20 @@
 | 별빛 방어대 | 오리지널 편대 슈팅 게임입니다. ← → 로 이동하고 Space로 발사하며, 터치로는 끌어서 이동합니다. 최고 점수가 저장됩니다. |
 | 반짝 퍼즐 | 오리지널 3매치 퍼즐입니다. 보석을 끌거나 두 번 탭해서 바꿉니다. 4개를 맞추면 줄 보석, L·T 모양은 폭탄, 5개는 프리즘이 생깁니다. 이동 횟수 안에 목표 점수를 넘기면 다음 레벨로 갑니다. |
 | 별똥별 핀볼 | 오리지널 테이블 핀볼입니다. Z/← 와 M/→ 로 플리퍼를 움직이고, Space를 꾹 눌렀다 떼서 발사합니다(오래 누를수록 세게). 터치로는 화면 왼쪽·오른쪽을 누릅니다. 위쪽 레인 3개를 모두 켜면 점수 배수가 올라갑니다(최대 x5). |
-| 터미널 | `help`, `ls`, `open <앱>`, `web <주소>`, `calc <수식>`, `memo <내용>`, `notes`, `alm start\|stop\|status`, `ps`, `kill <pid>`, `focus <pid>` |
+| 터미널 | `help`, `ls`, `open <앱>`(예: `open aod`), `web <주소>`, `calc <수식>`, `memo <내용>`, `notes`, `alm start\|stop\|status`, `ps`, `kill <pid>`, `focus <pid>` |
+
+## ECU ALM ↔ AllInOneDesign
+
+두 창은 웹 데스크톱을 거쳐 `postMessage`로 주고받습니다. 웹 데스크톱은 자기가 띄운 두 창에서, 그 창의 주소로 온 메시지만 받습니다.
+
+| 어디서 | 무엇을 하면 | 결과 |
+|---|---|---|
+| ECU ALM HWE.2 블록도 | **AllInOne에서 설계** | AllInOneDesign 창이 열리고 그 프로젝트의 요구사항·블록·HSI(선택한 블록이 있으면 그 블록)를 불러옵니다. |
+| ECU ALM 블록 상세 | **AllInOne에서 보기** | AllInOneDesign 창에서 같은 블록을 선택합니다. |
+| AllInOneDesign 블록 | **ECU-ALM … ↗** | ECU ALM 창에서 그 항목을 엽니다. |
+| AllInOneDesign | **ECU-ALM에 보내기** | 설계 결과가 ECU ALM에 반영되고(변경 요청 생성), 열려 있는 ECU ALM 창이 새로고침됩니다. |
+
+메시지 형식은 `{wd: 1, type, ...}`입니다. ECU ALM → `alm.ready`, `alm.design {project, blocks}`, `alm.show-in-design {alm_id}` / AllInOne → `aod.ready`, `aod.open-alm {id}`, `aod.pushed {rev, unchanged, project}`. 웹 데스크톱은 창이 뜰 때 `hello`를 보내고, `aod.pull`, `aod.select`, `alm.open`, `alm.refresh`로 넘겨줍니다.
 
 ## AI(LLM) 연결
 

@@ -12,6 +12,11 @@ ECU ALM 폴더는 다음 순서로 찾습니다.
   4) 이 폴더 옆의 Alm / alm / ECU-ALM 폴더
 웹 데스크톱의 ECU ALM 창에서 폴더 경로를 입력해 저장할 수도 있습니다(launcher.json).
 
+AllInOneDesign(pcb-viewer 저장소)도 같은 방식으로 찾아 /aod/ 에서 제공합니다.
+  1) --aod-dir 옵션   2) 환경 변수 AOD_DIR   3) launcher.json 의 aod_dir
+  4) 이 폴더 옆의 pcb-viewer / AllInOneDesign / AllinOneDesign 폴더
+AllInOne 페이지가 쓰는 /alm/* (ECU-ALM 패키지 주고받기)과 /v1/messages (AI) 도 런처가 대신 처리합니다.
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -20,6 +25,7 @@ import argparse
 import atexit
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -31,7 +37,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "launcher.json"
@@ -64,6 +70,49 @@ def find_alm_dir(cli_value: str | None) -> Path | None:
         if c and is_alm_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
+
+
+def is_aod_dir(p: Path) -> bool:
+    return (p / "dist" / "index.html").is_file() and (p / "src" / "core" / "almlink.js").is_file()
+
+
+def find_aod_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("AOD_DIR"), load_config().get("aod_dir")]
+    candidates += [str(HERE.parent / n) for n in ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign")]
+    for c in candidates:
+        if c and is_aod_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+class AodSite:
+    """AllInOneDesign 의 빌드 결과(dist/index.html)를 /aod/ 로 제공. 빌드된 HTML 한 파일이라 Node 가 필요 없습니다."""
+
+    def __init__(self, aod_dir: Path | None):
+        self.aod_dir = aod_dir
+
+    def status(self) -> dict:
+        ok = bool(self.aod_dir and is_aod_dir(self.aod_dir))
+        return {"found": ok, "aod_dir": str(self.aod_dir) if self.aod_dir else "", "url": "/aod/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_aod_dir(p):
+            return {"ok": False, "error": "AllInOneDesign 폴더가 아닙니다 (dist/index.html 과 src 폴더가 있는 pcb-viewer 저장소 폴더를 지정하세요)."}
+        self.aod_dir = p.resolve()
+        cfg = load_config(); cfg["aod_dir"] = str(self.aod_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        """/aod/... → dist 안의 파일. dist 밖으로 나가는 경로는 None."""
+        if not self.aod_dir:
+            return None
+        rel = url_path[len("/aod/"):] or "index.html"
+        root = (self.aod_dir / "dist").resolve()
+        f = (root / rel).resolve()
+        if root not in f.parents and f != root or not f.is_file():
+            return None
+        return f
 
 
 # ---------------------------------------------------------------- ECU ALM 프로세스 관리
@@ -301,11 +350,92 @@ def llm_chat(data: dict) -> dict:
     return {"ok": True, "text": text, "model": s["model"]}
 
 
+# ---------------------------------------------------------------- AllInOne ↔ ECU ALM (/alm/*)
+# AllInOne 페이지의 [ECU-ALM에서 불러오기]·[ECU-ALM에 보내기]가 부르는 경로입니다 (pcb-viewer 의 scripts/almproxy.mjs 와 같은 약속).
+# 토큰 대신, 브라우저가 이미 가진 ECU ALM 로그인 쿠키(같은 localhost)를 ECU ALM 에 그대로 넘깁니다.
+# 그래서 ECU ALM 창에서 로그인한 사람의 권한으로만 동작하고, 이 경로들 말고는 ECU ALM 에 닿지 않습니다.
+
+ALM_COOKIES = ("ecualm_sid", "ecualm_proj")
+MAX_PKG = 64 * 1024 * 1024
+PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def alm_cookie(header: str) -> str:
+    """브라우저 쿠키 중 ECU ALM 것만 남김 (다른 쿠키는 ECU ALM 으로 보내지 않음)."""
+    out = []
+    for part in (header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k in ALM_COOKIES and v:
+            out.append(f"{k}={v}")
+    return "; ".join(out)
+
+
+def alm_call(base: str, method: str, path: str, cookie: str, project: str = "", body: bytes | None = None,
+             timeout: float = 60) -> tuple[int, bytes]:
+    headers = {"Accept": "application/json"}
+    if cookie:
+        headers["Cookie"] = cookie
+        headers["X-ECUALM"] = "1"         # ECU ALM 이 쿠키로 들어온 POST 에 요구하는 앱 헤더
+    if project:
+        headers["X-Project"] = project
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def alm_error(code: int, body: bytes) -> str:
+    try:
+        j = json.loads(body.decode("utf-8"))
+        m = j.get("error") or j.get("message") or ""
+    except (ValueError, AttributeError):
+        m = body.decode("utf-8", "replace")[:200]
+    if code == 401:
+        return "ECU-ALM 에 로그인하세요 (웹 데스크톱의 ECU ALM 창에서 로그인한 뒤 다시 누르세요)"
+    if code == 403:
+        return "ECU-ALM 권한 부족: 엔지니어 이상 권한이 필요합니다" + (f" ({m})" if m else "")
+    return m or f"ECU-ALM 오류 {code}"
+
+
+# ---------------------------------------------------------------- AllInOne AI (/v1/backend, /v1/messages)
+# AllInOne 의 AI 모드는 Claude Messages API 를 부릅니다. 런처의 'AI 연결'이 Claude API 로 설정돼 있으면
+# 그 키로 대신 보내고, 키는 페이지로 가지 않습니다. OpenAI 호환 서버는 AllInOne 의 도구 호출 형식과 달라 지원하지 않습니다.
+
+def ai_backend() -> dict:
+    s = llm_settings()
+    ok = s["provider"] == "anthropic" and bool(s["api_key"])
+    return {"backend": "anthropic" if ok else "", "key": ok, "model": "api.anthropic.com" if ok else "",
+            "error": "" if ok else "웹 데스크톱의 AI 연결(ASPICE 총괄 → AI 연결)에서 Claude API 키를 넣으세요."}
+
+
+def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:
+    s = llm_settings()
+    if s["provider"] != "anthropic" or not s["api_key"]:
+        return 401, json.dumps({"type": "error", "error": {"type": "not_configured", "message": ai_backend()["error"]}},
+                               ensure_ascii=False).encode("utf-8")
+    headers = {"content-type": "application/json", "x-api-key": s["api_key"], "anthropic-version": version or ANTHROPIC_VERSION}
+    req = urllib.request.Request(s["base_url"] + "/v1/messages", data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:  # noqa: BLE001
+        return 502, json.dumps({"type": "error", "error": {"type": "network", "message": f"Claude API 에 연결할 수 없습니다: {e}"}},
+                               ensure_ascii=False).encode("utf-8")
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(SimpleHTTPRequestHandler):
     alm: AlmManager
+    aod: AodSite
     allowed_origins: set[str]
+    allowed_hosts: set[str]
 
     def log_message(self, fmt, *args):  # 조용히
         pass
@@ -327,8 +457,110 @@ class Handler(SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return self.headers.get("X-Web-Desktop") == "1" and (origin is None or origin in self.allowed_origins)
 
+    def _raw(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _same_site(self) -> bool:
+        # AllInOne 페이지(같은 출처)에서 온 요청만: Host 를 확인해 DNS 리바인딩을 막고, 다른 사이트의 Origin 은 거절
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host", "") in self.allowed_hosts and (origin is None or origin in self.allowed_origins)
+
+    def _body(self, limit: int) -> bytes | None:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            return None
+        return self.rfile.read(n)
+
+    def _alm_base(self) -> str:
+        return f"http://127.0.0.1:{self.alm.port}"
+
+    def _alm_get(self, path: str, query: str):
+        if not self._same_site():
+            return self._json({"error": "ECU-ALM 연결은 이 컴퓨터의 웹 데스크톱 주소로 연 페이지에서만 씁니다"}, 403)
+        q = parse_qs(query)
+        project = (q.get("project") or [""])[0]
+        if project and not PROJECT_RE.match(project):
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        cookie = alm_cookie(self.headers.get("Cookie", ""))
+        if path == "/alm/status":
+            out = {"configured": True, "url": f"http://localhost:{self.alm.port}", "token": False, "project": "",
+                   "reachable": False, "projects": []}
+            if not self.alm.port_open():
+                out["error"] = "ECU-ALM 이 꺼져 있습니다. 웹 데스크톱에서 ECU ALM 을 켜세요."
+                return self._json(out)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/projects", cookie, timeout=5)
+            except Exception as e:  # noqa: BLE001
+                out["error"] = f"ECU-ALM 서버에 닿지 않습니다 ({e})"
+                return self._json(out)
+            out["reachable"] = True
+            if code == 200:
+                j = json.loads(body.decode("utf-8"))
+                out["current"] = j.get("current", "")
+                out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id")} for p in j.get("projects", [])]
+            else:
+                out["error"] = alm_error(code, body)
+            return self._json(out)
+        if path == "/alm/hwpkg":
+            blocks = [b.strip() for b in (q.get("blocks") or [""])[0].split(",") if PROJECT_RE.match(b.strip() or "-")]
+            sub = "/api/hwpkg" + ("?blocks=" + quote(",".join(blocks)) if blocks else "")
+            try:
+                code, body = alm_call(self._alm_base(), "GET", sub, cookie, project)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            return self._raw(200, body)
+        return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
+
+    def _alm_post(self, path: str, query: str):
+        if not self._same_site() or self.headers.get("X-AOD-ALM") != "1":
+            return self._json({"error": "AllInOne 페이지에서 온 요청만 받습니다"}, 403)
+        if path != "/alm/hwpkg/import":
+            return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if project and not PROJECT_RE.match(project):
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        body = self._body(MAX_PKG)
+        if body is None:
+            return self._json({"error": "패키지가 너무 큽니다 (64 MB 초과)"}, 413)
+        try:
+            json.loads(body.decode("utf-8"))
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        try:
+            code, out = alm_call(self._alm_base(), "POST", "/api/hwpkg/import", alm_cookie(self.headers.get("Cookie", "")),
+                                 project, body, timeout=300)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code != 200:
+            return self._json({"error": alm_error(code, out)}, code)
+        return self._raw(200, out)
+
     def do_GET(self):
-        path = urlparse(self.path).path
+        u = urlparse(self.path)
+        path = u.path
+        if path == "/aod":
+            self.send_response(301); self.send_header("Location", "/aod/"); self.end_headers(); return None
+        if path.startswith("/aod/"):
+            f = self.aod.file(path)
+            if not f:
+                return self._json({"error": "AllInOneDesign 을 찾지 못했습니다. 웹 데스크톱의 AllInOne 창에서 폴더를 지정하세요."}, 404)
+            ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+                     ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
+            return self._raw(200, f.read_bytes(), ctype)
+        if path.startswith("/alm/"):
+            return self._alm_get(path, u.query)
+        if path == "/v1/backend":
+            return self._json(ai_backend()) if self._same_site() else self._json({"error": "forbidden"}, 403)
+        if path == "/api/aod/status":
+            return self._json(self.aod.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/llm/status":
@@ -340,9 +572,21 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        u = urlparse(self.path)
+        if u.path.startswith("/alm/"):
+            return self._alm_post(u.path, u.query)
+        if u.path == "/v1/messages":
+            # 다른 사이트는 JSON 요청을 보내려면 사전 요청(preflight)을 거쳐야 하고, 런처는 CORS 를 허용하지 않음
+            if not self._same_site() or not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                return self._json({"error": "forbidden"}, 403)
+            body = self._body(8 * 1024 * 1024)
+            if body is None:
+                return self._json({"error": "요청이 너무 큽니다"}, 413)
+            code, out = ai_messages(body, self.headers.get("anthropic-version", ""))
+            return self._raw(code, out)
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
-        path = urlparse(self.path).path
+        path = u.path
         length = int(self.headers.get("Content-Length") or 0)
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
@@ -354,6 +598,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.alm.stop())
         if path == "/api/alm/config":
             return self._json(self.alm.set_dir(str(data.get("alm_dir", ""))))
+        if path == "/api/aod/config":
+            return self._json(self.aod.set_dir(str(data.get("aod_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
@@ -366,6 +612,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--alm-dir")
     ap.add_argument("--alm-port", type=int, default=8765)
+    ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
@@ -373,7 +620,9 @@ def main() -> None:
     atexit.register(lambda: alm.proc and alm.proc.poll() is None and alm.proc.terminate())
 
     Handler.alm = alm
+    Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
+    Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
         httpd = ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, directory=str(HERE)))
     except OSError as e:
@@ -382,6 +631,7 @@ def main() -> None:
     url = f"http://localhost:{args.port}/"
     print(f"Web Desktop: {url}  (Ctrl+C 또는 창 닫기로 종료)")
     print(f"ECU ALM 폴더: {alm.alm_dir or '찾지 못함 - 웹 데스크톱의 ECU ALM 창에서 지정하세요'}")
+    print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     if not args.no_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:
