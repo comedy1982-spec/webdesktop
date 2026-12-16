@@ -885,7 +885,8 @@ function mountAlm(root, opts) {
        ECU ALM → alm.show-in-design {alm_id}   → AllInOne 에서 그 블록 선택 (aod.select)
        ECU ALM → alm.show-datasheet {mpn}      → AllInOne 데이터시트 탭에서 그 부품 열기 (aod.datasheet)
        AllInOne → aod.open-alm {id}            → ECU ALM 에서 그 항목 열기 (alm.open)
-       AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh)
+       AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh),
+                                                 열려 있는 AllInOneCode 에 HSI 변경 확인 (aic.check {project})
    - AllInOneCode 도 같은 방식 (런처가 /aic/ 로 띄우고, ECU-ALM 연결은 /aic/alm/*)
        ECU ALM → alm.code {project, alm_id?}   → AllInOneCode 에서 SW 코드 패키지를 불러오고 그 컴포넌트·유닛 선택 (aic.pull {project, focus})
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
@@ -943,7 +944,11 @@ const Bridge = {
     if (st.kind === "aod") {
       if (d.type === "aod.ready") return this.ready(st);
       if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
-      if (d.type === "aod.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+      if (d.type === "aod.pushed") {
+        // AllInOneDesign 이 HSI 핀을 바꿨을 수 있으니, 열려 있는 AllInOneCode 창에 ECU-ALM 을 다시 보라고 알림 (창을 새로 열지는 않음)
+        if (d.unchanged !== true) this.send("aic", id(d.project) ? { type: "aic.check", project: d.project } : { type: "aic.check" }, { open: false });
+        return this.send("alm", { type: "alm.refresh" }, { open: false });
+      }
     }
     if (st.kind === "aic") {
       if (d.type === "aic.ready") return this.ready(st);

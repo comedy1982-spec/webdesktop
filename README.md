@@ -101,8 +101,9 @@ AllInOneDesign과 같은 방식입니다.
 | ECU ALM SWE.2·SWE.3 상세, SWE.3 유닛 검증 표 | **AllInOneCode에서 구현** | 같은 패키지를 불러오고, AllInOneCode 창에서 그 컴포넌트나 유닛을 고릅니다. |
 | AllInOneCode 유닛 | **ECU-ALM에서 열기 ↗** | ECU ALM 창에서 그 항목을 엽니다. |
 | AllInOneCode | **ECU-ALM에 보내기** | 만든 코드 정보(코드 위치, 테스트 결과)가 ECU ALM에 반영되고, 열려 있는 ECU ALM 창이 새로고침됩니다. |
+| AllInOne(AllInOneDesign) | **ECU-ALM에 보내기** | 열려 있는 AllInOneCode 창이 ECU-ALM을 다시 확인해서, HSI 핀이 바뀌었으면 어떤 컴포넌트 코드를 다시 봐야 하는지 알려 줍니다. 바뀐 것이 없다고 온 보내기(`unchanged`)는 넘기지 않습니다. |
 
-메시지: ECU ALM → `alm.code {project, alm_id}` / AllInOneCode → `aic.ready`, `aic.open-alm {id}`, `aic.pushed {project}`. 웹 데스크톱은 `aic.pull {project, focus}`로 넘겨줍니다.
+메시지: ECU ALM → `alm.code {project, alm_id}` / AllInOneCode → `aic.ready`, `aic.open-alm {id}`, `aic.pushed {project}`. 웹 데스크톱은 `aic.pull {project, focus}`로 넘겨주고, AllInOne의 `aod.pushed`가 오면 `aic.check {project}`를 보냅니다.
 
 ## AI(LLM) 연결
 
