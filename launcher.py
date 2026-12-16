@@ -26,6 +26,7 @@ import atexit
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -85,6 +86,14 @@ def find_aod_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def vendor_file(name: str) -> Path | None:
+    """vendor/ 안의 라이브러리 파일 (목록에 있는 이름만)."""
+    if name not in {f[0] for f in VENDOR_FILES}:
+        return None
+    p = VENDOR_DIR / name
+    return p if p.is_file() else None
+
+
 class AodSite:
     """AllInOneDesign 의 빌드 결과(dist/index.html)를 /aod/ 로 제공. 빌드된 HTML 한 파일이라 Node 가 필요 없습니다."""
 
@@ -111,8 +120,128 @@ class AodSite:
         root = (self.aod_dir / "dist").resolve()
         f = (root / rel).resolve()
         if root not in f.parents and f != root or not f.is_file():
+            if rel.startswith("vendor/"):          # AllInOne 에 받아 둔 사본이 없으면 런처의 vendor/
+                return vendor_file(rel[len("vendor/"):])
             return None
         return f
+
+
+# ---------------------------------------------------------------- 브라우저 라이브러리 (vendor/)
+# AllInOneDesign 과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js 를 처음 한 번 vendor/ 에 받아 두고
+# /vendor/… 와 /aod/vendor/… 로 제공합니다. 그러면 인터넷이 없거나 cdnjs 가 막힌 회사망에서도 화면이 동작합니다
+# (화면은 vendor/ → cdnjs → jsdelivr 순서로 불러오므로, 못 받아도 멈추지 않음).
+# 출처는 npm 저장소(CDN 과 같은 패키지): 직접 받기(NPM_CONFIG_REGISTRY · ~/.npmrc 의 registry, 이 PC 의 프록시 설정) →
+# 실패하면 npm 이 있을 때 `npm pack`(npm 의 프록시 · 인증서 설정 사용). 파일마다 sha256 이 맞을 때만 둡니다.
+# 같은 목록이 pcb-viewer 의 scripts/vendor.json 에 있습니다.
+
+VENDOR_DIR = HERE / "vendor"
+VENDOR_FILES = [  # (파일, npm 패키지, 버전, 패키지 안 경로, sha256)
+    ("three.min.js", "three", "0.128.0", "package/build/three.min.js", "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2"),
+    ("jszip.min.js", "jszip", "3.10.1", "package/dist/jszip.min.js", "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e"),
+    ("xlsx.full.min.js", "xlsx", "0.18.5", "package/dist/xlsx.full.min.js", "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99"),
+    ("pdf.min.js", "pdfjs-dist", "3.11.174", "package/build/pdf.min.js", "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946"),
+    ("pdf.worker.min.js", "pdfjs-dist", "3.11.174", "package/build/pdf.worker.min.js", "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b"),
+]
+
+
+def _sha256(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+def vendor_missing(folder: Path = VENDOR_DIR) -> list[tuple]:
+    out = []
+    for f in VENDOR_FILES:
+        p = folder / f[0]
+        try:
+            if _sha256(p.read_bytes()) == f[4]:
+                continue
+        except OSError:
+            pass
+        out.append(f)
+    return out
+
+
+def npm_registry() -> str:
+    reg = os.environ.get("NPM_CONFIG_REGISTRY") or os.environ.get("npm_config_registry") or ""
+    if not reg:
+        try:
+            for line in (Path.home() / ".npmrc").read_text(encoding="utf-8").splitlines():
+                m = re.match(r"\s*registry\s*=\s*(\S+)", line)
+                if m:
+                    reg = m.group(1)
+        except OSError:
+            pass
+    return (reg or "https://registry.npmjs.org").rstrip("/")
+
+
+def _tarball(pkg: str, version: str, log) -> bytes:
+    url = f"{npm_registry()}/{pkg}/-/{pkg.split('/')[-1]}-{version}.tgz"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "webdesktop-launcher"}), timeout=60) as r:
+            return r.read()
+    except Exception as e:  # noqa: BLE001
+        err = e
+    npm = shutil.which("npm") or shutil.which("npm.cmd")
+    if npm:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([npm, "pack", f"{pkg}@{version}", "--silent", "--pack-destination", tmp],
+                               capture_output=True, text=True, timeout=300, creationflags=NO_WINDOW)
+            got = [p for p in Path(tmp).iterdir() if p.suffix == ".tgz"]
+            if r.returncode == 0 and got:
+                return got[0].read_bytes()
+    raise RuntimeError(f"{url}: {err}")
+
+
+def _untar(tgz: bytes, member: str) -> bytes | None:
+    import io
+    import tarfile
+    with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as t:
+        for m in t.getmembers():
+            if m.isfile() and m.name.lstrip("./") == member:
+                f = t.extractfile(m)
+                return f.read() if f else None
+    return None
+
+
+def ensure_vendor(folder: Path = VENDOR_DIR, log=print, fetch=_tarball) -> dict:
+    """없는 라이브러리를 받아 둠. {"ok", "fetched", "failed"} — 예외를 던지지 않음."""
+    need = vendor_missing(folder)
+    out = {"ok": True, "fetched": [], "failed": []}
+    if not need:
+        return out
+    log(f"브라우저 라이브러리 준비 중 ({', '.join(f[0] for f in need)}) → {folder}")
+    folder.mkdir(parents=True, exist_ok=True)
+    cache: dict = {}
+    for name, pkg, ver, member, sha in need:
+        try:
+            key = (pkg, ver)
+            if key not in cache:
+                try:
+                    cache[key] = fetch(pkg, ver, log)
+                except Exception as e:  # noqa: BLE001
+                    cache[key] = e
+            if isinstance(cache[key], Exception):
+                raise cache[key]
+            body = _untar(cache[key], member)
+            if body is None:
+                raise RuntimeError(f"{member} 가 {pkg}@{ver} 안에 없습니다")
+            if _sha256(body) != sha:
+                raise RuntimeError("체크섬이 다릅니다 (받은 파일을 버림)")
+            part = folder / (name + ".part")
+            part.write_bytes(body)
+            os.replace(part, folder / name)
+            out["fetched"].append(name)
+        except Exception as e:  # noqa: BLE001
+            out["ok"] = False
+            out["failed"].append({"file": name, "error": str(e)})
+    if out["fetched"]:
+        log("  받음: " + ", ".join(out["fetched"]))
+    if out["failed"]:
+        log("  받지 못함: " + "; ".join(f"{x['file']} ({x['error']})" for x in out["failed"]))
+        log("  화면은 CDN(cdnjs → jsdelivr)에서 대신 불러옵니다. 사내 npm 저장소가 있으면 NPM_CONFIG_REGISTRY 로 지정하세요.")
+    return out
 
 
 # ---------------------------------------------------------------- ECU ALM 프로세스 관리
@@ -172,19 +301,9 @@ class AlmManager:
         try:
             py = self.venv_python()
             with open(LOG, "w", encoding="utf-8", errors="replace") as log:
-                log.write(f"[launcher] ECU ALM 폴더: {self.alm_dir}\n")
-                if not py.exists():
-                    # 처음 한 번: run_windows.bat 과 같은 방식으로 가상환경 + 패키지 설치
-                    self._set("installing", "처음 실행이라 패키지를 설치합니다 (몇 분 걸릴 수 있어요)…")
-                    log.write("[launcher] 가상환경 생성\n"); log.flush()
-                    run([sys.executable, "-m", "venv", str(self.alm_dir / ".venv")], log, self.alm_dir)
-                    log.write("[launcher] pip install -e .\n"); log.flush()
-                    run([str(py), "-m", "pip", "install", "-e", str(self.alm_dir), "--no-input"], log, self.alm_dir)
-                elif subprocess.run([str(py), "-c", "import ecualm"], cwd=self.alm_dir,
-                                    capture_output=True, creationflags=NO_WINDOW).returncode != 0:
-                    self._set("installing", "패키지를 설치합니다…")
-                    run([str(py), "-m", "pip", "install", "-e", str(self.alm_dir), "--no-input"], log, self.alm_dir)
-
+                log.write(f"[launcher] ECU ALM 폴더: {self.alm_dir}\n"); log.flush()
+                if not prepare_alm(self.alm_dir, py, log, self._set):
+                    return
             self._set("starting", "ECU ALM 서버를 켜는 중…")
             log = open(LOG, "a", encoding="utf-8", errors="replace")
             self.proc = subprocess.Popen(
@@ -231,10 +350,112 @@ class AlmManager:
         return {"ok": True, "alm_dir": str(self.alm_dir)}
 
 
-def run(cmd: list[str], log, cwd: Path) -> None:
-    r = subprocess.run(cmd, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
-    if r.returncode != 0:
-        raise RuntimeError(f"{' '.join(cmd[:4])} … 실패 (코드 {r.returncode})")
+# ---------------------------------------------------------------- ECU ALM 설치 (처음 한 번 + 라이브러리가 바뀌었을 때)
+# ECU ALM 의 실행기(run_windows.bat 등)와 같은 방식: ALM 폴더의 .venv 에 requirements.txt 의 라이브러리만 설치하고,
+# 프로그램은 그 폴더에서 바로 실행합니다(pip install -e 는 Python 3.9 초기의 오래된 pip 에서 실패하므로 쓰지 않음).
+# 설치는 ALM 의 ecualm/deps.py 가 합니다: 버전까지 확인, 오프라인 묶음(wheels/) 우선, 회사 인증서 묶음(.venv/ca-bundle.pem) 사용.
+
+def venv_hint() -> str:
+    """venv 를 만들지 못했을 때 이 PC 에서 할 일."""
+    if IS_WIN:
+        return "Python 을 다시 설치하거나(https://www.python.org/downloads/) ALM 폴더의 .venv 를 지운 뒤 다시 시도하세요."
+    if sys.platform == "darwin":
+        return "brew install python@3.12  또는 https://www.python.org/downloads/macos/ 에서 설치한 뒤 다시 시도하세요."
+    v = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    return f"Ubuntu/Debian 이면  sudo apt install python3-venv python{v}-venv  ,  Fedora 면  sudo dnf install python3  후 다시 시도하세요."
+
+
+def alm_libs_ok(alm_dir: Path, py: Path) -> bool:
+    """필요한 라이브러리가 .venv 에 다 있고, 마지막 설치 뒤로 requirements.txt 가 그대로인가."""
+    req, mark, deps = alm_dir / "requirements.txt", py.parent.parent / "requirements.installed", alm_dir / "ecualm" / "deps.py"
+    if deps.is_file():
+        ok = subprocess.run([str(py), "-I", str(deps), "--check"], cwd=alm_dir, capture_output=True, creationflags=NO_WINDOW).returncode == 0
+    else:
+        ok = subprocess.run([str(py), "-c", "import docx, openpyxl"], cwd=alm_dir, capture_output=True, creationflags=NO_WINDOW).returncode == 0
+    if not ok:
+        return False
+    try:
+        return not req.is_file() or req.read_bytes() == mark.read_bytes()
+    except OSError:
+        return False
+
+
+def system_proxy() -> str:
+    """OS 에 설정된 HTTPS 프록시 (Windows 인터넷 옵션 · macOS 네트워크 설정). 없으면 ""."""
+    try:
+        return urllib.request.getproxies().get("https", "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def install_alm_libs(alm_dir: Path, py: Path, log) -> bool:
+    """라이브러리 설치. 회사망이면 인증서 묶음 · 시스템 프록시로 한 번씩 더 시도. 성공하면 requirements.installed 를 남김."""
+    deps, req = alm_dir / "ecualm" / "deps.py", alm_dir / "requirements.txt"
+    if deps.is_file():
+        cmd = [str(py), "-I", str(deps), "--install"]
+    elif req.is_file():
+        cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(req)]
+    else:  # 아주 오래된 ALM
+        cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-e", str(alm_dir)]
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    tried = set()
+    while True:
+        log.write(f"[launcher] 라이브러리 설치: {' '.join(cmd[2:])}\n"); log.flush()
+        r = subprocess.run(cmd, cwd=alm_dir, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+        if r.returncode == 0:
+            break
+        log.flush()
+        out = tail(Path(log.name), 40) if hasattr(log, "name") else ""
+        if re.search(r"CERTIFICATE_VERIFY_FAILED|SSLError|SSL:", out) and "ca" not in tried and (alm_dir / "ecualm" / "winca.py").is_file() and IS_WIN:
+            tried.add("ca")
+            log.write("[launcher] 회사망이 HTTPS 를 검사합니다. 이 PC 가 믿는 인증서를 pip 에 넣고 다시 시도합니다 (인증서 확인은 그대로 켜 둠).\n"); log.flush()
+            ca = py.parent.parent / "ca-bundle.pem"
+            subprocess.run([str(py), "-I", str(alm_dir / "ecualm" / "winca.py"), str(ca)], cwd=alm_dir, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+            if ca.is_file():
+                env["PIP_CERT"] = str(ca)
+                continue
+        if re.search(r"ProxyError|Max retries|ConnectTimeout|NewConnectionError|getaddrinfo|Temporary failure|timed out|Network is unreachable|No matching distribution|Could not fetch", out) \
+                and "proxy" not in tried and not env.get("HTTPS_PROXY") and system_proxy():
+            tried.add("proxy")
+            env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
+            log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
+            continue
+        log.write("[launcher] 설치하지 못했습니다. 회사망이면: ALM 폴더의 run_windows.bat 로 한 번 실행하거나(프록시 자동 구성 · 인증서 처리),\n"
+                  "           인터넷이 되는 PC 에서 만든 오프라인 묶음(ecualm-wheels-win64.zip, python build_wheels_bundle.py)을 ALM 폴더에 두세요.\n")
+        return False
+    if req.is_file():
+        try:
+            (py.parent.parent / "requirements.installed").write_bytes(req.read_bytes())
+        except OSError:
+            pass
+    return True
+
+
+def prepare_alm(alm_dir: Path, py: Path, log, set_state) -> bool:
+    """ALM 을 켤 수 있게 준비: .venv 확인(망가졌으면 다시 만듦) → 라이브러리 확인 → 없으면 설치. 실패하면 상태를 error 로."""
+    venv = py.parent.parent
+    if sys.version_info < (3, 9):
+        set_state("error", f"ECU ALM 은 Python 3.9 이상이 필요합니다 (런처는 {sys.version.split()[0]}). 새 Python 을 설치하고 다시 실행하세요.")
+        return False
+    if py.exists() and subprocess.run([str(py), "-c", "import sys"], capture_output=True, creationflags=NO_WINDOW).returncode != 0:
+        log.write("[launcher] .venv 가 더 이상 동작하지 않아 다시 만듭니다 (Python 이 옮겨졌거나 업데이트됨)\n"); log.flush()
+        shutil.rmtree(venv, ignore_errors=True)
+    if not py.exists():
+        set_state("installing", "처음 실행이라 가상환경을 만들고 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
+        log.write(f"[launcher] 가상환경 생성: {sys.executable} -m venv {venv}\n"); log.flush()
+        r = subprocess.run([sys.executable, "-m", "venv", str(venv)], cwd=alm_dir, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+        if r.returncode != 0 or not py.exists():
+            shutil.rmtree(venv, ignore_errors=True)
+            set_state("error", "가상환경(.venv)을 만들지 못했습니다. " + venv_hint())
+            return False
+    if alm_libs_ok(alm_dir, py):
+        log.write("[launcher] 라이브러리 이미 설치됨\n"); log.flush()
+        return True
+    set_state("installing", "필요한 라이브러리를 설치합니다 (처음 한 번 또는 업데이트 뒤, 몇 분 걸릴 수 있어요)…")
+    if not install_alm_libs(alm_dir, py, log):
+        set_state("error", "라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
+        return False
+    return True
 
 
 def tail(path: Path, n: int) -> str:
@@ -555,6 +776,11 @@ class Handler(SimpleHTTPRequestHandler):
             ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
                      ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
             return self._raw(200, f.read_bytes(), ctype)
+        if path.startswith("/vendor/"):
+            f = vendor_file(path[len("/vendor/"):])
+            if not f:
+                return self._json({"error": "not found"}, 404)
+            return self._raw(200, f.read_bytes(), "text/javascript; charset=utf-8")
         if path.startswith("/alm/"):
             return self._alm_get(path, u.query)
         if path == "/v1/backend":
@@ -614,6 +840,7 @@ def main() -> None:
     ap.add_argument("--alm-port", type=int, default=8765)
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
 
     alm = AlmManager(find_alm_dir(args.alm_dir), args.alm_port)
@@ -632,6 +859,8 @@ def main() -> None:
     print(f"Web Desktop: {url}  (Ctrl+C 또는 창 닫기로 종료)")
     print(f"ECU ALM 폴더: {alm.alm_dir or '찾지 못함 - 웹 데스크톱의 ECU ALM 창에서 지정하세요'}")
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
+    if not args.no_vendor:
+        threading.Thread(target=ensure_vendor, daemon=True).start()
     if not args.no_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:

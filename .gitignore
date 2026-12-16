@@ -3,3 +3,4 @@ Thumbs.db
 alm.log
 launcher.json
 __pycache__/
+vendor/

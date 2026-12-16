@@ -11,17 +11,31 @@
      pcb-viewer/   ← AllInOneDesign (선택)
      webdesktop/   ← 이 저장소
    ```
-2. `start_web_desktop.bat`(Windows) 또는 `./start_web_desktop.sh`(macOS·Linux)를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
+2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
+   - Windows: `start_web_desktop.bat`
+   - macOS: `start_web_desktop.command`(Finder에서 더블클릭) 또는 `./start_web_desktop.sh`
+   - Linux: `./start_web_desktop.sh`
 3. 바탕화면의 **ECU ALM** 아이콘을 누르면 ALM 서버가 자동으로 켜지고 창 안에 열립니다. `run_windows.bat`을 따로 실행할 필요가 없습니다.
-   - 처음 한 번은 ALM 폴더에 가상환경(.venv)을 만들고 패키지를 설치하느라 몇 분 걸릴 수 있습니다. 진행 로그가 창에 표시됩니다.
+   - 처음 한 번은 ALM 폴더에 가상환경(.venv)을 만들고 필요한 라이브러리(python-docx, PyMuPDF, pdfplumber, openpyxl, Pillow)를 설치하느라 몇 분 걸릴 수 있습니다. 진행 로그가 창에 표시됩니다.
+   - 켤 때마다 라이브러리가 다 있는지 확인하고, 빠졌거나 ALM의 `requirements.txt`가 바뀌었으면 다시 설치합니다. `.venv`가 망가졌으면(Python을 옮기거나 업데이트한 경우) 새로 만듭니다.
+   - 회사망에서 설치가 막히면 한 번 더 시도합니다: Windows는 PC가 믿는 인증서를 pip에 넣고, 프록시를 OS에 설정해 두었으면 그 프록시로. 그래도 안 되면 ALM 폴더의 `run_windows.bat`이나 오프라인 묶음(`ecualm-wheels-win64.zip`)을 쓰라고 안내합니다.
    - ALM 폴더를 찾지 못하면 창에 경로 입력칸이 나옵니다. 경로를 입력하면 `launcher.json`에 저장됩니다.
      `--alm-dir` 옵션이나 `ECUALM_DIR` 환경 변수로 지정할 수도 있습니다.
 4. 실행 창(검은 창)을 닫으면 웹 데스크톱과, 거기서 켠 ECU ALM이 함께 종료됩니다.
 
-필요한 것: Python 3.9 이상
+필요한 것: Python 3.9 이상 (나머지는 처음 실행할 때 자동으로 받습니다)
 - `start_web_desktop.bat`은 `py` 런처, PATH의 `python`/`python3`, 일반 설치 폴더(`%LOCALAPPDATA%\Programs\Python\Python3*` 등) 순서로 Python을 찾습니다.
 - 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요).
 - 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀·게임은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
+- `start_web_desktop.sh`는 `ECUALM_PYTHON`, `python3.14`…`python3.9`, `python3`, `python`, Homebrew·pyenv 폴더 순서로 찾습니다. 없거나 너무 오래되면 설치 방법(macOS `brew install python@3.12`, Ubuntu `sudo apt install python3 python3-venv`, Fedora `sudo dnf install python3`)을 알려 주고 `index.html`을 바로 엽니다.
+
+### 화면 라이브러리 (vendor/)
+
+AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를 런처가 처음 켤 때 한 번 `vendor/` 폴더에 받아 둡니다. 그 뒤로는 인터넷이 없거나 cdnjs가 막힌 회사망에서도 화면이 동작합니다.
+
+- npm 저장소(registry.npmjs.org)에서 받고, 파일마다 정해 둔 sha256이 맞을 때만 둡니다. 사내 npm 미러가 있으면 `NPM_CONFIG_REGISTRY` 환경 변수나 `~/.npmrc`의 `registry=`를 따릅니다. 직접 받지 못하면 PC에 npm이 있을 때 `npm pack`으로 한 번 더 시도합니다(npm의 프록시·인증서 설정 사용).
+- 받지 못해도 멈추지 않습니다. 화면이 `vendor/` → cdnjs → jsdelivr 순서로 불러옵니다.
+- 받지 않으려면 `launcher.py --no-vendor`로 실행합니다.
 
 ### 런처(launcher.py)가 하는 일
 
@@ -36,6 +50,7 @@
   토큰 없이 브라우저의 ECU ALM 로그인 쿠키(`ecualm_sid`, `ecualm_proj`)만 넘기므로, ECU ALM 창에서 로그인한 계정의 권한으로 동작합니다.
   같은 주소(localhost:8000)에서 온 요청만 받고, 보내기(POST)는 AllInOne 페이지의 `X-AOD-ALM` 헤더와 JSON 본문이 있어야 합니다.
 - AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
+- `/vendor/…`와 `/aod/vendor/…`로 위의 화면 라이브러리를 제공합니다(AllInOneDesign 폴더에 사본이 없을 때).
 - 표준 라이브러리만 사용합니다.
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.

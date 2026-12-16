@@ -1009,7 +1009,7 @@ function mountAod(root, opts = {}) {
    8. 앱: 엑셀 (스프레드시트)
    - 수식: + - * / ^ % &, 비교(= <> < > <= >=), 셀 참조(A1), 범위(A1:B5)
    - 함수: SUM AVERAGE MIN MAX COUNT COUNTA PRODUCT IF AND OR NOT ROUND ABS SQRT CONCAT LEN UPPER LOWER
-   - .xlsx/.csv 열기·저장은 SheetJS(cdnjs)를 필요할 때만 불러와서 처리
+   - .xlsx/.csv 열기·저장은 SheetJS를 필요할 때만 불러와서 처리 (런처의 vendor/ → cdnjs → jsdelivr)
    ========================================================= */
 const colName = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const colNum = s => { let n = 0; for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
@@ -1182,16 +1182,22 @@ function makeEngine(cells) {
 const fmtNum = n => Number.isInteger(n) ? String(n) : String(+n.toPrecision(12));
 const fmtVal = v => v == null ? "" : v instanceof FErr ? v.code : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : typeof v === "number" ? fmtNum(v) : String(v);
 
+// SheetJS: the copy the launcher keeps in vendor/ first (works offline and where cdnjs is blocked), then the CDNs
+const XLSX_SRCS = ["vendor/xlsx.full.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+  "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
 let xlsxLib;
 function loadXLSX() {
-  return xlsxLib ??= new Promise((res, rej) => {
-    if (window.XLSX) return res(window.XLSX);
+  const one = src => new Promise((res, rej) => {
     const s = document.createElement("script");
-    s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-    s.onload = () => res(window.XLSX);
-    s.onerror = () => { xlsxLib = null; rej(new Error("SheetJS 로드 실패")); };
+    s.src = src;
+    s.onload = () => window.XLSX ? res(window.XLSX) : (s.remove(), rej(new Error(src)));
+    s.onerror = () => { s.remove(); rej(new Error(src)); };
     document.head.appendChild(s);
   });
+  return xlsxLib ??= window.XLSX ? Promise.resolve(window.XLSX)
+    : XLSX_SRCS.reduce((p, src) => p.catch(() => one(src)), Promise.reject(new Error("start")))
+        .catch(() => { xlsxLib = null; throw new Error("SheetJS 로드 실패 (인터넷 연결 또는 start_web_desktop 으로 실행)"); });
 }
 
 function mountSheet(root) {
