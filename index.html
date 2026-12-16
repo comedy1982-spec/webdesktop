@@ -880,10 +880,12 @@ function mountAlm(root, opts) {
    - ECU ALM 창과 AllInOne 창은 이 데스크톱을 거쳐 postMessage 로 주고받음
        ECU ALM → alm.design {project, blocks} → AllInOne 에서 불러오기 (aod.pull)
        ECU ALM → alm.show-in-design {alm_id}   → AllInOne 에서 그 블록 선택 (aod.select)
+       ECU ALM → alm.show-datasheet {mpn}      → AllInOne 데이터시트 탭에서 그 부품 열기 (aod.datasheet)
        AllInOne → aod.open-alm {id}            → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh)
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
   pending: { alm: [], aod: [] }, // 대상 창이 준비되기 전에 보낼 메시지
@@ -942,6 +944,7 @@ const Bridge = {
         return this.send("aod", { type: "aod.pull", project: d.project, blocks });
       }
       if (d.type === "alm.show-in-design" && id(d.alm_id)) return this.send("aod", { type: "aod.select", alm_id: d.alm_id });
+      if (d.type === "alm.show-datasheet" && typeof d.mpn === "string" && BRIDGE_MPN.test(d.mpn)) return this.send("aod", { type: "aod.datasheet", mpn: d.mpn });
     }
   },
 };

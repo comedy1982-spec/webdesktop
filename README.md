@@ -79,10 +79,11 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 |---|---|---|
 | ECU ALM HWE.2 블록도 | **AllInOne에서 설계** | AllInOneDesign 창이 열리고 그 프로젝트의 요구사항·블록·HSI(선택한 블록이 있으면 그 블록)를 불러옵니다. |
 | ECU ALM 블록 상세 | **AllInOne에서 보기** | AllInOneDesign 창에서 같은 블록을 선택합니다. |
+| ECU ALM 부품 · 블록 상세의 데이터시트 | **AllInOne 에서 보기** | AllInOneDesign 창의 데이터시트 탭에서 그 부품을 엽니다. |
 | AllInOneDesign 블록 | **ECU-ALM … ↗** | ECU ALM 창에서 그 항목을 엽니다. |
 | AllInOneDesign | **ECU-ALM에 보내기** | 설계 결과가 ECU ALM에 반영되고(변경 요청 생성), 열려 있는 ECU ALM 창이 새로고침됩니다. |
 
-메시지 형식은 `{wd: 1, type, ...}`입니다. ECU ALM → `alm.ready`, `alm.design {project, blocks}`, `alm.show-in-design {alm_id}` / AllInOne → `aod.ready`, `aod.open-alm {id}`, `aod.pushed {rev, unchanged, project}`. 웹 데스크톱은 창이 뜰 때 `hello`를 보내고, `aod.pull`, `aod.select`, `alm.open`, `alm.refresh`로 넘겨줍니다.
+메시지 형식은 `{wd: 1, type, ...}`입니다. ECU ALM → `alm.ready`, `alm.design {project, blocks}`, `alm.show-in-design {alm_id}`, `alm.show-datasheet {mpn}` / AllInOne → `aod.ready`, `aod.open-alm {id}`, `aod.pushed {rev, unchanged, project}`. 웹 데스크톱은 창이 뜰 때 `hello`를 보내고, `aod.pull`, `aod.select`, `aod.datasheet`, `alm.open`, `alm.refresh`로 넘겨줍니다.
 
 ## AI(LLM) 연결
 
