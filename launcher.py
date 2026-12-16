@@ -17,6 +17,11 @@ AllInOneDesign(pcb-viewer 저장소)도 같은 방식으로 찾아 /aod/ 에서 
   4) 이 폴더 옆의 pcb-viewer / AllInOneDesign / AllinOneDesign 폴더
 AllInOne 페이지가 쓰는 /alm/* (ECU-ALM 패키지 주고받기)과 /v1/messages (AI) 도 런처가 대신 처리합니다.
 
+AllInOneCode(allinonecode 저장소)도 같은 방식으로 찾아 /aic/ 에서 제공합니다 (web/·src/·samples/ 만).
+  1) --aic-dir 옵션   2) 환경 변수 AIC_DIR   3) launcher.json 의 aic_dir
+  4) 이 폴더 옆의 allinonecode / AllInOneCode 폴더
+AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같이 처리합니다 (SW 코드 패키지 swpkg).
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -86,6 +91,19 @@ def find_aod_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def is_aic_dir(p: Path) -> bool:
+    return (p / "web" / "index.html").is_file() and (p / "src" / "core" / "swpkg.js").is_file()
+
+
+def find_aic_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("AIC_DIR"), load_config().get("aic_dir")]
+    candidates += [str(HERE.parent / n) for n in ("allinonecode", "AllInOneCode", "AllinOneCode")]
+    for c in candidates:
+        if c and is_aic_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
 def vendor_file(name: str) -> Path | None:
     """vendor/ 안의 라이브러리 파일 (목록에 있는 이름만)."""
     if name not in {f[0] for f in VENDOR_FILES}:
@@ -122,6 +140,42 @@ class AodSite:
         if root not in f.parents and f != root or not f.is_file():
             if rel.startswith("vendor/"):          # AllInOne 에 받아 둔 사본이 없으면 런처의 vendor/
                 return vendor_file(rel[len("vendor/"):])
+            return None
+        return f
+
+
+class AicSite:
+    """AllInOneCode 의 화면(web/)과 그 화면이 쓰는 src/·samples/ 를 /aic/ 로 제공. 빌드가 없어 Node 가 필요 없습니다."""
+
+    PUBLIC = ("web", "src", "samples")    # 이 폴더들만 내보냄 (test/·scripts/·.git 은 내보내지 않음)
+    INDEX = "/aic/web/index.html"
+
+    def __init__(self, aic_dir: Path | None):
+        self.aic_dir = aic_dir
+
+    def status(self) -> dict:
+        ok = bool(self.aic_dir and is_aic_dir(self.aic_dir))
+        return {"found": ok, "aic_dir": str(self.aic_dir) if self.aic_dir else "", "url": self.INDEX if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_aic_dir(p):
+            return {"ok": False, "error": "AllInOneCode 폴더가 아닙니다 (web 과 src 폴더가 있는 allinonecode 저장소 폴더를 지정하세요)."}
+        self.aic_dir = p.resolve()
+        cfg = load_config(); cfg["aic_dir"] = str(self.aic_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        """/aic/web/... · /aic/src/... · /aic/samples/... → 그 폴더 안의 파일. 다른 곳으로 나가는 경로는 None."""
+        if not self.aic_dir:
+            return None
+        rel = url_path[len("/aic/"):]
+        top = rel.split("/", 1)[0]
+        if top not in self.PUBLIC:
+            return None
+        root = (self.aic_dir / top).resolve()
+        f = (self.aic_dir / rel).resolve()
+        if root not in f.parents or not f.is_file():
             return None
         return f
 
@@ -655,6 +709,7 @@ def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:
 class Handler(SimpleHTTPRequestHandler):
     alm: AlmManager
     aod: AodSite
+    aic: AicSite
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -736,13 +791,33 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path == "/alm/swpkg":
+            q2 = []
+            comps = [c.strip() for c in (q.get("components") or [""])[0].split(",") if PROJECT_RE.match(c.strip() or "-")]
+            if comps:
+                q2.append("components=" + quote(",".join(comps)))
+            style = (q.get("style") or [""])[0]
+            if style:
+                if style not in ("autosar", "c"):
+                    return self._json({"error": "style 은 autosar / c"}, 400)
+                q2.append("style=" + style)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/swpkg" + ("?" + "&".join(q2) if q2 else ""), cookie, project)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            return self._raw(200, body)
         return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
 
     def _alm_post(self, path: str, query: str):
-        if not self._same_site() or self.headers.get("X-AOD-ALM") != "1":
-            return self._json({"error": "AllInOne 페이지에서 온 요청만 받습니다"}, 403)
-        if path != "/alm/hwpkg/import":
+        # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
+        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import")}
+        if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
+        app_header, upstream = routes[path]
+        if not self._same_site() or self.headers.get(app_header) != "1":
+            return self._json({"error": "AllInOne 페이지에서 온 요청만 받습니다"}, 403)
         if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
             return self._json({"error": "JSON 만 받습니다"}, 415)
         project = (parse_qs(query).get("project") or [""])[0]
@@ -756,7 +831,7 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
         try:
-            code, out = alm_call(self._alm_base(), "POST", "/api/hwpkg/import", alm_cookie(self.headers.get("Cookie", "")),
+            code, out = alm_call(self._alm_base(), "POST", upstream, alm_cookie(self.headers.get("Cookie", "")),
                                  project, body, timeout=300)
         except Exception as e:  # noqa: BLE001
             return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
@@ -776,6 +851,19 @@ class Handler(SimpleHTTPRequestHandler):
             ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
                      ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
             return self._raw(200, f.read_bytes(), ctype)
+        if path in ("/aic", "/aic/"):
+            self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
+        if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
+            return self._alm_get(path[len("/aic"):], u.query)
+        if path.startswith("/aic/ai/"):          # AllInOneCode 의 AI 초안은 웹 데스크톱에서는 쓰지 않음 (회사 자료가 밖으로 나가지 않게)
+            return self._json({"error": "웹 데스크톱의 AllInOneCode 에서는 AI 초안을 쓰지 않습니다"}, 404)
+        if path.startswith("/aic/"):
+            f = self.aic.file(path)
+            if not f:
+                return self._json({"error": "AllInOneCode 를 찾지 못했습니다. 웹 데스크톱의 AllInOneCode 창에서 폴더를 지정하세요."}, 404)
+            ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+                     ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}.get(f.suffix, "application/octet-stream")
+            return self._raw(200, f.read_bytes(), ctype)
         if path.startswith("/vendor/"):
             f = vendor_file(path[len("/vendor/"):])
             if not f:
@@ -787,6 +875,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(ai_backend()) if self._same_site() else self._json({"error": "forbidden"}, 403)
         if path == "/api/aod/status":
             return self._json(self.aod.status())
+        if path == "/api/aic/status":
+            return self._json(self.aic.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/llm/status":
@@ -801,6 +891,10 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/alm/"):
             return self._alm_post(u.path, u.query)
+        if u.path.startswith("/aic/alm/"):
+            return self._alm_post(u.path[len("/aic"):], u.query)
+        if u.path.startswith("/aic/ai/"):
+            return self._json({"error": "웹 데스크톱의 AllInOneCode 에서는 AI 초안을 쓰지 않습니다"}, 404)
         if u.path == "/v1/messages":
             # 다른 사이트는 JSON 요청을 보내려면 사전 요청(preflight)을 거쳐야 하고, 런처는 CORS 를 허용하지 않음
             if not self._same_site() or not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
@@ -826,6 +920,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.alm.set_dir(str(data.get("alm_dir", ""))))
         if path == "/api/aod/config":
             return self._json(self.aod.set_dir(str(data.get("aod_dir", ""))))
+        if path == "/api/aic/config":
+            return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
@@ -839,6 +935,7 @@ def main() -> None:
     ap.add_argument("--alm-dir")
     ap.add_argument("--alm-port", type=int, default=8765)
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
+    ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -848,6 +945,7 @@ def main() -> None:
 
     Handler.alm = alm
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
+    Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -859,6 +957,7 @@ def main() -> None:
     print(f"Web Desktop: {url}  (Ctrl+C 또는 창 닫기로 종료)")
     print(f"ECU ALM 폴더: {alm.alm_dir or '찾지 못함 - 웹 데스크톱의 ECU ALM 창에서 지정하세요'}")
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
+    print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
     if not args.no_browser:
