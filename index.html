@@ -344,6 +344,9 @@ const APPS = {
   // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod,
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
+  // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
+  aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
 };
 const ALM_URL = "http://localhost:8765";
 // 내 PC에서 띄웠는지 (start_web_desktop.bat 으로 열면 http://localhost:8000)
@@ -655,7 +658,7 @@ function mountTerminal(root) {
       print([
         "사용 가능한 명령:",
         "  ls                 설치된 앱 목록",
-        "  open <앱>          앱 실행   (예: open aspice, open sheet, open alm, open aod)",
+        "  open <앱>          앱 실행   (예: open aspice, open sheet, open alm, open aod, open aic)",
         "  web <주소>         브라우저 창으로 열기 (예: web localhost:8765)",
         "  alm start|stop|status   ECU ALM 서버 켜기·끄기·상태 (내 PC에서 실행 시)",
         "  calc <수식>        바로 계산 (예: calc (3+4)*2)",
@@ -883,12 +886,16 @@ function mountAlm(root, opts) {
        ECU ALM → alm.show-datasheet {mpn}      → AllInOne 데이터시트 탭에서 그 부품 열기 (aod.datasheet)
        AllInOne → aod.open-alm {id}            → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh)
+   - AllInOneCode 도 같은 방식 (런처가 /aic/ 로 띄우고, ECU-ALM 연결은 /aic/alm/*)
+       ECU ALM → alm.code {project, alm_id?}   → AllInOneCode 에서 SW 코드 패키지를 불러오고 그 컴포넌트·유닛 선택 (aic.pull {project, focus})
+       AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
+       AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], aod: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], aod: [], aic: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   aiReady: null,
 
   attach(pid, kind, frame, origin) {
@@ -907,7 +914,8 @@ const Bridge = {
       try { const r = await fetch("/v1/backend", { cache: "no-store" }); this.aiReady = r.ok && !!(await r.json()).key; }
       catch { this.aiReady = false; }
     }
-    this.post(st, { type: "hello", ai: { ready: !!this.aiReady } });
+    // AllInOneCode 창에는 AI 를 알리지 않음 (웹 데스크톱의 AllInOneCode 는 AI 초안을 쓰지 않음)
+    this.post(st, st.kind === "aic" ? { type: "hello" } : { type: "hello", ai: { ready: !!this.aiReady } });
   },
   post(st, msg) {
     try { st.frame.contentWindow.postMessage({ wd: 1, ...msg }, st.origin); } catch {}
@@ -937,6 +945,11 @@ const Bridge = {
       if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
       if (d.type === "aod.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
     }
+    if (st.kind === "aic") {
+      if (d.type === "aic.ready") return this.ready(st);
+      if (d.type === "aic.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
+      if (d.type === "aic.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+    }
     if (st.kind === "alm") {
       if (d.type === "alm.ready") return this.ready(st);
       if (d.type === "alm.design" && id(d.project)) {
@@ -945,6 +958,7 @@ const Bridge = {
       }
       if (d.type === "alm.show-in-design" && id(d.alm_id)) return this.send("aod", { type: "aod.select", alm_id: d.alm_id });
       if (d.type === "alm.show-datasheet" && typeof d.mpn === "string" && BRIDGE_MPN.test(d.mpn)) return this.send("aod", { type: "aod.datasheet", mpn: d.mpn });
+      if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
     }
   },
 };
@@ -957,23 +971,34 @@ addEventListener("message", e => {
   Bridge.handle(st, d);
 });
 
-function mountAod(root, opts = {}) {
+// AllInOneDesign · AllInOneCode 창: 런처가 그 저장소 폴더를 찾아 같은 주소(localhost:8000) 아래로 띄움.
+// 못 찾으면 폴더 경로를 받아 launcher.json 에 저장. 창이 뜨면 Bridge 에 붙여 ECU ALM 창과 주고받음.
+const PEERS = {
+  aod: { sub: "회로·PCB 설계", api: "aod", key: "aod_dir",
+         dirLabel: "AllInOneDesign 폴더 경로 (pcb-viewer 저장소: dist 와 src 폴더가 있는 폴더)", ph: "예: C:\\work\\pcb-viewer" },
+  aic: { sub: "SW 코드 생성", api: "aic", key: "aic_dir",
+         dirLabel: "AllInOneCode 폴더 경로 (allinonecode 저장소: web 과 src 폴더가 있는 폴더)", ph: "예: C:\\work\\allinonecode" },
+};
+function mountAod(root, opts = {}) { return mountPeer("aod", root, opts); }
+function mountAic(root, opts = {}) { return mountPeer("aic", root, opts); }
+function mountPeer(kind, root, opts = {}) {
   let alive = true;
-  const logo = `<div class="logo" style="background:${APPS.aod.color}">${APPS.aod.glyph}</div>`;
+  const app = APPS[kind], spec = PEERS[kind];
+  const logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
   if (!IS_LOCAL) {
     root.innerHTML = `
       <div class="alm">
-        <div class="head">${logo}<div><b>AllInOneDesign</b><small>회로·PCB 설계</small></div></div>
-        <p class="hint">AllInOneDesign 은 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 창 안에서 실행됩니다.</p>
+        <div class="head">${logo}<div><b>${app.name}</b><small>${spec.sub}</small></div></div>
+        <p class="hint">${app.name} 은 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 창 안에서 실행됩니다.</p>
       </div>`;
     return;
   }
   root.innerHTML = `
     <div class="alm almwait">
-      <div class="head">${logo}<div><b>AllInOneDesign</b><small class="st">찾는 중…</small></div></div>
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
       <div class="cfg" hidden>
-        <label class="hint">AllInOneDesign 폴더 경로 (pcb-viewer 저장소: dist 와 src 폴더가 있는 폴더)</label>
-        <input class="addr dir" placeholder="예: C:\\work\\pcb-viewer" spellcheck="false" autocomplete="off">
+        <label class="hint">${spec.dirLabel}</label>
+        <input class="addr dir" placeholder="${spec.ph}" spellcheck="false" autocomplete="off">
         <button class="go save" type="button">저장하고 열기</button>
       </div>
     </div>`;
@@ -982,24 +1007,24 @@ function mountAod(root, opts = {}) {
     root.innerHTML = `
       <div style="position:relative;height:100%">
         <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
-        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="AllInOneDesign 을 크롬 새 탭에서 열기">↗ 새 탭</a>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="${app.name} 을 크롬 새 탭에서 열기">↗ 새 탭</a>
       </div>`;
-    Bridge.attach(opts.pid, "aod", root.querySelector("iframe"), location.origin);
+    Bridge.attach(opts.pid, kind, root.querySelector("iframe"), location.origin);
   };
   (async () => {
     let s = null;
-    try { const r = await fetch("/api/aod/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    try { const r = await fetch(`/api/${spec.api}/status`, { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
     if (!alive) return;
     if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
     if (s.found) return show(s.url);
-    st.textContent = "AllInOneDesign 폴더를 찾지 못했습니다";
+    st.textContent = `${app.name} 폴더를 찾지 못했습니다`;
     cfg.hidden = false;
   })();
   root.querySelector(".save").onclick = async () => {
     try {
-      const r = await fetch("/api/aod/config", {
+      const r = await fetch(`/api/${spec.api}/config`, {
         method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
-        body: JSON.stringify({ aod_dir: dir.value }),
+        body: JSON.stringify({ [spec.key]: dir.value }),
       }).then(r => r.json());
       if (!r.ok) { st.textContent = r.error; return; }
       show(r.url);
