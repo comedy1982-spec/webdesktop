@@ -27,20 +27,29 @@ if errorlevel 2 goto no_python
 
 echo.
 echo  Installing Python 3.12 ... (this can take a few minutes)
-winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
+rem "--source winget": without it winget also asks the Microsoft Store source, which fails on networks
+rem that inspect HTTPS (0x8a15005e, certificate mismatch) and then stops to ask which source to use.
+winget install -e --id Python.Python.3.12 --source winget --scope user --accept-package-agreements --accept-source-agreements
+set "WG=%ERRORLEVEL%"
 call :find_python
 if defined PY goto run
 echo.
+if not "%WG%"=="0" goto winget_failed
 echo  [!] Python was installed but could not be found yet.
 echo      Close this window and run start_web_desktop.bat again.
 pause
 exit /b 1
+
+:winget_failed
+echo  [!] winget could not install Python (code %WG%). Nothing was installed.
+echo      On a company network the download or its HTTPS inspection is the usual cause.
 
 :no_python
 echo.
 echo  Python is needed for the launcher and for ECU ALM.
 echo  Install it from https://www.python.org/downloads/
 echo  (tick "Add python.exe to PATH" in the installer), then run this file again.
+echo  Or in a command prompt:  winget install -e --id Python.Python.3.12 --source winget --scope user
 echo.
 echo  Opening Web Desktop without the launcher for now:
 echo  calculator, memo, spreadsheet and games work; ECU ALM will not start.

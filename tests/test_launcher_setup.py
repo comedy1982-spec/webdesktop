@@ -146,5 +146,22 @@ class PrepareAlmTest(unittest.TestCase):
         self.assertEqual(self.states[-1], "error")
 
 
+class StartScriptTest(unittest.TestCase):
+    """start_web_desktop.bat cannot run here; what a company network broke is kept as checks on its text."""
+
+    def test_windows_script_installs_from_the_winget_source_and_reports_a_failure(self):
+        raw = (Path(__file__).resolve().parent.parent / "start_web_desktop.bat").read_bytes()
+        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""))                       # CRLF throughout
+        text = raw.decode("ascii")
+        install = [ln for ln in text.splitlines() if ln.startswith("winget install")]
+        self.assertEqual(len(install), 1)
+        self.assertIn("--source winget", install[0])                             # not the Store source (0x8a15005e behind HTTPS inspection)
+        self.assertIn("--scope user", install[0])
+        after = text[text.index(install[0]):]
+        self.assertLess(after.index('set "WG=%ERRORLEVEL%"'), after.index("call :find_python"))
+        self.assertIn('if not "%WG%"=="0" goto winget_failed', after)            # a failed install is not reported as "installed"
+        self.assertIn("Nothing was installed", after)
+
+
 if __name__ == "__main__":
     unittest.main()
