@@ -111,7 +111,7 @@ def tracked(repo: Path, skip: tuple) -> list[str]:
 
 
 def version(repo: Path, skip: tuple = ()) -> str:
-    changed = [ln[3:].strip().strip('"') for ln in git(repo, "status", "--porcelain", "--untracked-files=no").splitlines()]
+    changed = [ln.split(None, 1)[1].strip().strip('"') for ln in git(repo, "status", "--porcelain", "--untracked-files=no").splitlines() if " " in ln.strip()]
     dirty = " (커밋하지 않은 수정 포함)" if any(not any(fnmatch.fnmatch(f, p) for p in skip) for f in changed) else ""
     return f"{git(repo, 'log', '-1', '--format=%h %cd %s', '--date=short')}{dirty}"
 

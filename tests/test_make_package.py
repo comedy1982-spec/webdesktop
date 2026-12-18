@@ -35,6 +35,7 @@ class PackageTest(unittest.TestCase):
             alm = repo(t / "Alm", {"ecualm/__main__.py": "print(1)\n", "requirements.txt": "x\n", "run_windows.bat": "@echo off\necho hi\n",
                                    "run_linux.sh": "#!/bin/sh\r\necho hi\r\n", "tests/test_x.py": "", "projects/Old/alm.json": "{}"})
             (alm / ".venv").mkdir(); (alm / ".venv" / "big.bin").write_bytes(b"x" * 10)          # not tracked: stays out
+            (alm / "tests" / "test_x.py").write_text("# edited\n", encoding="utf-8")                # a change in a file that is left out
             aod = repo(t / "pcb-viewer", {"dist/index.html": "<html>", "src/app/viewer.js": "", "test/a.test.mjs": ""})
             aic = repo(t / "allinonecode", {"web/index.html": "<html>", "src/a.js": "", "samples/s.json": "{}", "test/t.mjs": ""})
             proj = t / "proj"; (proj / ".alm" / "uploads").mkdir(parents=True)
@@ -73,7 +74,8 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(z.getinfo("ECU-ALM-Suite/Alm/run_linux.sh").external_attr >> 16 & 0o111, 0o111)
                 text = read("README.txt").decode("utf-8-sig")
                 self.assertIn("프로젝트 'Demo'", text); self.assertIn("사내에서만 쓰세요.", text)
-                self.assertIn("Alm ", read("VERSIONS.txt").decode("utf-8"))
+                ver = read("VERSIONS.txt").decode("utf-8")
+                self.assertIn("Alm ", ver); self.assertNotIn("수정 포함", ver)                              # only packaged files count
                 db = t / "check.db"; db.write_bytes(read("Alm/projects/Demo/.alm/alm.db"))
             con = sqlite3.connect(db)                                                                     # data kept, live logins dropped
             self.assertEqual(con.execute("SELECT COUNT(*) FROM items").fetchone()[0], 1)
