@@ -68,7 +68,8 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 2. [`get_suite.bat`](https://raw.githubusercontent.com/comedy1982-spec/webdesktop/main/get_suite.bat) 하나를 받아 실행합니다. `C:\Users\<이름>\ECU-ALM-Suite` 에 네 프로그램을 받고 바로 실행합니다 (`get_suite.bat "D:\Work\Suite"` 처럼 폴더를 줄 수 있음).
 3. 다음부터는 그 폴더의 **`Update.bat`** (최신으로 맞추고 실행) 또는 **`Start.bat`** (그냥 실행).
 
-- 실행에 쓰는 파일만 받습니다: 테스트 · 예제 · 문서 · 샘플 프로젝트는 폴더에 두지 않습니다 (`suite_sync.py` 의 목록, 배포 묶음에서 빼는 것과 같음).
+- 실행에 쓰는 파일만 받습니다: 테스트 · 예제 · 문서는 폴더에 두지 않습니다 (`suite_sync.py` 의 목록, 배포 묶음에서 빼는 것과 같음).
+- **함께 주는 프로젝트**: Alm 저장소의 `projects/seed.txt` 에 적힌 프로젝트(한 줄에 이름 하나)는 그 PC 에 같은 이름의 프로젝트가 없을 때 한 번 `Alm\projects\` 에 꺼내 놓습니다. 이미 있으면 저장소 쪽이 바뀌어도 건드리지 않습니다(그 뒤로는 그 PC 의 작업물). 저장소의 것으로 다시 받으려면 그 프로젝트 폴더를 다른 이름으로 바꿔 두고 `Update.bat` 을 실행합니다.
 - Python 은 받지 않습니다. PC 의 Python(3.9 이상)을 쓰고, 없으면 설치 파일이 넣는 `python\` 폴더를 씁니다: 설치 파일(Setup.exe)로 한 번 설치한 폴더에서 `get_suite.bat` 을 그 폴더로 실행하면(기본 폴더면 그냥 실행) git 으로 받는 폴더로 바뀝니다. 프로그램 파일만 새로 받고 프로젝트(`Alm\projects`) · 계정(`Alm\.alm`) · 설정 · `python\` 은 그대로입니다.
 - 직접 고친 프로그램 파일이 원격에서도 바뀌었으면 그 저장소는 그대로 두고 `[!]` 로 알립니다 (나머지는 최신으로). 개발용으로 직접 clone 한 폴더(전체 이력)는 main 이고 고친 것이 없을 때만 `git pull` 합니다.
 - macOS · Linux: `python3 webdesktop/suite_sync.py <폴더>` 가 같은 일을 합니다.

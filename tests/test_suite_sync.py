@@ -16,7 +16,7 @@ import suite_sync  # noqa: E402
 
 FILES = {
     "webdesktop": {"launcher.py": "v1\n", "index.html": "<html>", "tests/t.py": "", "make_package.py": ""},
-    "Alm": {"ecualm/__main__.py": "v1\n", "requirements.txt": "x\n", "tests/test_x.py": "", "projects/ECU_Test/alm.json": "{}", "samples/a.txt": "a\n"},
+    "Alm": {"ecualm/__main__.py": "v1\n", "requirements.txt": "x\n", "tests/test_x.py": "", "projects/ECU_Test/alm.json": "{}", "projects/ECU_Test/same.txt": "same\n", "samples/a.txt": "a\n"},
     "pcb-viewer": {"dist/index.html": "<html>v1", "src/a.js": "", "examples/e/big.bin": "x" * 100, "docs/D.md": ""},
     "allinonecode": {"web/index.html": "<html>", "src/a.js": "", "test/t.mjs": ""},
 }
@@ -94,6 +94,7 @@ class SyncTest(unittest.TestCase):
             s = Suite(Path(td))
             a = s.root / "Alm"
             for name, body in {"ecualm/__main__.py": "old\n", "ecualm/gone_upstream.py": "", "projects/DADU/.alm/alm.db": "mine", "projects/ECU_Test/alm.json": "{mine}",
+                               "projects/ECU_Test/same.txt": "same\n",      # the very content the repository has: git must still leave it alone
                                ".alm/registry.json": "{users}", ".venv/pyvenv.cfg": "x", "alm.json": "{cfg}"}.items():
                 (a / name).parent.mkdir(parents=True, exist_ok=True); (a / name).write_text(body)
             (s.root / "python").mkdir(); (s.root / "python/python.exe").write_text("exe")
@@ -101,14 +102,26 @@ class SyncTest(unittest.TestCase):
             self.assertTrue(s.sync(), s.lines)
             self.assertIn("바꿈", s.line("Alm")); self.assertIn("받음", s.line("pcb-viewer"))
             self.assertEqual((a / "ecualm/__main__.py").read_text(), "v1\n")              # the program: new
-            for name, body in {"projects/DADU/.alm/alm.db": "mine", "projects/ECU_Test/alm.json": "{mine}", ".alm/registry.json": "{users}",
+            for name, body in {"projects/DADU/.alm/alm.db": "mine", "projects/ECU_Test/alm.json": "{mine}", "projects/ECU_Test/same.txt": "same\n", ".alm/registry.json": "{users}",
                                ".venv/pyvenv.cfg": "x", "alm.json": "{cfg}", "ecualm/gone_upstream.py": ""}.items():
                 self.assertEqual((a / name).read_text(), body, name)                        # everything else: as it was
             self.assertEqual((s.root / "python/python.exe").read_text(), "exe")
-            commit(s.origin / "Alm.git", {"ecualm/__main__.py": "v2\n", "projects/ECU_Test/alm.json": "{2}"}, "second")
+            commit(s.origin / "Alm.git", {"ecualm/__main__.py": "v2\n", "projects/ECU_Test/alm.json": "{2}", "projects/ECU_Test/same.txt": "changed\n"}, "second")
             self.assertTrue(s.sync(), s.lines)
             self.assertEqual((a / "ecualm/__main__.py").read_text(), "v2\n")
             self.assertEqual((a / "projects/ECU_Test/alm.json").read_text(), "{mine}")
+            self.assertEqual((a / "projects/ECU_Test/same.txt").read_text(), "same\n")
+            g(s.origin / "Alm.git", "rm", "-q", "-r", "projects/ECU_Test"); g(s.origin / "Alm.git", "commit", "-q", "-m", "the sample project is gone upstream")
+            self.assertTrue(s.sync(), s.lines)
+            self.assertEqual((a / "projects/ECU_Test/same.txt").read_text(), "same\n")   # removed there, still here
+            self.assertEqual(sorted(x.name for x in a.iterdir() if "keep" in x.name), [])
+            # the PC went off while the folder was set aside: the next run puts it back before anything else
+            (a / "projects").rename(a / "projects.ecualm-keep"); (a / ".git/ecualm-aside.txt").write_text("projects\n")
+            commit(s.origin / "Alm.git", {"ecualm/__main__.py": "v3\n"}, "third")
+            self.assertTrue(s.sync(), s.lines)
+            self.assertEqual((a / "projects/DADU/.alm/alm.db").read_text(), "mine")
+            self.assertEqual((a / "ecualm/__main__.py").read_text(), "v3\n")
+            self.assertFalse((a / "projects.ecualm-keep").exists())
             # a folder that is something else is not taken over
             (s.root / "pcb-viewer2").mkdir()
             other = Suite(Path(td) / "b"); (other.root / "Alm").mkdir(parents=True); (other.root / "Alm/thesis.docx").write_text("x")
@@ -134,6 +147,32 @@ class SyncTest(unittest.TestCase):
             self.assertFalse(suite_sync.sync(t2.root, base=(Path(td) / "nowhere").as_uri(), log=lambda x: None))
             self.assertTrue(t2.sync(), t2.lines); self.assertIn("받음", t2.line("Alm"))
             self.assertEqual((t2.root / "Alm/ecualm/__main__.py").read_text(), "v1\n")
+
+    def test_projects_the_repository_hands_out(self):
+        """projects/seed.txt: a project named there is put in place once, when this PC has none of that name; never again after."""
+        with tempfile.TemporaryDirectory() as td:
+            s = Suite(Path(td))
+            commit(s.origin / "Alm.git", {"projects/seed.txt": "DADU\n../evil\nNoSuch\n", "projects/DADU/alm.json": "{v1}", "projects/DADU/.alm/alm.db": "db1"}, "a project to hand out")
+            self.assertTrue(s.sync(), s.lines)
+            p = s.root / "Alm/projects"
+            self.assertEqual((p / "DADU/.alm/alm.db").read_text(), "db1")
+            self.assertEqual(sorted(x.name for x in p.iterdir()), ["DADU"])              # not ECU_Test (not listed), not seed.txt
+            self.assertTrue(any("프로젝트 받음: DADU" in x for x in s.lines))
+            self.assertTrue(any("NoSuch" in x and "[!]" in x for x in s.lines))          # listed but not there: said, and the rest goes on
+            (p / "DADU/.alm/alm.db").write_text("my work")
+            commit(s.origin / "Alm.git", {"projects/DADU/.alm/alm.db": "db2", "projects/DADU/alm.json": "{v2}", "ecualm/__main__.py": "v2\n", "projects/seed.txt": "DADU\n"}, "the project changed upstream")
+            self.assertTrue(s.sync(), s.lines)
+            self.assertEqual((s.root / "Alm/ecualm/__main__.py").read_text(), "v2\n")
+            self.assertEqual((p / "DADU/.alm/alm.db").read_text(), "my work")            # this PC's project from now on
+            self.assertEqual((p / "DADU/alm.json").read_text(), "{v1}")
+            self.assertFalse(any("프로젝트 받음" in x for x in s.lines))
+            # a folder unpacked from the setup file already has its DADU: kept as it is
+            t = Suite(Path(td) / "b")
+            commit(t.origin / "Alm.git", {"projects/seed.txt": "DADU\n", "projects/DADU/alm.json": "{v1}"}, "a project to hand out")
+            (t.root / "Alm/ecualm").mkdir(parents=True); (t.root / "Alm/projects/DADU").mkdir(parents=True)
+            (t.root / "Alm/projects/DADU/alm.json").write_text("{mine}")
+            self.assertTrue(t.sync(), t.lines)
+            self.assertEqual((t.root / "Alm/projects/DADU/alm.json").read_text(), "{mine}")
 
     def test_no_git(self):
         with tempfile.TemporaryDirectory() as td:
