@@ -60,6 +60,19 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.
 
+## 가볍게 받기 · 업데이트 (git, get_suite.bat)
+
+큰 설치 파일 대신 저장소에서 직접 받습니다. 처음에 약 25 MB, 그 뒤로는 바뀐 것만 받습니다.
+
+1. Git 이 설치되어 있고 GitHub 에 로그인되어 있어야 합니다 (Alm · pcb-viewer · allinonecode 가 비공개라 처음 받을 때 로그인 창이 뜹니다).
+2. [`get_suite.bat`](https://raw.githubusercontent.com/comedy1982-spec/webdesktop/main/get_suite.bat) 하나를 받아 실행합니다. `C:\Users\<이름>\ECU-ALM-Suite` 에 네 프로그램을 받고 바로 실행합니다 (`get_suite.bat "D:\Work\Suite"` 처럼 폴더를 줄 수 있음).
+3. 다음부터는 그 폴더의 **`Update.bat`** (최신으로 맞추고 실행) 또는 **`Start.bat`** (그냥 실행).
+
+- 실행에 쓰는 파일만 받습니다: 테스트 · 예제 · 문서 · 샘플 프로젝트는 폴더에 두지 않습니다 (`suite_sync.py` 의 목록, 배포 묶음에서 빼는 것과 같음).
+- Python 은 받지 않습니다. PC 의 Python(3.9 이상)을 쓰고, 없으면 설치 파일이 넣는 `python\` 폴더를 씁니다: 설치 파일(Setup.exe)로 한 번 설치한 폴더에서 `get_suite.bat` 을 그 폴더로 실행하면(기본 폴더면 그냥 실행) git 으로 받는 폴더로 바뀝니다. 프로그램 파일만 새로 받고 프로젝트(`Alm\projects`) · 계정(`Alm\.alm`) · 설정 · `python\` 은 그대로입니다.
+- 직접 고친 프로그램 파일이 원격에서도 바뀌었으면 그 저장소는 그대로 두고 `[!]` 로 알립니다 (나머지는 최신으로). 개발용으로 직접 clone 한 폴더(전체 이력)는 main 이고 고친 것이 없을 때만 `git pull` 합니다.
+- macOS · Linux: `python3 webdesktop/suite_sync.py <폴더>` 가 같은 일을 합니다.
+
 ## 실행 파일 하나로 배포 (Windows, setup_exe/)
 
 `ECU-ALM-Suite-Setup-<날짜>.exe` 하나를 받아 실행하면 `C:\Users\<이름>\ECU-ALM-Suite` 에 풀리고, 바탕 화면에 바로가기가 생기고, 바로 실행됩니다. Python 과 라이브러리가 들어 있어 PC 에 따로 설치할 것이 없고 인터넷 · 관리자 권한도 필요 없습니다.

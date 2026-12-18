@@ -61,6 +61,9 @@ pause
 exit /b 1
 
 :run
+rem  --sync : get / update the programs with git (suite_sync.py), then stop. On one line on purpose:
+rem  the update may replace this very file, and cmd must not read on in it afterwards.
+if /i "%~1"=="--sync" "%PY%" "%~dp0suite_sync.py" "%~dp0.." & exit /b
 echo  Python: %PY%
 echo  Close this window to stop Web Desktop (ECU ALM started from it stops too).
 echo.
