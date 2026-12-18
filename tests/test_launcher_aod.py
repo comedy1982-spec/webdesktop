@@ -169,6 +169,16 @@ class LauncherAodTest(unittest.TestCase):
         code, _, _ = self.req("GET", "/alm/hwpkg?project=../x", {"Cookie": "ecualm_sid=ok"})
         self.assertEqual(code, 400)
 
+    def test_alm_design_project_forwards_with_project(self):
+        code, data, _ = self.req("GET", "/alm/design/project?project=P1", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(code, 200)
+        method, path, headers = FakeAlm.seen[-1]
+        self.assertEqual((method, path, headers["X-Project"]), ("GET", "/api/hwpkg/project", "P1"))
+        code, _, _ = self.req("GET", "/alm/design/project?project=../x", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(code, 400)
+        code, _, _ = self.req("GET", "/alm/design/project?project=P1")
+        self.assertEqual(code, 401)
+
     def test_alm_rejects_other_hosts_and_origins(self):
         code, _, _ = self.req("GET", "/alm/status", {"Cookie": "ecualm_sid=ok"}, host="evil.example:80")
         self.assertEqual(code, 403)
