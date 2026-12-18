@@ -75,7 +75,8 @@ class PackageTest(unittest.TestCase):
                 text = read("README.txt").decode("utf-8-sig")
                 self.assertIn("프로젝트 'Demo'", text); self.assertIn("사내에서만 쓰세요.", text)
                 ver = read("VERSIONS.txt").decode("utf-8")
-                self.assertIn("Alm ", ver); self.assertNotIn("수정 포함", ver)                              # only packaged files count
+                line = next(ln for ln in ver.splitlines() if ln.startswith("Alm "))                       # this repo's own line depends on the working tree
+                self.assertNotIn("수정 포함", line)                                                        # only packaged files count
                 db = t / "check.db"; db.write_bytes(read("Alm/projects/Demo/.alm/alm.db"))
             con = sqlite3.connect(db)                                                                     # data kept, live logins dropped
             self.assertEqual(con.execute("SELECT COUNT(*) FROM items").fetchone()[0], 1)
