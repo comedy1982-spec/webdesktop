@@ -161,6 +161,11 @@ class StartScriptTest(unittest.TestCase):
         self.assertLess(after.index('set "WG=%ERRORLEVEL%"'), after.index("call :find_python"))
         self.assertIn('if not "%WG%"=="0" goto winget_failed', after)            # a failed install is not reported as "installed"
         self.assertIn("Nothing was installed", after)
+        find = text[text.index("\n:find_python"):text.index("\n:try_python")]         # where Python is looked for, in order
+        order = ["ECUALM_PYTHON", "py -3 -c", "python -c", "python3 -c", "Programs\\Python\\Python3*", "anaconda3", "WindowsApps\\python3.*.exe"]
+        at = [find.index(k) for k in order]
+        self.assertEqual(at, sorted(at))
+        self.assertEqual(text.count("("), text.count(")"))                         # a block left open stops the whole script
 
 
 if __name__ == "__main__":

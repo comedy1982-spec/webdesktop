@@ -50,6 +50,8 @@ echo  Python is needed for the launcher and for ECU ALM.
 echo  Install it from https://www.python.org/downloads/
 echo  (tick "Add python.exe to PATH" in the installer), then run this file again.
 echo  Or in a command prompt:  winget install -e --id Python.Python.3.12 --source winget --scope user
+echo  If Python is installed somewhere unusual, point to it once and run this file again:
+echo      setx ECUALM_PYTHON "C:\path\to\python.exe"
 echo.
 echo  Opening Web Desktop without the launcher for now:
 echo  calculator, memo, spreadsheet and games work; ECU ALM will not start.
@@ -73,6 +75,14 @@ rem ---------------------------------------------------------------
 set "PY="
 set "PYCHECK=import sys; print(sys.executable) if sys.version_info >= (3, 9) else None"
 
+rem A Python chosen by the user:  setx ECUALM_PYTHON "C:\...\python.exe"
+if not defined ECUALM_PYTHON goto fp_path
+set "EP=%ECUALM_PYTHON:"=%"
+call :try_python "%EP%"
+if defined PY exit /b 0
+echo  ECUALM_PYTHON does not point to Python 3.9 or newer: %EP%
+
+:fp_path
 for /f "delims=" %%i in ('py -3 -c "%PYCHECK%" 2^>nul') do set "PY=%%i"
 if defined PY exit /b 0
 
@@ -82,9 +92,13 @@ if defined PY exit /b 0
 for /f "delims=" %%i in ('python3 -c "%PYCHECK%" 2^>nul') do set "PY=%%i"
 if defined PY exit /b 0
 
-for /d %%d in ("%LOCALAPPDATA%\Programs\Python\Python3*" "%ProgramFiles%\Python3*" "%ProgramFiles(x86)%\Python3*" "C:\Python3*") do (
+rem The usual install folders (python.org, Anaconda / Miniconda), for a Python that is not on PATH.
+for /d %%d in ("%LOCALAPPDATA%\Programs\Python\Python3*" "%ProgramFiles%\Python3*" "%ProgramFiles(x86)%\Python3*" "%SystemDrive%\Python3*" "%USERPROFILE%\anaconda3" "%USERPROFILE%\miniconda3" "%LOCALAPPDATA%\anaconda3" "%LOCALAPPDATA%\miniconda3" "%ProgramData%\anaconda3" "%ProgramData%\miniconda3") do (
   if exist "%%~d\python.exe" call :try_python "%%~d\python.exe"
 )
+if defined PY exit /b 0
+rem Python from the Microsoft Store (python3.12.exe ...; the bare "python.exe" there is only a shortcut to the Store).
+for %%f in ("%LOCALAPPDATA%\Microsoft\WindowsApps\python3.*.exe") do call :try_python "%%~f"
 exit /b 0
 
 :try_python
