@@ -64,6 +64,8 @@ if errorlevel 1 goto git_failed
 rmdir /s /q "%TMPWD%"
 
 :sync
+rem Web Desktop first, by git itself: the update program is in it, and a newer one may fix the older.
+if exist "%WD%\.git" "%GIT%" -C "%WD%" pull -q --ff-only origin main >nul 2>nul
 call "%WD%\start_web_desktop.bat" --sync
 if errorlevel 1 goto sync_failed
 echo.

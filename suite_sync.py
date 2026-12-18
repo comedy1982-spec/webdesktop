@@ -70,7 +70,7 @@ def set_sparse(git: Git, d: Path, skip: tuple) -> None:
     info = Path(git.out("rev-parse", "--git-dir", cwd=d) or ".git")
     info = (info if info.is_absolute() else d / info) / "info"
     info.mkdir(parents=True, exist_ok=True)
-    (info / "sparse-checkout").write_text(sparse_patterns(skip), encoding="utf-8", newline="\n")
+    (info / "sparse-checkout").write_bytes(sparse_patterns(skip).encode("utf-8"))      # bytes: LF as written, on any Python (the text call takes no line-end option before 3.10)
 
 
 ASIDE = "ecualm-aside.txt"      # .git 안: 잠깐 옆으로 치워 둔 사용자 파일 목록 (중간에 꺼져도 다음 실행 때 되돌림)
@@ -171,6 +171,9 @@ def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
         except Failed as e:
             ok = False
             log(f"  {folder:13s} [!] {e}")
+        except Exception as e:                      # 한 저장소에서 뜻밖의 오류가 나도 나머지는 계속
+            ok = False
+            log(f"  {folder:13s} [!] 오류: {type(e).__name__}: {e}")
     for name, body in (("Start.bat", START_BAT), ("Update.bat", UPDATE_BAT)):
         if not (root / name).exists() or name == "Update.bat":
             (root / name).write_bytes(body.encode("ascii"))

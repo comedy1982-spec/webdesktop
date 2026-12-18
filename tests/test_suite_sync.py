@@ -150,9 +150,12 @@ class SyncTest(unittest.TestCase):
             self.assertIn("i/crlf", stored)
         self.assertLess(text.index('copy /y "%~f0" "%TEMP%\\ecualm_get_suite.bat"'), text.index(':sync'))   # inside the repo: run a copy
         self.assertIn('call "%WD%\\start_web_desktop.bat" --sync', text)
+        self.assertLess(text.index('"%GIT%" -C "%WD%" pull -q --ff-only origin main'), text.index('call "%WD%\\start_web_desktop.bat" --sync'))   # a broken updater can still be replaced
         start = (ROOT / "start_web_desktop.bat").read_bytes().decode("utf-8")
         self.assertIn('if /i "%~1"=="--sync" "%PY%" "%~dp0suite_sync.py" "%~dp0.." & exit /b', start)       # one line: the file may be replaced under it
         self.assertEqual(suite_sync.sparse_patterns(("tests/*", "build_exe.py")), "/*\n!/tests/\n!/build_exe.py\n")
+        for f in ("suite_sync.py", "launcher.py"):                                          # these run on the PC's own Python, 3.9 and up
+            self.assertNotIn("newline=", "".join(x for x in (ROOT / f).read_text(encoding="utf-8").splitlines() if "write_text" in x), f)
         import make_package
         self.assertEqual(make_package.REPOS["alm"][2], suite_sync.REPOS["Alm"][1])
 
