@@ -822,6 +822,15 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path == "/alm/design/project":
+            # AllInOneDesign 이 ECU-ALM 에 마지막으로 보낸 프로젝트 파일 (ECU-ALM 이 가리킨 항목으로 바로 이동할 때 그 설계를 엶)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/hwpkg/project", cookie, project)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            return self._raw(200, body)
         if path == "/alm/swpkg":
             q2 = []
             comps = [c.strip() for c in (q.get("components") or [""])[0].split(",") if PROJECT_RE.match(c.strip() or "-")]

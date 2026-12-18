@@ -1002,6 +1002,9 @@ function mountAlm(root, opts) {
                                                  열려 있는 AllInOneCode 에 HSI 변경 확인 (aic.check {project})
    - AllInOneCode 도 같은 방식 (런처가 /aic/ 로 띄우고, ECU-ALM 연결은 /aic/alm/*)
        ECU ALM → alm.code {project, alm_id?}   → AllInOneCode 에서 SW 코드 패키지를 불러오고 그 컴포넌트·유닛 선택 (aic.pull {project, focus})
+       ECU ALM → alm.goto {tool, target}       → 그 앱에서 해당 프로젝트·항목·화면으로 바로 이동
+                                                 tool "aod": aod.goto {target}  (HW 블록·부품·인터페이스·HSI·해석 → 블록도·회로도·PCB·HSIS·데이터시트·해석 화면)
+                                                 tool "aic": aic.goto {target}  (SW 컴포넌트·유닛·테스트 → 코드·테스트·헤더)
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
@@ -1013,6 +1016,20 @@ const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 const BRIDGE_PATH = /^\/(guide)?(\?[A-Za-z0-9_=&%.+-]{0,200})?(#[A-Za-z0-9_=&%.,:+-]{0,300})?$/;
 const BRIDGE_COLOR = /^#[0-9a-fA-F]{6}$/;                          // alm.title 의 색: #RRGGBB 만
 const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
+// alm.goto 의 target: 알려진 칸만, 짧은 글자만 넘김 (받는 앱이 다시 형식을 확인함)
+const GOTO_KEYS = { aod: ["project", "name", "kind", "id", "view", "ref", "mpn", "nets", "signal", "pin", "analysis"], aic: ["project", "id", "view"] };
+const GOTO_TEXT = /^[^\u0000-\u001f<>"'`\\]{1,80}$/;
+function bridgeTarget(tool, t) {
+  if (!GOTO_KEYS[tool] || !t || typeof t !== "object" || Array.isArray(t)) return null;
+  const out = {};
+  for (const k of GOTO_KEYS[tool]) {
+    const v = t[k];
+    if (k === "nets") { if (Array.isArray(v)) { const n = v.filter(x => typeof x === "string" && GOTO_TEXT.test(x)).slice(0, 20); if (n.length) out.nets = n; } continue; }
+    if (typeof v === "string" && GOTO_TEXT.test(v)) out[k] = v;
+  }
+  if (out.project && !BRIDGE_ID.test(out.project)) return null;
+  return out.id || out.ref || out.mpn || out.nets ? out : null;
+}
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
   pending: { alm: [], almwin: [], aod: [], aic: [] }, // 대상 창이 준비되기 전에 보낼 메시지
@@ -1094,6 +1111,10 @@ const Bridge = {
                               w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860), bridge: st.origin });
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
+      if (d.type === "alm.goto" && (d.tool === "aod" || d.tool === "aic")) {
+        const target = bridgeTarget(d.tool, d.target);
+        if (target) return this.send(d.tool, { type: d.tool + ".goto", target });
+      }
     }
   },
 };
