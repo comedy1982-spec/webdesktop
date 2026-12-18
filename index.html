@@ -339,6 +339,8 @@ const APPS = {
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c-2.2 2.4-2.2 10.2 0 12.6M8 1.7c2.2 2.4 2.2 10.2 0 12.6"/></svg>` },
   terminal: { name: "터미널", glyph: ">_", color: "#475569", w: 560, h: 340, mount: mountTerminal },
   // ECU-ALM 저장소의 로고(파란 사각형 + 가로줄 3개)를 그대로 사용
+  // 앱이 "새 창"으로 열던 화면(항목 창 · AI 대화 · 가이드 …)을 데스크톱 창으로 띄울 때 쓰는 틀. 아이콘은 없음.
+  frame: { name: "창", color: "#475569", glyph: "▢", w: 680, h: 860, hidden: true, mount: mountFrame },
   alm: { name: "ECU ALM", color: "#1F5FBF", w: 900, h: 600, mount: mountAlm,
          glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M2 3h12M2 8h8M2 13h12"/></svg>` },
   // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
@@ -373,7 +375,8 @@ const WM = {
 
     const el = document.createElement("div");
     el.className = "win";
-    const w = Math.min(app.w, innerWidth - 20), h = Math.min(app.h, innerHeight - 70);
+    const title = opts.title || app.name;
+    const w = Math.min(opts.w || app.w, innerWidth - 20), h = Math.min(opts.h || app.h, innerHeight - 70);
     el.style.width = w + "px";
     el.style.height = h + "px";
     el.style.left = Math.max(0, Math.min(120 + count * 28, innerWidth - w - 10)) + "px";
@@ -382,7 +385,8 @@ const WM = {
 
     el.innerHTML = `
       <div class="titlebar">
-        <span class="t">${app.name}</span>
+        <span class="t"></span>
+        ${opts.url ? '<button class="pop" title="브라우저 창으로 내보내기 (다른 모니터에 둘 때)">⧉</button>' : ""}
         <button class="min" title="최소화">—</button>
         <button class="maxb" title="최대화">▢</button>
         <button class="close" title="닫기">✕</button>
@@ -393,10 +397,12 @@ const WM = {
 
     const task = document.createElement("button");
     task.className = "task";
-    task.textContent = app.name;
+    task.textContent = title;
+    el.querySelector(".titlebar .t").textContent = title;
     document.getElementById("tasks").appendChild(task);
 
-    const win = { pid, app: appId, el, task, cleanup: null };
+    const win = { pid, app: appId, el, task, cleanup: null, key: opts.key || "", url: opts.url || "", title };
+    if (opts.url) el.querySelector(".pop").onclick = e => { e.stopPropagation(); this.popOut(pid); };
     this.wins.set(pid, win);
 
     el.addEventListener("pointerdown", () => this.focus(pid));
@@ -415,6 +421,45 @@ const WM = {
     win.cleanup = app.mount(el.querySelector(".body"), { pid, ...opts }) || null;
     this.focus(pid);
     return pid;
+  },
+
+  // 주소 하나를 데스크톱 창으로: 같은 key 의 창이 있으면 그 창의 주소만 바꿔 앞으로 가져옴 (항목 창은 하나를 계속 씀)
+  openFrame({ key = "", title = "", url, w, h }) {
+    const old = key && [...this.wins.values()].find(x => x.app === "frame" && x.key === key);
+    if (old) {
+      const fr = old.el.querySelector("iframe");
+      if (fr && old.url !== url) fr.src = url;
+      old.url = url; old.title = title || old.title;
+      old.el.querySelector(".titlebar .t").textContent = old.task.textContent = old.title;
+      this.focus(old.pid);
+      return old.pid;
+    }
+    return this.open("frame", { key, title, url, w, h });
+  },
+  // 데스크톱 창을 브라우저 창으로 내보냄. 창 관리 권한이 있으면(크롬·엣지) 다른 모니터 가운데에 놓고, 없으면 기본 위치에 띄움.
+  async popOut(pid) {
+    const win = this.wins.get(pid);
+    if (!win || !win.url) return false;
+    const w = win.el.offsetWidth, h = win.el.offsetHeight;
+    let feat = `popup=yes,width=${w},height=${h}`, granted = false;
+    try { granted = "getScreenDetails" in window && (await navigator.permissions.query({ name: "window-management" })).state === "granted"; } catch {}
+    if (granted) {
+      try {
+        const sd = await window.getScreenDetails(), other = sd.screens.find(x => x !== sd.currentScreen);
+        if (other) feat += `,left=${Math.round(other.availLeft + Math.max(0, other.availWidth - w) / 2)},top=${Math.round(other.availTop + Math.max(0, other.availHeight - h) / 2)}`;
+      } catch {}
+    }
+    const out = window.open(win.url, "wd_" + (win.key || pid).replace(/[^A-Za-z0-9_]/g, "_"), feat);
+    if (!out) {                                         // 팝업 차단: 창은 그대로 두고 알림
+      const t = win.el.querySelector(".titlebar .t");
+      t.textContent = "팝업이 차단되었습니다 — 주소창의 팝업 허용 후 다시 누르세요";
+      setTimeout(() => { t.textContent = win.title; }, 4000);
+      return false;
+    }
+    // 권한을 아직 묻지 않았으면 지금 한 번 물어 둠: 허용하면 다음부터 다른 모니터에 바로 놓임
+    if (!granted && "getScreenDetails" in window) window.getScreenDetails().catch(() => {});
+    this.close(pid);
+    return true;
   },
 
   focus(pid) {
@@ -841,6 +886,13 @@ function mountAlmLocal(root, opts = {}) {
   return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
+// 주소 하나를 담는 창 (WM.openFrame). 주소는 Bridge 가 확인한 것만 들어옴.
+function mountFrame(root, opts = {}) {
+  root.innerHTML = `<iframe style="width:100%;height:100%;border:0;background:#fff;display:block" allow="clipboard-read; clipboard-write"></iframe>`;
+  root.style.overflow = "hidden";
+  root.querySelector("iframe").src = opts.url || "about:blank";
+}
+
 function mountAlm(root, opts) {
   if (IS_LOCAL) return mountAlmLocal(root, opts);
   const stages = ["SYS.1", "SYS.2", "SYS.3", "SWE.1", "SWE.2", "SWE.3", "SWE.4", "SWE.5", "SWE.6", "SYS.4", "SYS.5"];
@@ -893,6 +945,8 @@ function mountAlm(root, opts) {
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+// ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
+const BRIDGE_PATH = /^\/(guide)?(\?[A-Za-z0-9_=&%.+-]{0,200})?(#[A-Za-z0-9_=&%.,:+-]{0,300})?$/;
 const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
@@ -963,6 +1017,13 @@ const Bridge = {
       }
       if (d.type === "alm.show-in-design" && id(d.alm_id)) return this.send("aod", { type: "aod.select", alm_id: d.alm_id });
       if (d.type === "alm.show-datasheet" && typeof d.mpn === "string" && BRIDGE_MPN.test(d.mpn)) return this.send("aod", { type: "aod.datasheet", mpn: d.mpn });
+      // ECU ALM 이 새 창으로 열던 화면: 그 ECU ALM 주소 아래의 정해진 꼴의 경로만 데스크톱 창으로 띄움
+      if (d.type === "alm.window" && typeof d.path === "string" && BRIDGE_PATH.test(d.path)) {
+        const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : dflt);
+        const key = id(d.key) ? "alm:" + d.key : "";
+        return WM.openFrame({ key, title: typeof d.title === "string" ? d.title.slice(0, 80) : "ECU ALM", url: st.origin + d.path,
+                              w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860) });
+      }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
     }
   },
@@ -3179,6 +3240,7 @@ function mountBrowser(root, opts) {
    ========================================================= */
 const iconsEl = document.getElementById("icons"), menu = document.getElementById("menu");
 Object.entries(APPS).forEach(([id, a]) => {
+  if (a.hidden) return;
   const ic = document.createElement("div");
   ic.className = "icon"; ic.tabIndex = 0;
   ic.innerHTML = `<div class="glyph" style="background:${a.color}">${a.glyph}</div><span>${a.name}</span>`;
