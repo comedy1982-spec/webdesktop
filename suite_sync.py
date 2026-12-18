@@ -4,7 +4,8 @@
   python suite_sync.py [묶음 폴더]        기본: 이 파일이 있는 webdesktop 의 윗 폴더
 
 묶음 폴더 아래의 네 저장소(webdesktop, Alm, pcb-viewer, allinonecode)를 하나씩:
-  - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서 · 샘플 프로젝트는 받지 않음)
+  - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서는 받지 않음)
+  - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 한 번 꺼내 놓음 (있으면 건드리지 않음)
   - 이렇게 받은 것이면  최신으로 (직접 고친 파일이 원격에서도 바뀌었으면 그 저장소는 그대로 두고 알림)
   - 설치 파일(Setup.exe · zip)로 푼 폴더면  git 으로 받는 폴더로 바꿈 (프로그램 파일만 새로, 프로젝트 · 계정 · 설정은 그대로)
   - 개발용으로 직접 clone 한 폴더면  main 이고 고친 것이 없을 때만 git pull, 아니면 건드리지 않음
@@ -16,9 +17,12 @@ Python 과 라이브러리는 받지 않습니다: PC 의 Python 이나 설치 �
 """
 from __future__ import annotations
 
+import io
 import os
+import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 BASE = "https://github.com/comedy1982-spec"
@@ -73,7 +77,8 @@ def set_sparse(git: Git, d: Path, skip: tuple) -> None:
     (info / "sparse-checkout").write_bytes(sparse_patterns(skip).encode("utf-8"))      # bytes: LF as written, on any Python (the text call takes no line-end option before 3.10)
 
 
-ASIDE = "ecualm-aside.txt"      # .git 안: 잠깐 옆으로 치워 둔 사용자 파일 목록 (중간에 꺼져도 다음 실행 때 되돌림)
+ASIDE = "ecualm-aside.txt"      # .git 안: 잠깐 옆으로 치워 둔 폴더 목록 (중간에 꺼져도 다음 실행 때 되돌림)
+KEEP = ".ecualm-keep"
 
 
 def put_back(d: Path) -> None:
@@ -81,35 +86,39 @@ def put_back(d: Path) -> None:
     if not rec.is_file():
         return
     for rel in rec.read_text(encoding="utf-8").splitlines():
-        tmp, orig = d / (rel + ".ecualm-keep"), d / rel
+        tmp, orig = d / (rel + KEEP), d / rel
         if tmp.exists():
             if orig.exists():
-                orig.unlink()                 # git 이 그사이 풀어 놓은 원격 판: 사용자의 것이 우선
+                try:
+                    orig.rmdir()              # 비어 있을 때만 지워짐
+                except OSError:
+                    raise Failed(f"되돌릴 자리에 다른 폴더가 있습니다. 직접 확인해 주세요: {orig} ← {tmp.name}")
             tmp.rename(orig)
     rec.unlink()
 
 
-def update_keeping_skipped(git: Git, d: Path, skip: tuple) -> bool:
-    """reset --keep 이 막혔을 때: 막은 파일이 모두 '빼는 폴더' 안의 사용자 파일(예: 푼 폴더에 있던 projects/…)이면
-    그 파일들을 잠깐 옆으로 치우고 맞춘 뒤 되돌려 놓음. 프로그램 파일을 고친 것이 섞여 있으면 False (아무것도 안 함)."""
-    dirs = tuple(p[:-1] for p in skip if p.endswith("/*"))
-    changed = [x.split(None, 1)[-1].strip('"') for x in git.out("status", "--porcelain", "--untracked-files=no", cwd=d).splitlines()]
-    upstream = set(git.out("diff", "--name-only", "HEAD", "FETCH_HEAD", cwd=d).splitlines())
-    block = [f for f in changed if f in upstream]
-    if not block or any(not f.startswith(dirs) for f in block):
-        return False
-    (d / ".git" / ASIDE).write_text("\n".join(block) + "\n", encoding="utf-8")
-    try:
-        for rel in block:
+class set_aside:
+    """git 이 작업 폴더를 바꾸는 동안, '빼는 폴더' 가운데 이 PC 에 실제로 있는 것(사용자의 projects 등)을 잠깐 옆으로 치움.
+    그 폴더가 없으면 git 은 그 안에 아무것도 쓰지도 지우지도 않는다. 있으면, 저장소의 것과 내용이 같은 파일을 지우거나 새 판으로 바꿀 수 있다."""
+
+    def __init__(self, d: Path, skip: tuple) -> None:
+        self.d = d
+        self.names = [p[:-2] for p in skip if p.endswith("/*") and (d / p[:-2]).is_dir()]
+
+    def __enter__(self) -> None:
+        put_back(self.d)
+        if not self.names:
+            return
+        (self.d / ".git" / ASIDE).write_text("\n".join(self.names) + "\n", encoding="utf-8")
+        for rel in self.names:
             try:
-                (d / rel).rename(d / (rel + ".ecualm-keep"))
+                (self.d / rel).rename(self.d / (rel + KEEP))
             except OSError:
-                raise Failed(f"파일이 사용 중입니다. ECU ALM(Web Desktop)을 닫고 다시 실행해 주세요: {rel}")
-        git.run("read-tree", "-mu", "HEAD", cwd=d)
-        must(git.run("reset", "-q", "--keep", "FETCH_HEAD", cwd=d), "맞추기 실패")
-    finally:
-        put_back(d)
-    return True
+                put_back(self.d)
+                raise Failed(f"'{rel}' 폴더가 사용 중입니다. Web Desktop(ECU ALM)과 그 폴더를 연 창을 닫고 다시 실행해 주세요")
+
+    def __exit__(self, *exc) -> None:
+        put_back(self.d)
 
 
 def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
@@ -129,7 +138,8 @@ def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
         git.run("config", "remote.origin.partialclonefilter", "blob:none", cwd=d)
         set_sparse(git, d, skip)
         must(git.run("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", BRANCH, cwd=d), "받기 실패 (네트워크 · GitHub 로그인 · 저장소 권한 확인)")
-        must(git.run("checkout", "-q", "-f", "-B", BRANCH, "FETCH_HEAD", cwd=d), "풀기 실패")
+        with set_aside(d, skip):
+            must(git.run("checkout", "-q", "-f", "-B", BRANCH, "FETCH_HEAD", cwd=d), "풀기 실패")
         return ("받음 " if fresh else "git 으로 받는 폴더로 바꿈 (프로그램 파일만 새로) ") + git.out("log", "-1", "--format=%h %cs %s", cwd=d)[:70]
     if git.out("rev-parse", "--is-shallow-repository", cwd=d) != "true":
         branch = git.out("rev-parse", "--abbrev-ref", "HEAD", cwd=d)
@@ -145,13 +155,42 @@ def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
     set_sparse(git, d, skip)
     old = git.out("rev-parse", "--short", "HEAD", cwd=d)
     must(git.run("fetch", "-q", "--depth", "1", "origin", BRANCH, cwd=d), "받기 실패 (네트워크 · GitHub 로그인 · 저장소 권한 확인)")
-    r = git.run("reset", "-q", "--keep", "FETCH_HEAD", cwd=d)
-    if r.returncode != 0 and not update_keeping_skipped(git, d, skip):
-        changed = git.out("status", "--porcelain", "--untracked-files=no", cwd=d).splitlines()
-        raise Failed("직접 고친 파일이 원격에서도 바뀌어 그대로 둠: " + ", ".join(x.split(None, 1)[-1] for x in changed[:5]) + (" …" if len(changed) > 5 else ""))
-    git.run("read-tree", "-mu", "HEAD", cwd=d)                                          # 빼는 목록이 바뀌었으면 반영
+    if git.out("rev-parse", "HEAD", cwd=d) == git.out("rev-parse", "FETCH_HEAD", cwd=d):
+        return "최신 " + old                                                             # 바뀐 것이 없으면 아무것도 건드리지 않음 (실행 중이어도 됨)
+    with set_aside(d, skip):
+        git.run("read-tree", "-mu", "HEAD", cwd=d)                                      # 빼는 목록을 반영 (치워 둔 폴더는 git 이 '없는 것'으로 둠)
+        if git.run("reset", "-q", "--keep", "FETCH_HEAD", cwd=d).returncode != 0:
+            changed = git.out("diff", "--name-only", "HEAD", cwd=d).splitlines()
+            raise Failed("직접 고친 파일이 원격에서도 바뀌어 그대로 둠: " + ", ".join(changed[:5]) + (" …" if len(changed) > 5 else ""))
     new = git.out("rev-parse", "--short", "HEAD", cwd=d)
     return "최신 " + new if old == new else f"{old} → " + git.out("log", "-1", "--format=%h %cs %s", cwd=d)[:70]
+
+
+SEED = "projects/seed.txt"      # Alm 저장소: 처음 받는 사람에게 함께 줄 프로젝트 이름 (한 줄에 하나)
+
+
+def seed_projects(git: Git, alm: Path, log) -> None:
+    """Alm 저장소가 나눠 주는 프로젝트(projects/seed.txt 에 적힌 것) 가운데 이 PC 에 없는 것만 꺼내 놓음.
+    이미 있는 프로젝트 폴더는 내용이 달라도 절대 건드리지 않음 (그 뒤로는 이 PC 의 것)."""
+    if git.out("rev-parse", "--is-shallow-repository", cwd=alm) != "true":
+        return                                                # 개발용 clone: 저장소의 projects 가 그대로 있음
+    for name in git.out("show", "HEAD:" + SEED, cwd=alm).splitlines():
+        name = name.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}", name) or (alm / "projects" / name).exists():
+            continue
+        r = subprocess.run([git.exe, "archive", "--format=zip", "HEAD", f"projects/{name}"], cwd=alm, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            if r.returncode != 0:
+                raise Failed(r.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if r.stderr.strip() else "git archive")
+            with zipfile.ZipFile(io.BytesIO(r.stdout)) as z:
+                files = [n for n in z.namelist() if not n.endswith("/")]
+                bad = [n for n in files if not n.startswith(f"projects/{name}/") or ".." in n.split("/")]
+                if bad or not files:
+                    raise Failed(f"받아들일 수 없는 경로: {bad[0]}" if bad else "저장소에 그 프로젝트가 없습니다")
+                z.extractall(alm, members=files)
+            log(f"  {'':13s} 프로젝트 받음: {name}")
+        except (Failed, zipfile.BadZipFile, OSError) as e:
+            log(f"  {'':13s} [!] 프로젝트 {name} 을(를) 받지 못함: {e}")
 
 
 def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
@@ -168,6 +207,8 @@ def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
     for folder in REPOS:
         try:
             log(f"  {folder:13s} {sync_one(git, root, folder, base)}")
+            if folder == "Alm":
+                seed_projects(git, root / folder, log)
         except Failed as e:
             ok = False
             log(f"  {folder:13s} [!] {e}")
