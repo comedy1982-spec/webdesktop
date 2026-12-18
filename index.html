@@ -74,6 +74,14 @@
   }
   .task.active { background: #334155; border-bottom-color: #60a5fa; }
   #clock { font-size: 12.5px; color: #94a3b8; padding: 0 6px; white-space: nowrap; }
+  #theme { height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  #theme:hover { background: #334155; }
+
+  /* 창 안 툴(ECU ALM · AllInOneDesign · AllInOneCode)의 밝기: 작업 표시줄의 [화면] 단추로 밝게 · 어둡게 · 시스템 따라.
+     툴 창 iframe 의 바탕도 같은 밝기를 따라감 (툴이 뜨기 전 잠깐 보이는 바탕) */
+  :root { --aio-bg: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --aio-bg: #0f172a; } }
+  :root[data-theme="dark"] { --aio-bg: #0f172a; }
 
   /* 시작 메뉴 */
   #menu {
@@ -347,6 +355,7 @@
 <div id="taskbar">
   <button id="start">⊞ 시작</button>
   <div id="tasks"></div>
+  <button id="theme" type="button"></button>
   <div id="clock"></div>
 </div>
 
@@ -901,7 +910,7 @@ function mountAlmLocal(root, opts = {}) {
     // 창 안에서 문제가 있으면 바로 실제 탭으로 열 수 있게 버튼을 같이 둠
     root.innerHTML = `
       <div style="position:relative;height:100%">
-        <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
+        <iframe src="${url}" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="ECU ALM 을 크롬 새 탭에서 열기">↗ 새 탭</a>
       </div>`;
     try { Bridge.attach(opts.pid, "alm", root.querySelector("iframe"), new URL(url).origin); } catch {}
@@ -946,7 +955,7 @@ function mountAlmLocal(root, opts = {}) {
 // 주소 하나를 담는 창 (WM.openFrame). 주소는 Bridge 가 확인한 것만 들어옴.
 // opts.bridge (ECU ALM 이 연 창: 그 ECU ALM 의 주소): 이 창도 Bridge 에 붙여, 창 안의 ECU ALM 이 제목·색을 알리고 또 새 창을 열 수 있게 함
 function mountFrame(root, opts = {}) {
-  root.innerHTML = `<iframe style="width:100%;height:100%;border:0;background:#fff;display:block" allow="clipboard-read; clipboard-write"></iframe>`;
+  root.innerHTML = `<iframe style="width:100%;height:100%;border:0;background:var(--aio-bg);display:block" allow="clipboard-read; clipboard-write"></iframe>`;
   root.style.overflow = "hidden";
   const fr = root.querySelector("iframe");
   if (opts.bridge) Bridge.attach(opts.pid, "almwin", fr, opts.bridge);
@@ -1010,11 +1019,17 @@ function mountAlm(root, opts) {
    - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
        ECU ALM → alm.window {path, title, key, w, h} → 그 화면을 데스크톱 창으로 (같은 key 는 그 창을 앞으로)
        ECU ALM → alm.title {title, color}      → 그 창의 제목 표시줄 · 작업 표시줄에 보고 있는 ASPICE 단계와 단계 색
+   - AllInOneDesign · AllInOneCode 창도 같은 방식으로 제목과 단계 색을 알림 (색은 세 툴이 함께 쓰는 shared/aio-stages.js)
+       AllInOne → aod.title {title, color}     → 그 창의 제목 표시줄 · 작업 표시줄 (시스템 · HSIS 는 SYS.3, 회로 · PCB 는 HWE.2)
+       AllInOneCode → aic.title {title, color} → 그 창의 제목 표시줄 · 작업 표시줄 (패키지를 열면 SWE.3)
+   - 화면 밝기: 작업 표시줄의 [화면] 단추 (밝게 · 어둡게 · 시스템 따라, localStorage webdesktop.theme)
+       hello {theme} 로 처음 알리고, 바꾸면 준비된 모든 툴 창에 wd.theme {theme}. 툴은 <html data-theme> 를 정하고,
+       "system" 이면 지워서 컴퓨터 설정을 따름
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 // ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
 const BRIDGE_PATH = /^\/(guide)?(\?[A-Za-z0-9_=&%.+-]{0,200})?(#[A-Za-z0-9_=&%.,:+-]{0,300})?$/;
-const BRIDGE_COLOR = /^#[0-9a-fA-F]{6}$/;                          // alm.title 의 색: #RRGGBB 만
+const BRIDGE_COLOR = /^#[0-9a-fA-F]{6}$/;                          // alm/aod/aic.title 의 색: #RRGGBB 만
 const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
 // alm.goto 의 target: 알려진 칸만, 짧은 글자만 넘김 (받는 앱이 다시 형식을 확인함)
 const GOTO_KEYS = { aod: ["project", "name", "kind", "id", "view", "ref", "mpn", "nets", "signal", "pin", "analysis"], aic: ["project", "id", "view"] };
@@ -1030,6 +1045,29 @@ function bridgeTarget(tool, t) {
   if (out.project && !BRIDGE_ID.test(out.project)) return null;
   return out.id || out.ref || out.mpn || out.nets ? out : null;
 }
+// 창 안 툴의 밝기. 데스크톱 자체(어두운 바탕 · 창 테두리)는 그대로이고, 툴 창과 그 바탕만 따라감
+const Theme = {
+  KEY: "webdesktop.theme",
+  ORDER: ["system", "light", "dark"],
+  LABEL: { system: "시스템 따라", light: "밝게", dark: "어둡게" },
+  get() { const t = store.get(this.KEY, "system"); return this.ORDER.includes(t) ? t : "system"; },
+  set(t) {
+    if (!this.ORDER.includes(t)) return;
+    store.set(this.KEY, t);
+    this.apply();
+    Bridge.theme(t);
+  },
+  next() { const o = this.ORDER; this.set(o[(o.indexOf(this.get()) + 1) % o.length]); },
+  apply() {
+    const t = this.get(), root = document.documentElement;
+    if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    const b = document.getElementById("theme");
+    if (b) {
+      b.textContent = "화면: " + this.LABEL[t];
+      b.title = "ECU ALM · AllInOneDesign · AllInOneCode 창의 밝기 (누를 때마다 시스템 따라 → 밝게 → 어둡게)";
+    }
+  },
+};
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
   pending: { alm: [], almwin: [], aod: [], aic: [] }, // 대상 창이 준비되기 전에 보낼 메시지
@@ -1052,7 +1090,12 @@ const Bridge = {
       catch { this.aiReady = false; }
     }
     // AllInOneCode 창에는 AI 를 알리지 않음 (웹 데스크톱의 AllInOneCode 는 AI 초안을 쓰지 않음)
-    this.post(st, st.kind === "aic" ? { type: "hello" } : { type: "hello", ai: { ready: !!this.aiReady } });
+    const theme = Theme.get();
+    this.post(st, st.kind === "aic" ? { type: "hello", theme } : { type: "hello", ai: { ready: !!this.aiReady }, theme });
+  },
+  // 밝기를 바꾸면 이미 준비된 창에 바로 알림 (아직 안 뜬 창은 hello 에 담겨 감)
+  theme(theme) {
+    this.frames.forEach(st => { if (st.ready) this.post(st, { type: "wd.theme", theme }); });
   },
   post(st, msg) {
     try { st.frame.contentWindow.postMessage({ wd: 1, ...msg }, st.origin); } catch {}
@@ -1077,6 +1120,12 @@ const Bridge = {
   },
   handle(st, d) {
     const id = v => typeof v === "string" && BRIDGE_ID.test(v);
+    // 창 안의 화면이 알려 준 제목과 단계 색: ECU ALM(과 그 창들) alm.title, AllInOneDesign aod.title, AllInOneCode aic.title
+    const titleType = { alm: "alm.title", almwin: "alm.title", aod: "aod.title", aic: "aic.title" }[st.kind];
+    if (titleType && d.type === titleType) {
+      const t = typeof d.title === "string" ? d.title.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 120) : "";
+      return WM.setTitle(st.pid, t, typeof d.color === "string" && BRIDGE_COLOR.test(d.color) ? d.color : "");
+    }
     if (st.kind === "aod") {
       if (d.type === "aod.ready") return this.ready(st);
       if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
@@ -1093,10 +1142,6 @@ const Bridge = {
     }
     if (st.kind === "alm" || st.kind === "almwin") {   // ECU ALM 창, 또는 ECU ALM 이 연 창 (항목 · 단계 …)
       if (d.type === "alm.ready") return this.ready(st);
-      if (d.type === "alm.title") {
-        const t = typeof d.title === "string" ? d.title.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 120) : "";
-        return WM.setTitle(st.pid, t, typeof d.color === "string" && BRIDGE_COLOR.test(d.color) ? d.color : "");
-      }
       if (d.type === "alm.design" && id(d.project)) {
         const blocks = Array.isArray(d.blocks) ? d.blocks.filter(id).slice(0, 500) : [];
         return this.send("aod", { type: "aod.pull", project: d.project, blocks });
@@ -1162,7 +1207,7 @@ function mountPeer(kind, root, opts = {}) {
   const show = url => {
     root.innerHTML = `
       <div style="position:relative;height:100%">
-        <iframe src="${url}" style="width:100%;height:100%;border:0;background:#fff"></iframe>
+        <iframe src="${url}" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="${app.name} 을 크롬 새 탭에서 열기">↗ 새 탭</a>
       </div>`;
     Bridge.attach(opts.pid, kind, root.querySelector("iframe"), location.origin);
@@ -3750,6 +3795,9 @@ Object.entries(APPS).forEach(([id, a]) => {
   mb.onclick = () => { menu.classList.remove("open"); WM.open(id); };
   menu.appendChild(mb);
 });
+
+Theme.apply();
+document.getElementById("theme").onclick = () => Theme.next();
 
 document.getElementById("start").onclick = e => { e.stopPropagation(); menu.classList.toggle("open"); };
 document.addEventListener("pointerdown", e => { if (!menu.contains(e.target) && e.target.id !== "start") menu.classList.remove("open"); });
