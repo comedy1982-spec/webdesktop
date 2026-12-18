@@ -31,17 +31,17 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import suite_sync  # noqa: E402
+
 TOP = "ECU-ALM-Suite"
 
 # 저장소마다: (묶음 안 폴더, 옆에서 찾을 이름들, 넣지 않을 것)
-REPOS = {
-    "alm": ("Alm", ("Alm", "alm", "ECU-ALM", "ecu-alm"),
-            ("tests/*", ".github/*", "webdesktop/*", "build_exe.py", ".gitignore", ".gitattributes", "projects/*")),
-    "aod": ("pcb-viewer", ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign"),
-            ("test/*", ".github/*", "examples/*", "docs/*", "package-lock.json", ".gitignore", ".gitattributes")),
-    "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"),
-            ("test/*", ".github/*", ".gitignore", ".gitattributes")),
-    "wd": ("webdesktop", (), ("tests/*", ".github/*", "make_package.py", "setup_exe/*", ".gitignore", ".gitattributes")),
+REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을 때도 같은 것을 뺌)
+    "alm": ("Alm", ("Alm", "alm", "ECU-ALM", "ecu-alm"), suite_sync.REPOS["Alm"][1]),
+    "aod": ("pcb-viewer", ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign"), suite_sync.REPOS["pcb-viewer"][1]),
+    "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"), suite_sync.REPOS["allinonecode"][1]),
+    "wd": ("webdesktop", (), suite_sync.REPOS["webdesktop"][1]),
 }
 NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src")}
 # 프로젝트 폴더에서 넣지 않을 것: 키 · 백업 · 로그 · 임시
