@@ -145,6 +145,9 @@ class SyncTest(unittest.TestCase):
         bat = (ROOT / "get_suite.bat").read_bytes()
         self.assertEqual(bat.count(b"\n"), bat.count(b"\r\n")); bat.decode("ascii")       # CRLF, ASCII: any Windows code page
         text = bat.decode("ascii")
+        stored = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--eol", "get_suite.bat"], capture_output=True, text=True).stdout
+        if stored:                                                                        # downloaded alone from the raw address: CRLF in the repository too
+            self.assertIn("i/crlf", stored)
         self.assertLess(text.index('copy /y "%~f0" "%TEMP%\\ecualm_get_suite.bat"'), text.index(':sync'))   # inside the repo: run a copy
         self.assertIn('call "%WD%\\start_web_desktop.bat" --sync', text)
         start = (ROOT / "start_web_desktop.bat").read_bytes().decode("utf-8")
