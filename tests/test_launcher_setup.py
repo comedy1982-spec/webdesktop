@@ -146,6 +146,22 @@ class PrepareAlmTest(unittest.TestCase):
         self.assertEqual(self.states[-1], "error")
 
 
+class DesktopWindowTest(unittest.TestCase):
+    """index.html: which addresses an ECU ALM window may ask the desktop to open as a window (checked on the page's own pattern)."""
+
+    def test_only_the_apps_own_screens(self):
+        import re
+        html = (Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
+        pat = re.compile(re.search(r"const BRIDGE_PATH = /(.+)/;", html).group(1).replace("\\/", "/"))
+        for ok in ("/#item=SYSR-00014", "/?p=DADU#item=CRS-GEN-0130", "/#chat", "/#wb=SWE1,SWE2", "/guide", "/guide?stage=SYS2"):
+            self.assertTrue(pat.match(ok), ok)
+        for bad in ("//evil.example/x", "https://evil.example/", "/api/export/xlsx", "/#item=<img src=x>", "/guide/../api/state", "/\\evil", "#item=X", "/#" + "a" * 400):
+            self.assertFalse(pat.match(bad), bad)
+        self.assertIn('d.type === "alm.window" && typeof d.path === "string" && BRIDGE_PATH.test(d.path)', html)
+        self.assertIn("url: st.origin + d.path", html)                            # always under the address of the window that asked
+        self.assertIn("if (a.hidden) return;", html)                              # the frame is not an app with an icon
+
+
 class StartScriptTest(unittest.TestCase):
     """start_web_desktop.bat cannot run here; what a company network broke is kept as checks on its text."""
 
