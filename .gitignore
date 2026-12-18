@@ -4,3 +4,4 @@ alm.log
 launcher.json
 __pycache__/
 vendor/
+dist/

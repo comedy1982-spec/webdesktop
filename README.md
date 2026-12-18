@@ -60,6 +60,22 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.
 
+## 배포 묶음 만들기 (make_package.py)
+
+웹 데스크톱과 연결된 도구(ECU ALM · AllInOneDesign · AllInOneCode)를 받아서 풀고 바로 쓰는 zip 하나로 묶습니다.
+
+```
+python make_package.py                                    # 옆 폴더의 Alm · pcb-viewer · allinonecode → dist/ECU-ALM-Suite-<날짜>.zip
+python make_package.py --project DADU=../Alm/projects/DADU   # ECU ALM 프로젝트(데이터)를 함께 넣기
+python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 막힌 PC 용 라이브러리 묶음 포함
+```
+
+- 묶음 안의 폴더 배치는 위 '실행'과 같고, 맨 위에 `Start.bat` · `start.sh` · `Start.command` · `README.txt` · `VERSIONS.txt`가 들어갑니다.
+- 저장소에 올라간 파일만 담습니다(테스트 제외). 가상환경 · 캐시 · `launcher.json` · `.alm/secrets.json` · DB 백업은 들어가지 않습니다.
+- 화면 라이브러리(`vendor/`)를 미리 받아 넣어, 받은 PC에서는 cdnjs가 막혀 있어도 화면이 동작합니다.
+- `--project`로 넣는 프로젝트 DB는 사본을 만들어 로그인 세션과 API 토큰을 지운 뒤 담습니다. 고객 자료가 들어 있으면 `--notice "…"`로 README에 주의 문구를 넣으세요.
+- AllInOneDesign은 빌드 결과(`dist/index.html`)가 있어야 합니다.
+
 ## 앱
 
 | 앱 | 내용 |

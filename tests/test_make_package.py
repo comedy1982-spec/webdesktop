@@ -1,0 +1,92 @@
+"""배포 묶음(make_package.py): 폴더 배치, 줄바꿈 · 실행 권한, 빠져야 할 것(테스트 · 키 · 로그인 세션).
+옆 폴더 대신 임시 git 저장소 세 개를 만들어 인터넷 없이 돌립니다.
+
+python -m unittest discover -s tests
+"""
+from __future__ import annotations
+
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def repo(path: Path, files: dict[str, str]) -> Path:
+    for name, body in files.items():
+        f = path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(body.encode("utf-8"))
+    run = lambda *a: subprocess.run(["git", "-C", str(path), *a], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True, capture_output=True)
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "first")
+    return path
+
+
+class PackageTest(unittest.TestCase):
+    def test_layout_line_endings_and_what_stays_out(self):
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            alm = repo(t / "Alm", {"ecualm/__main__.py": "print(1)\n", "requirements.txt": "x\n", "run_windows.bat": "@echo off\necho hi\n",
+                                   "run_linux.sh": "#!/bin/sh\r\necho hi\r\n", "tests/test_x.py": "", "projects/Old/alm.json": "{}"})
+            (alm / ".venv").mkdir(); (alm / ".venv" / "big.bin").write_bytes(b"x" * 10)          # not tracked: stays out
+            aod = repo(t / "pcb-viewer", {"dist/index.html": "<html>", "src/app/viewer.js": "", "test/a.test.mjs": ""})
+            aic = repo(t / "allinonecode", {"web/index.html": "<html>", "src/a.js": "", "samples/s.json": "{}", "test/t.mjs": ""})
+            proj = t / "proj"; (proj / ".alm" / "uploads").mkdir(parents=True)
+            (proj / "alm.json").write_text('{"project": "Demo"}', encoding="utf-8")
+            (proj / ".alm" / "uploads" / "SR.docx").write_bytes(b"doc")
+            (proj / ".alm" / "secrets.json").write_text('{"api_key": "sk-secret"}', encoding="utf-8")
+            (proj / ".alm" / "alm.db.bak-before").write_bytes(b"old")
+            con = sqlite3.connect(proj / ".alm" / "alm.db")
+            con.executescript("CREATE TABLE items(id TEXT); INSERT INTO items VALUES('CRS-1');"
+                              "CREATE TABLE sessions(sid TEXT); INSERT INTO sessions VALUES('live');"
+                              "CREATE TABLE api_tokens(tok TEXT); INSERT INTO api_tokens VALUES('tok');")
+            con.commit(); con.close()
+            out = t / "out"
+            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", str(alm), "--aod-dir", str(aod), "--aic-dir", str(aic),
+                                "--out", str(out), "--no-vendor", "--project", f"Demo={proj}", "--notice", "사내에서만 쓰세요."],
+                               capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            zips = list(out.glob("ECU-ALM-Suite-*.zip"))
+            self.assertEqual(len(zips), 1)
+            with zipfile.ZipFile(zips[0]) as z:
+                names = {n[len("ECU-ALM-Suite/"):] for n in z.namelist()}
+                for must in ("Start.bat", "start.sh", "Start.command", "README.txt", "VERSIONS.txt", "webdesktop/index.html", "webdesktop/launcher.py",
+                             "webdesktop/start_web_desktop.bat", "Alm/ecualm/__main__.py", "Alm/requirements.txt", "pcb-viewer/dist/index.html",
+                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json",
+                             "Alm/projects/Demo/alm.json", "Alm/projects/Demo/.alm/alm.db", "Alm/projects/Demo/.alm/uploads/SR.docx"):
+                    self.assertIn(must, names)
+                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs",
+                              "webdesktop/make_package.py", "webdesktop/tests/test_make_package.py", "webdesktop/launcher.json",
+                              "Alm/projects/Demo/.alm/secrets.json", "Alm/projects/Demo/.alm/alm.db.bak-before"):
+                    self.assertNotIn(never, names)
+                read = lambda n: z.read("ECU-ALM-Suite/" + n)
+                self.assertEqual(read("Alm/run_windows.bat"), b"@echo off\r\necho hi\r\n")                 # batch files: CRLF
+                self.assertIn(b"\r\ncd /d", read("Start.bat"))
+                self.assertEqual(read("Alm/run_linux.sh"), b"#!/bin/sh\necho hi\n")                        # shell scripts: LF, runnable
+                self.assertEqual(z.getinfo("ECU-ALM-Suite/start.sh").external_attr >> 16 & 0o111, 0o111)
+                self.assertEqual(z.getinfo("ECU-ALM-Suite/Alm/run_linux.sh").external_attr >> 16 & 0o111, 0o111)
+                text = read("README.txt").decode("utf-8-sig")
+                self.assertIn("프로젝트 'Demo'", text); self.assertIn("사내에서만 쓰세요.", text)
+                self.assertIn("Alm ", read("VERSIONS.txt").decode("utf-8"))
+                db = t / "check.db"; db.write_bytes(read("Alm/projects/Demo/.alm/alm.db"))
+            con = sqlite3.connect(db)                                                                     # data kept, live logins dropped
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM items").fetchone()[0], 1)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0], 0)
+            con.close()
+
+    def test_says_what_is_missing(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", td, "--out", td], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("ECU ALM", r.stderr + r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
