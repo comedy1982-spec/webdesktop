@@ -26,7 +26,7 @@
 
 필요한 것: Python 3.9 이상 (나머지는 처음 실행할 때 자동으로 받습니다)
 - `start_web_desktop.bat`은 `py` 런처, PATH의 `python`/`python3`, 일반 설치 폴더(`%LOCALAPPDATA%\Programs\Python\Python3*` 등) 순서로 Python을 찾습니다.
-- 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요).
+- 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요). winget 원본을 `--source winget`으로 정해 두어, HTTPS를 검사하는 회사망에서 Microsoft Store 원본이 인증서 오류(0x8a15005e)로 실패해도 설치가 진행됩니다. 설치가 실패하면 그렇게 알리고 직접 설치하는 방법을 보여 줍니다.
 - 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀·게임은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
 - `start_web_desktop.sh`는 `ECUALM_PYTHON`, `python3.14`…`python3.9`, `python3`, `python`, Homebrew·pyenv 폴더 순서로 찾습니다. 없거나 너무 오래되면 설치 방법(macOS `brew install python@3.12`, Ubuntu `sudo apt install python3 python3-venv`, Fedora `sudo dnf install python3`)을 알려 주고 `index.html`을 바로 엽니다.
 
