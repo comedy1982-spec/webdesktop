@@ -48,6 +48,12 @@
   }
   .titlebar button:hover { background: #334155; }
   .titlebar button.close:hover { background: #dc2626; color: #fff; }
+  /* 창이 보여 주는 것의 색 (ECU ALM: 그 창의 ASPICE 단계 색. WM.setTitle) */
+  .win.tinted .titlebar { background: var(--tint); }
+  .win.tinted .titlebar .t, .win.tinted .titlebar button { color: #fff; }
+  .win.tinted .titlebar button:hover { background: rgba(255,255,255,.22); }
+  .win.tinted .titlebar button.close:hover { background: #dc2626; }
+  .task.tinted { box-shadow: inset 4px 0 0 var(--tint); }
   .body { flex: 1; overflow: auto; position: relative; }
   .resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
 
@@ -401,7 +407,7 @@ const WM = {
     el.querySelector(".titlebar .t").textContent = title;
     document.getElementById("tasks").appendChild(task);
 
-    const win = { pid, app: appId, el, task, cleanup: null, key: opts.key || "", url: opts.url || "", title };
+    const win = { pid, app: appId, el, task, cleanup: null, key: opts.key || "", url: opts.url || "", title, base: title };
     if (opts.url) el.querySelector(".pop").onclick = e => { e.stopPropagation(); this.popOut(pid); };
     this.wins.set(pid, win);
 
@@ -424,17 +430,19 @@ const WM = {
   },
 
   // 주소 하나를 데스크톱 창으로: 같은 key 의 창이 있으면 그 창의 주소만 바꿔 앞으로 가져옴 (항목 창은 하나를 계속 씀)
-  openFrame({ key = "", title = "", url, w, h }) {
+  openFrame({ key = "", title = "", url, w, h, bridge = "" }) {
     const old = key && [...this.wins.values()].find(x => x.app === "frame" && x.key === key);
     if (old) {
       const fr = old.el.querySelector("iframe");
-      if (fr && old.url !== url) fr.src = url;
-      old.url = url; old.title = title || old.title;
-      old.el.querySelector(".titlebar .t").textContent = old.task.textContent = old.title;
+      if (old.url !== url) {          // 같은 주소면 그대로 앞으로만 (창 안의 화면이 알려 준 제목 · 색은 그대로 둠)
+        if (fr) fr.src = url;
+        old.url = url; old.title = old.base = title || old.base;
+        old.el.querySelector(".titlebar .t").textContent = old.task.textContent = old.title;
+      }
       this.focus(old.pid);
       return old.pid;
     }
-    return this.open("frame", { key, title, url, w, h });
+    return this.open("frame", { key, title, url, w, h, bridge });
   },
   // 데스크톱 창을 브라우저 창으로 내보냄. 창 관리 권한이 있으면(크롬·엣지) 다른 모니터 가운데에 놓고, 없으면 기본 위치에 띄움.
   async popOut(pid) {
@@ -478,6 +486,18 @@ const WM = {
     win.el.classList.add("hidden");
     win.el.classList.remove("active");
     win.task.classList.remove("active");
+  },
+
+  // 창 안의 화면이 알려 준 제목과 색 (ECU ALM: 보고 있는 ASPICE 단계). text 가 비면 처음 제목, color 가 비면 기본 색. 글자로만 넣음
+  setTitle(pid, text, color) {
+    const win = this.wins.get(pid);
+    if (!win) return;
+    win.title = text || win.base;
+    win.el.querySelector(".titlebar .t").textContent = win.task.textContent = win.task.title = win.title;
+    [win.el, win.task].forEach(x => {
+      x.classList.toggle("tinted", !!color);
+      if (color) x.style.setProperty("--tint", color); else x.style.removeProperty("--tint");
+    });
   },
 
   close(pid) {
@@ -696,7 +716,7 @@ function mountTerminal(root) {
     d.className = "line " + cls; d.textContent = text; lines.appendChild(d);
     term.scrollTop = term.scrollHeight;
   };
-  const resolve = name => Object.keys(APPS).find(id => id === name || APPS[id].name === name);
+  const resolve = name => Object.keys(APPS).find(id => !APPS[id].hidden && (id === name || APPS[id].name === name));
 
   const commands = {
     help() {
@@ -715,7 +735,7 @@ function mountTerminal(root) {
         "  date / echo / clear / help",
       ].join("\n"));
     },
-    ls() { Object.entries(APPS).forEach(([id, a]) => print(`  ${id.padEnd(10)} ${a.name}`)); },
+    ls() { Object.entries(APPS).forEach(([id, a]) => a.hidden || print(`  ${id.padEnd(10)} ${a.name}`)); },
     open(args) {
       const id = resolve(args[0]);
       if (!id) return print(`앱을 찾을 수 없음: ${args[0] ?? ""}  (ls로 확인)`, "err");
@@ -887,10 +907,14 @@ function mountAlmLocal(root, opts = {}) {
 }
 
 // 주소 하나를 담는 창 (WM.openFrame). 주소는 Bridge 가 확인한 것만 들어옴.
+// opts.bridge (ECU ALM 이 연 창: 그 ECU ALM 의 주소): 이 창도 Bridge 에 붙여, 창 안의 ECU ALM 이 제목·색을 알리고 또 새 창을 열 수 있게 함
 function mountFrame(root, opts = {}) {
   root.innerHTML = `<iframe style="width:100%;height:100%;border:0;background:#fff;display:block" allow="clipboard-read; clipboard-write"></iframe>`;
   root.style.overflow = "hidden";
-  root.querySelector("iframe").src = opts.url || "about:blank";
+  const fr = root.querySelector("iframe");
+  if (opts.bridge) Bridge.attach(opts.pid, "almwin", fr, opts.bridge);
+  fr.src = opts.url || "about:blank";
+  if (opts.bridge) return () => Bridge.detach(opts.pid);
 }
 
 function mountAlm(root, opts) {
@@ -943,14 +967,18 @@ function mountAlm(root, opts) {
        ECU ALM → alm.code {project, alm_id?}   → AllInOneCode 에서 SW 코드 패키지를 불러오고 그 컴포넌트·유닛 선택 (aic.pull {project, focus})
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
+   - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
+       ECU ALM → alm.window {path, title, key, w, h} → 그 화면을 데스크톱 창으로 (같은 key 는 그 창을 앞으로)
+       ECU ALM → alm.title {title, color}      → 그 창의 제목 표시줄 · 작업 표시줄에 보고 있는 ASPICE 단계와 단계 색
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 // ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
 const BRIDGE_PATH = /^\/(guide)?(\?[A-Za-z0-9_=&%.+-]{0,200})?(#[A-Za-z0-9_=&%.,:+-]{0,300})?$/;
+const BRIDGE_COLOR = /^#[0-9a-fA-F]{6}$/;                          // alm.title 의 색: #RRGGBB 만
 const BRIDGE_MPN = /^[A-Za-z0-9][A-Za-z0-9_.+\-\/ #(),]{0,63}$/;   // a part number: no markup, no control characters
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], aod: [], aic: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   aiReady: null,
 
   attach(pid, kind, frame, origin) {
@@ -1009,8 +1037,12 @@ const Bridge = {
       if (d.type === "aic.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
       if (d.type === "aic.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
     }
-    if (st.kind === "alm") {
+    if (st.kind === "alm" || st.kind === "almwin") {   // ECU ALM 창, 또는 ECU ALM 이 연 창 (항목 · 단계 …)
       if (d.type === "alm.ready") return this.ready(st);
+      if (d.type === "alm.title") {
+        const t = typeof d.title === "string" ? d.title.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 120) : "";
+        return WM.setTitle(st.pid, t, typeof d.color === "string" && BRIDGE_COLOR.test(d.color) ? d.color : "");
+      }
       if (d.type === "alm.design" && id(d.project)) {
         const blocks = Array.isArray(d.blocks) ? d.blocks.filter(id).slice(0, 500) : [];
         return this.send("aod", { type: "aod.pull", project: d.project, blocks });
@@ -1022,7 +1054,7 @@ const Bridge = {
         const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : dflt);
         const key = id(d.key) ? "alm:" + d.key : "";
         return WM.openFrame({ key, title: typeof d.title === "string" ? d.title.slice(0, 80) : "ECU ALM", url: st.origin + d.path,
-                              w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860) });
+                              w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860), bridge: st.origin });
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
     }
