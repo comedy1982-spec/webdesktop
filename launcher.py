@@ -578,11 +578,41 @@ def llm_set_config(data: dict) -> dict:
     return {"ok": True, **llm_status()}
 
 
+MAX_CHAT_TURNS = 40
+MAX_CHAT_CHARS = 400_000
+
+
+def chat_messages(data: dict) -> list[dict] | str:
+    """prompt 하나, 또는 여러 턴의 대화(messages: [{role: user|assistant, content}]). 마지막은 사용자 말이어야 함."""
+    msgs = data.get("messages")
+    if msgs is None:
+        prompt = str(data.get("prompt") or "")
+        return [{"role": "user", "content": prompt}] if prompt else "prompt 가 비어 있습니다."
+    if not isinstance(msgs, list) or not msgs:
+        return "messages 가 비어 있습니다."
+    out = []
+    for m in msgs[-MAX_CHAT_TURNS:]:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
+            return "messages 의 각 항목은 {role: user|assistant, content: 문자열} 이어야 합니다."
+        if out and out[-1]["role"] == m["role"]:          # 같은 쪽이 연달아 말하면 한 턴으로 합침 (Claude API 는 번갈아 와야 함)
+            out[-1]["content"] += "\n\n" + m["content"]
+        else:
+            out.append({"role": m["role"], "content": m["content"]})
+    while out and out[0]["role"] != "user":
+        out.pop(0)
+    if not out or out[-1]["role"] != "user":
+        return "마지막 메시지는 사용자 말이어야 합니다."
+    if sum(len(m["content"]) for m in out) > MAX_CHAT_CHARS:
+        return "대화가 너무 깁니다. 새 대화로 시작하세요."
+    return out
+
+
 def llm_chat(data: dict) -> dict:
     s = llm_settings()
-    system, prompt = str(data.get("system") or ""), str(data.get("prompt") or "")
-    if not prompt:
-        return {"ok": False, "error": "prompt 가 비어 있습니다."}
+    system = str(data.get("system") or "")
+    turns = chat_messages(data)
+    if isinstance(turns, str):
+        return {"ok": False, "error": turns}
     try:
         max_tokens = max(1, min(8000, int(data.get("max_tokens") or 2000)))
     except (TypeError, ValueError):
@@ -593,7 +623,7 @@ def llm_chat(data: dict) -> dict:
             return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/v1/messages"
         headers.update({"x-api-key": s["api_key"], "anthropic-version": ANTHROPIC_VERSION})
-        body = {"model": s["model"], "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
+        body = {"model": s["model"], "max_tokens": max_tokens, "messages": turns}
         if system:
             body["system"] = system
     else:
@@ -602,7 +632,7 @@ def llm_chat(data: dict) -> dict:
         url = s["base_url"] + "/chat/completions"
         if s["api_key"]:
             headers["Authorization"] = "Bearer " + s["api_key"]
-        msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+        msgs = ([{"role": "system", "content": system}] if system else []) + turns
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     try:
@@ -633,6 +663,7 @@ def llm_chat(data: dict) -> dict:
 ALM_COOKIES = ("ecualm_sid", "ecualm_proj")
 MAX_PKG = 64 * 1024 * 1024
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
 
 
 def alm_cookie(header: str) -> str:
@@ -817,10 +848,67 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
+            jid = path[len("/alm/agent/job/"):]
+            if not AGENT_JOB_RE.match(jid):
+                return self._json({"error": "작업 ID 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", "/api/agent/job/" + jid, cookie, project)
+        return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
+
+    def _alm_forward(self, method: str, upstream: str, cookie: str, project: str = "", body: bytes | None = None, timeout: float = 60):
+        try:
+            code, out = alm_call(self._alm_base(), method, upstream, cookie, project, body, timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code != 200:
+            return self._json({"error": alm_error(code, out)}, code)
+        return self._raw(200, out)
+
+    def _alm_agent_post(self, path: str, query: str):
+        """AI 비서가 ECU ALM 의 에이전트에게 일을 맡기는 경로. 웹 데스크톱 화면(X-Web-Desktop)에서 온 것만 받음.
+        에이전트는 ECU ALM 창에서 로그인한 사람의 권한으로 돌고, 데이터를 바꾸는 모든 단계에서 멈춰 승인을 기다림(confirm_all)."""
+        if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if project and not PROJECT_RE.match(project):
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        raw = self._body(256 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        if not isinstance(data, dict):
+            return self._json({"error": "JSON 객체여야 합니다"}, 400)
+        cookie = alm_cookie(self.headers.get("Cookie", ""))
+        if path == "/alm/agent/start":
+            msgs = [{"role": m["role"], "content": m["content"][:4000]} for m in (data.get("messages") or [])[-10:]
+                    if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+            if not msgs or msgs[-1]["role"] != "user":
+                return self._json({"error": "마지막 메시지는 요청이어야 합니다"}, 400)
+            ctx = data.get("context") if isinstance(data.get("context"), dict) else {}
+            ctx = {k: str(v)[:200] for k, v in ctx.items() if k in ("stage", "selected")}
+            # 비서를 거친 일은 항상 바꾸기 전에 묻게 함 (페이지가 무엇을 보내든)
+            body = json.dumps({"messages": msgs, "context": ctx, "confirm_all": True}, ensure_ascii=False).encode("utf-8")
+            return self._alm_forward("POST", "/api/agent/start", cookie, project, body, timeout=120)
+        if path in ("/alm/agent/decide", "/alm/agent/stop"):
+            jid = str(data.get("job") or "")
+            if not AGENT_JOB_RE.match(jid):
+                return self._json({"error": "작업 ID 형식이 아닙니다"}, 400)
+            out = {"job": jid}
+            if path.endswith("/decide"):
+                out["approve"] = data.get("approve") is True
+            return self._alm_forward("POST", "/api/agent/" + path.rsplit("/", 1)[-1], cookie, project,
+                                     json.dumps(out).encode("utf-8"))
         return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
 
     def _alm_post(self, path: str, query: str):
         # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
+        if path.startswith("/alm/agent/"):
+            return self._alm_agent_post(path, query)
         routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
@@ -862,6 +950,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._raw(200, f.read_bytes(), ctype)
         if path in ("/aic", "/aic/"):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
+        if path.startswith("/aic/alm/agent/"):   # ECU ALM 에이전트는 웹 데스크톱의 AI 비서만 부름
+            return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
         if path.startswith("/aic/ai/"):          # AllInOneCode 의 AI 초안은 웹 데스크톱에서는 쓰지 않음 (회사 자료가 밖으로 나가지 않게)
@@ -900,6 +990,8 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/alm/"):
             return self._alm_post(u.path, u.query)
+        if u.path.startswith("/aic/alm/agent/"):
+            return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)
         if u.path.startswith("/aic/ai/"):
