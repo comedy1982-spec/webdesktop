@@ -162,6 +162,38 @@ class DesktopWindowTest(unittest.TestCase):
         self.assertIn("if (a.hidden) return;", html)                              # the frame is not an app with an icon
 
 
+class BundledPythonTest(unittest.TestCase):
+    """A package that brings its own Python (python/ with the libraries): ECU ALM runs on it, no .venv, no install."""
+
+    def test_only_with_the_mark_and_the_libraries(self):
+        import launcher
+        with tempfile.TemporaryDirectory() as td:
+            alm = Path(td) / "Alm"; (alm / "ecualm").mkdir(parents=True)
+            mark = Path(sys.executable).parent / launcher.BUNDLED_MARK
+            self.assertFalse(mark.exists())
+            self.assertFalse(launcher.bundled_python(alm))                              # an ordinary Python: the .venv way
+            sup = launcher.AlmManager.__new__(launcher.AlmManager); sup.alm_dir = alm
+            self.assertEqual(sup.alm_python(), sup.venv_python())
+            (alm / "ecualm" / "deps.py").write_text("import sys\nsys.exit(0 if '--check' in sys.argv else 2)\n", encoding="utf-8")
+            with mock.patch.object(launcher, "BUNDLED_MARK", Path(sys.executable).name):   # "the mark is there" without writing next to the real Python
+                self.assertTrue(launcher.bundled_python(alm))
+                self.assertEqual(sup.alm_python(), Path(sys.executable))
+                (alm / "ecualm" / "deps.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")   # marked, but a library is missing
+                self.assertFalse(launcher.bundled_python(alm))
+
+    def test_start_script_and_setup_program(self):
+        root = Path(__file__).resolve().parent.parent
+        bat = (root / "start_web_desktop.bat").read_bytes().decode("utf-8")
+        i, j = bat.index('if exist "%~dp0..\\python\\python.exe" call :try_python'), bat.index("py -3 -c")
+        self.assertLess(bat.index("ECUALM_PYTHON:"), i)                                 # the user's own choice still comes first
+        self.assertLess(i, j)                                                           # then the package's Python, before any installed one
+        c = (root / "setup_exe" / "stub.c").read_text(encoding="utf-8")
+        self.assertIn('#define KEEP "ECU-ALM-Suite/Alm/projects/"', c)                  # an update keeps the project databases
+        self.assertIn("update && !strncmp(name, KEEP, strlen(KEEP)) && exists(out)", c)
+        self.assertIn('strstr(n, "..")', c)                                             # no path out of the folder
+        self.assertNotIn("RegCreateKey", c); self.assertNotIn("runas", c)               # no registry, no admin
+
+
 class StartScriptTest(unittest.TestCase):
     """start_web_desktop.bat cannot run here; what a company network broke is kept as checks on its text."""
 

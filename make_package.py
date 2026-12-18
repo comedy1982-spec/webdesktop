@@ -41,7 +41,7 @@ REPOS = {
             ("test/*", ".github/*", "examples/*", "docs/*", "package-lock.json", ".gitignore", ".gitattributes")),
     "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"),
             ("test/*", ".github/*", ".gitignore", ".gitattributes")),
-    "wd": ("webdesktop", (), ("tests/*", ".github/*", "make_package.py", ".gitignore", ".gitattributes")),
+    "wd": ("webdesktop", (), ("tests/*", ".github/*", "make_package.py", "setup_exe/*", ".gitignore", ".gitattributes")),
 }
 NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src")}
 # 프로젝트 폴더에서 넣지 않을 것: 키 · 백업 · 로그 · 임시
@@ -177,6 +177,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(HERE / "dist"), help="zip 을 둘 폴더 (기본: dist/)")
     ap.add_argument("--project", action="append", default=[], metavar="이름=폴더", help="ECU ALM 프로젝트 폴더를 Alm/projects/<이름>/ 으로 넣기 (여러 번 가능)")
     ap.add_argument("--wheels", help="오프라인 라이브러리 묶음(ecualm-wheels-win64.zip)을 Alm/ 에 넣기")
+    ap.add_argument("--python", help="Windows 용 Python 폴더(라이브러리 포함, setup_exe/make_python_win.py 가 만듦)를 python/ 으로 넣기: 설치 없이 실행")
     ap.add_argument("--no-vendor", action="store_true", help="화면 라이브러리(vendor/)를 미리 받지 않음")
     ap.add_argument("--notice", action="append", default=[], help="README 의 '주의'에 넣을 문장 (여러 번 가능)")
     a = ap.parse_args()
@@ -230,6 +231,19 @@ def main() -> int:
         else:
             wheels = ("   - 회사망에서 설치가 막히면: 인터넷이 되는 PC 에서 만든 ecualm-wheels-win64.zip 을 Alm 폴더에 두고 다시 실행하세요\n"
                       "     (Alm 폴더에서 python build_wheels_bundle.py).\n")
+        if a.python:
+            pdir = Path(a.python)
+            if not (pdir / "python.exe").is_file():
+                raise SystemExit(f"--python 폴더에 python.exe 가 없습니다: {pdir}")
+            n = 0
+            for f in sorted(pdir.rglob("*")):
+                if f.is_file() and "__pycache__" not in f.parts:
+                    pack.file("python/" + f.relative_to(pdir).as_posix(), f); n += 1
+            pack.data("python/ecualm-bundled.txt", b"Python and the libraries ECU ALM needs, for this package. The launcher runs ECU ALM with it directly (no .venv, no install).\r\n")
+            src = pdir / "PYTHON_SOURCES.txt"
+            versions.append(f"python        Windows x64, {n} files" + (f"  ({src.read_text(encoding='utf-8').splitlines()[0]})" if src.is_file() else ""))
+            print(f"python        {n:5d} files  {pdir}")
+            wheels = "   - Windows: Python 과 라이브러리가 python 폴더에 들어 있어 설치도 인터넷도 필요 없습니다 (macOS · Linux 는 위 설명대로).\n"
         ptxt = "".join(f"   - 프로젝트 '{n}' 이 들어 있습니다: ECU ALM 왼쪽 위 프로젝트 목록에서 고릅니다.\n" for n, _ in projects)
         notice = "".join(f"   - {n}\n" for n in a.notice)
         pack.data("Start.bat", START_BAT.encode("utf-8"))

@@ -84,6 +84,32 @@ class PackageTest(unittest.TestCase):
             self.assertEqual(con.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0], 0)
             con.close()
 
+    def test_python_folder_goes_in_with_its_mark(self):
+        """--python: the folder becomes python/ with the mark the launcher looks for; the setup tools stay out."""
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            repo(t / "Alm", {"ecualm/__main__.py": "", "requirements.txt": "x\n"})
+            repo(t / "pcb-viewer", {"dist/index.html": "<html>", "src/a.js": ""})
+            repo(t / "allinonecode", {"web/index.html": "<html>", "src/a.js": ""})
+            py = t / "py"; (py / "Lib" / "site-packages" / "docx").mkdir(parents=True); (py / "Lib" / "__pycache__").mkdir()
+            (py / "python.exe").write_bytes(b"MZ\r\n\x00binary"); (py / "Lib" / "site-packages" / "docx" / "__init__.py").write_text("x = 1\n")
+            (py / "Lib" / "__pycache__" / "a.pyc").write_bytes(b"x"); (py / "PYTHON_SOURCES.txt").write_text("python 3.12.16 (Python-2.0)\n", encoding="utf-8")
+            cmd = [sys.executable, str(ROOT / "make_package.py"), "--out", str(t / "out"), "--no-vendor",
+                   "--alm-dir", str(t / "Alm"), "--aod-dir", str(t / "pcb-viewer"), "--aic-dir", str(t / "allinonecode")]
+            r = subprocess.run(cmd + ["--python", str(py)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with zipfile.ZipFile(next((t / "out").glob("*.zip"))) as z:
+                names = set(z.namelist())
+                self.assertEqual(z.read("ECU-ALM-Suite/python/python.exe"), b"MZ\r\n\x00binary")          # a binary goes in untouched
+                self.assertIn("ECU-ALM-Suite/python/ecualm-bundled.txt", names)
+                self.assertIn("ECU-ALM-Suite/python/Lib/site-packages/docx/__init__.py", names)
+                self.assertFalse([n for n in names if "__pycache__" in n or "/setup_exe/" in n])
+                self.assertIn("python        Windows x64", z.read("ECU-ALM-Suite/VERSIONS.txt").decode("utf-8"))
+                self.assertIn("설치도 인터넷도 필요 없습니다", z.read("ECU-ALM-Suite/README.txt").decode("utf-8"))
+            r = subprocess.run(cmd + ["--python", str(t / "Alm")], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("python.exe", r.stderr)
+
     def test_says_what_is_missing(self):
         with tempfile.TemporaryDirectory() as td:
             r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", td, "--out", td], capture_output=True, text=True, encoding="utf-8")

@@ -60,6 +60,23 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.
 
+## 실행 파일 하나로 배포 (Windows, setup_exe/)
+
+`ECU-ALM-Suite-Setup-<날짜>.exe` 하나를 받아 실행하면 `C:\Users\<이름>\ECU-ALM-Suite` 에 풀리고, 바탕 화면에 바로가기가 생기고, 바로 실행됩니다. Python 과 라이브러리가 들어 있어 PC 에 따로 설치할 것이 없고 인터넷 · 관리자 권한도 필요 없습니다.
+
+```
+pip install ziglang zstandard
+python setup_exe/make_python_win.py --requirements ../Alm/requirements.txt --out build/python     # Windows 용 Python + 라이브러리
+python make_package.py --python build/python --project DADU=... --out build                        # 묶음 zip (python/ 포함)
+python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip                                  # 실행 파일
+```
+
+- 어느 OS 에서나 만들 수 있습니다. Python 은 conda-forge 의 win-64 패키지(sha256 확인), 라이브러리는 PyPI 의 Windows 휠, 푸는 프로그램(`stub.c`)은 zlib 의 inflate · minizip 으로 만듭니다. 받은 것의 목록은 `python\PYTHON_SOURCES.txt` 에 남습니다.
+- 묶음에 `python\` 가 있으면 시작 스크립트가 그 Python 으로 런처를 띄우고, 런처는 ECU ALM 도 그 Python 으로 바로 켭니다(`.venv` 를 만들지 않고 설치도 하지 않음). 직접 고른 Python(`ECUALM_PYTHON`)이 있으면 그것이 먼저입니다.
+- 다시 실행하면(새 버전) 프로그램 파일만 바꿉니다. `Alm\projects\` 아래에 이미 있는 파일(프로젝트 DB)은 그대로 두고, 계정(`Alm\.alm`)과 설정(`webdesktop\launcher.json`)은 묶음에 없으므로 건드리지 않습니다. 실행 중이면 먼저 닫아야 합니다.
+- `Setup.exe "D:\Work"` 는 `D:\Work\ECU-ALM-Suite` 에, `/Y` 는 묻지 않고, `/S` 는 묻지도 실행하지도 않고 풀기만 합니다. 레지스트리를 쓰지 않으므로 지울 때는 폴더와 바로가기만 삭제합니다.
+- 서명되지 않은 실행 파일이라 처음 실행할 때 Windows 가 "PC 보호" 경고를 띄웁니다(추가 정보 → 실행). 사내에 돌릴 때는 코드 서명을 권합니다. 실행 파일은 zip 이기도 해서 7-Zip 으로 열어 직접 풀 수도 있습니다.
+
 ## 창 안의 창 · 다른 모니터로 내보내기
 
 - ECU ALM이 새 창으로 열던 화면(항목 창, AI 대화창, 작업대 새 창, 프로세스 가이드)은 웹 데스크톱 안에서는 **데스크톱 창**으로 열립니다. 항목 창은 하나를 계속 쓰고(다른 항목을 누르면 그 창의 내용이 바뀜), 작업 표시줄 · 최소화 · 크기 조절이 그대로 됩니다.
