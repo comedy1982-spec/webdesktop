@@ -686,6 +686,7 @@ ALM_COOKIES = ("ecualm_sid", "ecualm_proj")
 MAX_PKG = 64 * 1024 * 1024
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
+STAGE_PREFIX_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6]|SUP|MAN)")   # 항목 ID 앞부분의 ASPICE 단계 (단계 색)
 
 
 def alm_cookie(header: str) -> str:
@@ -870,6 +871,35 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path == "/alm/search":
+            # 작업 표시줄의 찾기(Ctrl+K): ECU ALM 창에서 로그인한 계정으로 항목을 ID · 제목으로 찾음. ID · 제목 · 단계만 돌려줌
+            text = " ".join((q.get("q") or [""])[0].split())[:80].casefold()
+            if not text:
+                return self._json({"items": []})
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/state", cookie, project, timeout=15)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            try:
+                items = json.loads(body.decode("utf-8")).get("items") or []
+            except ValueError:
+                return self._json({"error": "ECU-ALM 응답을 읽지 못했습니다"}, 502)
+            words, found = text.split(" "), []
+            for it in items:
+                if not isinstance(it, dict) or it.get("status") == "deleted":
+                    continue
+                iid, title = str(it.get("id") or ""), str(it.get("title") or "")
+                if not PROJECT_RE.match(iid):
+                    continue
+                hay = (iid + " " + title).casefold()
+                if all(w in hay for w in words):
+                    m = STAGE_PREFIX_RE.match(iid)
+                    found.append({"id": iid, "title": title[:120], "stage": m.group(1) if m else "",
+                                  "rank": 0 if iid.casefold().startswith(words[0]) else 1})
+            found.sort(key=lambda x: x.pop("rank"))
+            return self._json({"items": found[:30], "more": len(found) > 30})
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
             jid = path[len("/alm/agent/job/"):]
             if not AGENT_JOB_RE.match(jid):

@@ -62,6 +62,7 @@
     position: absolute; left: 0; right: 0; bottom: 0; height: 48px;
     background: rgba(15,23,42,.92); border-top: 1px solid #334155;
     display: flex; align-items: center; gap: 6px; padding: 0 8px;
+    z-index: 99000;   /* 창(z-index 10~)보다 위: 세로 작업 표시줄의 끝 · 아래로 끌린 창 */
   }
   #start {
     height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff;
@@ -343,20 +344,119 @@
   .asst textarea { flex: 1; resize: none; font: inherit; color: #e2e8f0; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 7px 9px; }
   .asst .send { background: #4f46e5; border-color: #4f46e5; }
   .asst .note { padding: 0 12px 8px; color: #64748b; font-size: 11px; }
+
+  /* ---------- 크롬에서 가져온 것: 화면 분할 · 찾기 · 단계 색으로 묶기 · 세로 작업 표시줄 ---------- */
+  /* 화면 분할: 창을 바탕화면 왼쪽 · 오른쪽 끝으로 끌면 반씩, 위 끝으로 끌면 최대화 (Alt+[ · Alt+]) */
+  .win.snap-l, .win.snap-r { top: 0 !important; width: 50% !important; height: 100% !important; border-radius: 0; }
+  .win.snap-l { left: 0 !important; }
+  .win.snap-r { left: 50% !important; }
+  #snapghost {
+    position: absolute; display: none; pointer-events: none; z-index: 99990; border-radius: 10px;
+    background: rgba(96,165,250,.16); border: 2px solid #60a5fa; transition: left .12s, top .12s, width .12s, height .12s;
+  }
+  #snappick {
+    position: absolute; top: 0; bottom: 0; width: 50%; display: none; z-index: 99991; padding: 22px; overflow: auto;
+    background: rgba(15,23,42,.78); backdrop-filter: blur(3px);
+  }
+  #snappick h3 { font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 12px; }
+  #snappick .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+  #snappick button {
+    display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; text-align: left; cursor: pointer;
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-size: 13px;
+  }
+  #snappick button:hover, #snappick button:focus { border-color: #60a5fa; outline: none; }
+  #snappick .bar { height: 6px; border-radius: 3px; background: var(--c, #475569); }
+  #snappick small { color: #94a3b8; font-size: 11.5px; }
+
+  /* 찾기 (Ctrl+K · Ctrl+Shift+A): 열린 창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 */
+  #finder { position: absolute; inset: 0; display: none; z-index: 100000; background: rgba(2,6,23,.45); }
+  #finder.open { display: block; }
+  #finder .box {
+    position: absolute; left: 50%; top: 10%; transform: translateX(-50%); width: min(640px, 94vw);
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  #finder input {
+    width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid #334155; outline: none;
+    background: #0f172a; color: #e2e8f0; font: inherit; font-size: 15px;
+  }
+  #finder .res { max-height: 62vh; overflow: auto; padding: 6px; }
+  #finder .sec { padding: 10px 10px 4px; color: #94a3b8; font-size: 11.5px; font-weight: 600; }
+  #finder .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+  #finder .row.sel { background: #334155; }
+  #finder .row.note { cursor: default; color: #94a3b8; font-size: 12.5px; }
+  #finder .row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #finder .row .k { color: #94a3b8; font-size: 12px; white-space: nowrap; }
+  #finder .dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; background: var(--c, #475569); }
+  #finder .foot { padding: 8px 12px; border-top: 1px solid #334155; color: #64748b; font-size: 11.5px; }
+
+  /* 작업 표시줄의 [찾기] · [보기] 단추와 보기 메뉴 */
+  #find, #view { height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  #find:hover, #view:hover { background: #334155; }
+  #viewmenu {
+    position: absolute; right: 8px; bottom: 56px; width: 270px; padding: 8px; display: none; z-index: 99999;
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  #viewmenu.open { display: block; }
+  #viewmenu button {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px;
+    background: transparent; color: #e2e8f0; font-size: 13.5px; cursor: pointer; text-align: left;
+  }
+  #viewmenu button:hover { background: #334155; }
+  #viewmenu button .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #64748b; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  #viewmenu button[aria-checked="true"] .box { background: #2563eb; border-color: #2563eb; }
+  #viewmenu button[aria-checked="true"] .box::after { content: "✓"; color: #fff; }
+  #viewmenu .help { padding: 8px 10px 4px; color: #94a3b8; font-size: 11.5px; line-height: 1.6; border-top: 1px solid #334155; margin-top: 6px; }
+
+  /* 단계 색으로 묶기: 같은 단계 색을 알린 창끼리 모으고 앞에 그 단계 이름표 (누르면 접기 · 펴기) */
+  .tgroup {
+    height: 26px; align-self: center; padding: 0 10px; border: 0; border-radius: 13px; flex-shrink: 0;
+    background: var(--g); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .tgroup .n { font-weight: 500; opacity: .85; margin-left: 4px; }
+  .tgroup.fold { opacity: .8; }
+  .tgroup.fold::after { content: " ▸"; }
+  .task.folded { display: none; }
+
+  /* 세로 작업 표시줄: 왼쪽에 창 목록. 오른쪽 끝을 끌어 너비를 바꿈 */
+  :root { --vw: 230px; }
+  body.vtabs #desktop { inset: 0 0 0 var(--vw); }
+  body.vtabs #taskbar {
+    top: 0; bottom: 0; right: auto; width: var(--vw); height: auto; flex-direction: column; align-items: stretch;
+    gap: 6px; padding: 8px; border-top: 0; border-right: 1px solid #334155;
+  }
+  body.vtabs #tasks { flex-direction: column; overflow-x: hidden; overflow-y: auto; gap: 4px; }
+  body.vtabs .task { flex-shrink: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; border-bottom: 0; }
+  body.vtabs .task.active { box-shadow: inset 0 0 0 1px #60a5fa; }
+  body.vtabs .task.tinted.active { box-shadow: inset 4px 0 0 var(--tint), inset 0 0 0 1px #60a5fa; }
+  body.vtabs .tgroup { align-self: flex-start; margin-top: 4px; }
+  body.vtabs #clock { text-align: center; padding: 4px 0; }
+  body.vtabs #menu { left: calc(var(--vw) + 8px); bottom: auto; top: 8px; }
+  body.vtabs #viewmenu { left: calc(var(--vw) + 8px); right: auto; bottom: 8px; }
+  #vgrip { display: none; }
+  body.vtabs #vgrip { display: block; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: ew-resize; touch-action: none; }
 </style>
+<!-- 네 툴이 함께 쓰는 단계 색 (작업 표시줄의 단계 색 묶음 · 찾기의 ECU ALM 항목 색) -->
+<script src="shared/aio-stages.js"></script>
 </head>
 <body>
 <div id="desktop">
   <div id="icons"></div>
+  <div id="snapghost"></div>
+  <div id="snappick"></div>
 </div>
 
 <div id="menu"></div>
+<div id="viewmenu" role="menu" aria-label="보기"></div>
+<div id="finder"></div>
 
 <div id="taskbar">
   <button id="start">⊞ 시작</button>
   <div id="tasks"></div>
+  <button id="find" type="button" title="찾기: 열린 창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 (Ctrl+K)">⌕ 찾기</button>
+  <button id="view" type="button" title="보기: 단계 색으로 묶기 · 세로 작업 표시줄 · 화면 분할 안내">보기</button>
   <button id="theme" type="button"></button>
   <div id="clock"></div>
+  <div id="vgrip" title="끌어서 너비 바꾸기"></div>
 </div>
 
 <script>
@@ -449,29 +549,30 @@ const WM = {
 
     const task = document.createElement("button");
     task.className = "task";
-    task.textContent = title;
+    task.textContent = task.title = title;
     el.querySelector(".titlebar .t").textContent = title;
     document.getElementById("tasks").appendChild(task);
 
-    const win = { pid, app: appId, el, task, cleanup: null, key: opts.key || "", url: opts.url || "", title, base: title };
+    const win = { pid, app: appId, el, task, cleanup: null, key: opts.key || "", url: opts.url || "", title, base: title, opts: { ...opts } };
     if (opts.url) el.querySelector(".pop").onclick = e => { e.stopPropagation(); this.popOut(pid); };
     this.wins.set(pid, win);
 
     el.addEventListener("pointerdown", () => this.focus(pid));
     el.querySelector(".close").onclick = e => { e.stopPropagation(); this.close(pid); };
     el.querySelector(".min").onclick = e => { e.stopPropagation(); this.minimize(pid); };
-    el.querySelector(".maxb").onclick = e => { e.stopPropagation(); el.classList.toggle("max"); };
-    el.querySelector(".titlebar").addEventListener("dblclick", () => el.classList.toggle("max"));
+    el.querySelector(".maxb").onclick = e => { e.stopPropagation(); Snap.toggle(pid, "max"); };
+    el.querySelector(".titlebar").addEventListener("dblclick", e => { if (e.target.tagName !== "BUTTON") Snap.toggle(pid, "max"); });
     task.onclick = () => {
       const active = el.classList.contains("active") && !el.classList.contains("hidden");
       active ? this.minimize(pid) : this.focus(pid);
     };
 
-    makeDraggable(el, el.querySelector(".titlebar"));
+    makeDraggable(el, el.querySelector(".titlebar"), pid);
     makeResizable(el, el.querySelector(".resize"));
 
     win.cleanup = app.mount(el.querySelector(".body"), { pid, ...opts }) || null;
     this.focus(pid);
+    Tasks.layout();
     return pid;
   },
 
@@ -512,6 +613,7 @@ const WM = {
     }
     // 권한을 아직 묻지 않았으면 지금 한 번 물어 둠: 허용하면 다음부터 다른 모니터에 바로 놓임
     if (!granted && "getScreenDetails" in window) window.getScreenDetails().catch(() => {});
+    win.popped = true;                                  // 브라우저 창으로 옮겼으니 최근에 닫은 창에는 넣지 않음
     this.close(pid);
     return true;
   },
@@ -524,6 +626,7 @@ const WM = {
     win.el.classList.add("active");
     win.task.classList.add("active");
     win.el.style.zIndex = ++this.z;
+    if (win.task.classList.contains("folded")) Tasks.layout();   // 접힌 단계 묶음 안의 창이면 그 창 단추는 보이게
   },
 
   minimize(pid) {
@@ -544,6 +647,7 @@ const WM = {
       x.classList.toggle("tinted", !!color);
       if (color) x.style.setProperty("--tint", color); else x.style.removeProperty("--tint");
     });
+    Tasks.layout();
   },
 
   close(pid) {
@@ -557,16 +661,30 @@ const WM = {
   },
 };
 
-function makeDraggable(el, handle) {
+// 제목 표시줄을 끌어 옮김. 바탕화면 왼쪽 · 오른쪽 끝에 놓으면 반씩, 위 끝에 놓으면 최대화 (Snap).
+// 붙어 있는(또는 최대화한) 창을 끌면 떼어서 원래 크기로 돌리고, 잡은 자리가 마우스 밑에 오게 함
+function makeDraggable(el, handle, pid) {
   handle.addEventListener("pointerdown", e => {
-    if (e.target.tagName === "BUTTON" || el.classList.contains("max")) return;
-    const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop;
+    if (e.target.tagName === "BUTTON" || e.button !== 0) return;
+    const sx = e.clientX, sy = e.clientY, frac = (e.clientX - el.getBoundingClientRect().left) / Math.max(1, el.offsetWidth);
+    let ox = el.offsetLeft, oy = el.offsetTop, lifted = !Snap.sideOf(el), zone = "";
     handle.setPointerCapture(e.pointerId);
     const move = ev => {
+      if (!lifted) {
+        if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 6) return;
+        const r = Snap.restoreSize(el), dr = desktopEl.getBoundingClientRect();
+        ox = sx - dr.left - frac * (r ? r.w : el.offsetWidth); oy = 0; lifted = true;
+      }
       el.style.left = Math.max(-el.offsetWidth + 80, Math.min(innerWidth - 80, ox + ev.clientX - sx)) + "px";
       el.style.top = Math.max(0, Math.min(innerHeight - 90, oy + ev.clientY - sy)) + "px";
+      zone = Snap.zone(ev);
+      Snap.preview(zone);
     };
-    const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); };
+    const up = () => {
+      handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up);
+      Snap.preview("");
+      if (lifted && zone) Snap.set(pid, zone);
+    };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
   });
@@ -3776,6 +3894,323 @@ function mountAssistant(root) {
 }
 
 /* =========================================================
+   9-2. 크롬에서 가져온 것
+   - 화면 분할: 창을 바탕화면 왼쪽 · 오른쪽 끝으로 끌면 반씩, 위 끝으로 끌면 최대화.
+     한쪽에 붙이면 남은 반쪽에 다른 창을 골라 붙일 수 있게 보여 줌. 붙은 창을 끌어 떼면 원래 크기로.
+     키보드: Alt+[ 왼쪽 · Alt+] 오른쪽 (지금 앞에 있는 창, 다시 누르면 원래대로)
+   - 찾기 (Ctrl+K · Ctrl+Shift+A · 작업 표시줄 [찾기]): 열린 창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 (런처의 /alm/search)
+     툴 창 안에 글자 입력이 가 있으면 그 툴이 키를 받음 (ECU ALM 안의 Ctrl+K 는 ECU ALM 의 AI 창)
+   - 단계 색으로 묶기 (보기 메뉴): 같은 단계 색을 알린 창끼리 모으고, 앞의 단계 이름표를 누르면 접기 · 펴기
+   - 세로 작업 표시줄 (보기 메뉴): 창 목록을 왼쪽 세로로. 오른쪽 끝을 끌어 너비를 바꿈
+   보기 설정은 localStorage webdesktop.view {group, vertical, width}
+   ========================================================= */
+const desktopEl = document.getElementById("desktop");
+// 창이 무슨 앱인지 (ECU ALM 이 연 창은 "ECU ALM")
+const appName = w => (w.app === "frame" && w.opts && w.opts.bridge ? APPS.alm.name : APPS[w.app].name);
+
+const Snap = {
+  EDGE: 12,
+  ghost: document.getElementById("snapghost"),
+  pick: document.getElementById("snappick"),
+  // 끄는 중 마우스가 닿은 가장자리: "l" · "r" · "max" · ""
+  zone(ev) {
+    const r = desktopEl.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    if (x <= this.EDGE) return "l";
+    if (x >= r.width - this.EDGE) return "r";
+    if (y <= 4) return "max";
+    return "";
+  },
+  preview(z) {
+    const g = this.ghost;
+    if (!z) { g.style.display = "none"; return; }
+    Object.assign(g.style, { display: "block", top: "6px", height: "calc(100% - 12px)",
+      left: z === "r" ? "calc(50% + 6px)" : "6px", width: z === "max" ? "calc(100% - 12px)" : "calc(50% - 12px)" });
+  },
+  sideOf(el) { return el.classList.contains("snap-l") ? "l" : el.classList.contains("snap-r") ? "r" : el.classList.contains("max") ? "max" : ""; },
+  // 붙이기 전의 자리와 크기를 기억해 두었다가 뗄 때 돌려 놓음
+  remember(el) {
+    if (this.sideOf(el)) return;
+    el.dataset.rest = JSON.stringify({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+  },
+  restoreSize(el) {
+    let r = null;
+    try { r = JSON.parse(el.dataset.rest || "null"); } catch {}
+    el.classList.remove("snap-l", "snap-r", "max");
+    if (r) { el.style.width = r.w + "px"; el.style.height = r.h + "px"; }
+    return r;
+  },
+  set(pid, side) {
+    const win = WM.wins.get(pid);
+    if (!win) return;
+    const el = win.el;
+    if (side) this.remember(el);
+    if (!side) { const r = this.restoreSize(el); if (r) { el.style.left = r.l + "px"; el.style.top = r.t + "px"; } this.closePick(); return; }
+    el.classList.remove("snap-l", "snap-r", "max");
+    el.classList.add(side === "max" ? "max" : "snap-" + side);
+    WM.focus(pid);
+    if (side === "l" || side === "r") this.offer(pid, side === "l" ? "r" : "l"); else this.closePick();
+  },
+  toggle(pid, side) {
+    const win = WM.wins.get(pid);
+    if (win) this.set(pid, this.sideOf(win.el) === side ? "" : side);
+  },
+  // 남은 반쪽에 붙일 창 고르기 (그쪽이 비어 있고 다른 창이 있을 때만)
+  offer(pid, side) {
+    const others = [...WM.wins.values()].filter(w => w.pid !== pid && !w.el.classList.contains("snap-" + (side === "l" ? "r" : "l")));
+    if (!others.length || [...WM.wins.values()].some(w => w.pid !== pid && w.el.classList.contains("snap-" + side) && !w.el.classList.contains("hidden"))) return this.closePick();
+    const p = this.pick;
+    p.style.left = side === "l" ? "0" : "50%";
+    p.innerHTML = `<h3>나머지 반쪽에 놓을 창을 고르세요 (Esc: 닫기)</h3><div class="grid"></div>`;
+    const grid = p.querySelector(".grid");
+    others.forEach(w => {
+      const b = document.createElement("button");
+      b.type = "button";
+      const bar = document.createElement("div"); bar.className = "bar";
+      bar.style.setProperty("--c", w.el.style.getPropertyValue("--tint") || APPS[w.app].color);
+      const t = document.createElement("span"); t.textContent = w.title;
+      const s = document.createElement("small"); s.textContent = appName(w);
+      b.append(bar, t, s);
+      b.onclick = () => { this.closePick(); this.set(w.pid, side); this.closePick(); };
+      grid.appendChild(b);
+    });
+    p.style.display = "block";
+    p.querySelector("button")?.focus();
+  },
+  closePick() { this.pick.style.display = "none"; this.pick.innerHTML = ""; },
+};
+document.addEventListener("pointerdown", e => { if (Snap.pick.style.display === "block" && !Snap.pick.contains(e.target)) Snap.closePick(); }, true);
+
+// 최근에 닫은 창 (찾기에서 다시 열기). 앱 · 제목 · 처음 열 때의 설정만, 최근 10개
+WM.closed = [];
+const _wmClose = WM.close.bind(WM);
+WM.close = function (pid) {
+  const win = this.wins.get(pid);
+  if (win && !win.popped) {
+    const opts = { ...(win.opts || {}) };
+    if (win.url) opts.url = win.url;
+    opts.title = win.base;
+    this.closed = [{ app: win.app, title: win.title || win.base, color: win.el.style.getPropertyValue("--tint") || "", opts, at: Date.now() },
+                   ...this.closed.filter(c => !(c.app === win.app && c.opts.key && c.opts.key === opts.key))].slice(0, 10);
+  }
+  const ok = _wmClose(pid);
+  Tasks.layout();
+  return ok;
+};
+WM.reopen = function (i) {
+  const c = this.closed[i];
+  if (!c) return null;
+  this.closed.splice(i, 1);
+  return c.app === "frame" ? this.openFrame(c.opts) : this.open(c.app, c.opts);
+};
+
+// 작업 표시줄의 차례와 단계 색 묶음
+const Tasks = {
+  folded: new Set(),
+  // 창이 알린 색 → 단계 이름 (shared/aio-stages.js 의 색, 못 찾으면 제목의 SWE.1 같은 글자)
+  groupOf(w) {
+    const c = (w.el.style.getPropertyValue("--tint") || "").trim();
+    if (!c) return null;
+    const S = window.AIO_STAGES, keys = S ? Object.keys(S.colors) : [];
+    let i = keys.findIndex(k => S.colors[k].toLowerCase() === c.toLowerCase()), label = "";
+    if (i >= 0) label = keys[i].replace(/^([A-Z]+)(\d)$/, "$1.$2");
+    else {
+      const t = S ? Object.entries(S.tools).find(([, v]) => v.toLowerCase() === c.toLowerCase()) : null;
+      if (t) { label = APPS[t[0]]?.name || t[0]; i = keys.length; }
+      else {
+        const m = /\b(SYS|SWE|HWE|VAL|SUP|MAN)\.?(\d?)\b/.exec(w.title || "");
+        label = m ? m[1] + (m[2] ? "." + m[2] : "") : "단계";
+        i = m ? Math.max(0, keys.indexOf(m[1] + m[2])) : keys.length + 1;
+      }
+    }
+    return { key: c.toLowerCase(), label, color: c, order: i };
+  },
+  layout() {
+    const box = document.getElementById("tasks");
+    if (!box) return;
+    box.querySelectorAll(".tgroup").forEach(x => x.remove());
+    const wins = [...WM.wins.values()];
+    if (!View.get().group) {
+      wins.forEach(w => { w.task.classList.remove("folded"); box.appendChild(w.task); });
+      return;
+    }
+    const groups = new Map(), loose = [];
+    wins.forEach(w => {
+      const g = this.groupOf(w);
+      if (!g) return loose.push(w);
+      if (!groups.has(g.key)) groups.set(g.key, { ...g, wins: [] });
+      groups.get(g.key).wins.push(w);
+    });
+    [...groups.values()].sort((a, b) => a.order - b.order).forEach(g => {
+      const fold = this.folded.has(g.key);
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tgroup" + (fold ? " fold" : "");
+      b.style.setProperty("--g", g.color);
+      b.textContent = g.label;
+      const n = document.createElement("span"); n.className = "n"; n.textContent = String(g.wins.length);
+      b.appendChild(n);
+      b.title = `${g.label} 창 ${g.wins.length}개 (누르면 ${fold ? "펴기" : "접기"})`;
+      b.setAttribute("aria-expanded", String(!fold));
+      b.onclick = () => { fold ? this.folded.delete(g.key) : this.folded.add(g.key); this.layout(); };
+      box.appendChild(b);
+      g.wins.forEach(w => { w.task.classList.toggle("folded", fold && !w.task.classList.contains("active")); box.appendChild(w.task); });
+    });
+    loose.forEach(w => { w.task.classList.remove("folded"); box.appendChild(w.task); });
+  },
+};
+
+const View = {
+  KEY: "webdesktop.view",
+  get() {
+    const v = store.get(this.KEY, {}) || {};
+    const width = Math.max(160, Math.min(420, Math.round(+v.width || 230)));
+    return { group: v.group === true, vertical: v.vertical === true, width };
+  },
+  set(p) { store.set(this.KEY, { ...this.get(), ...p }); this.apply(); },
+  apply() {
+    const v = this.get();
+    document.body.classList.toggle("vtabs", v.vertical);
+    document.documentElement.style.setProperty("--vw", v.width + "px");
+    document.querySelectorAll("#viewmenu [data-opt]").forEach(b => b.setAttribute("aria-checked", String(v[b.dataset.opt])));
+    Tasks.layout();
+  },
+};
+
+const viewMenu = document.getElementById("viewmenu");
+viewMenu.innerHTML = `
+  <button type="button" role="menuitemcheckbox" data-opt="group"><span class="box"></span>단계 색으로 묶기</button>
+  <button type="button" role="menuitemcheckbox" data-opt="vertical"><span class="box"></span>세로 작업 표시줄</button>
+  <div class="help">화면 분할: 창을 왼쪽 · 오른쪽 끝으로 끌기 (Alt+[ · Alt+])<br>찾기: Ctrl+K 또는 Ctrl+Shift+A</div>`;
+viewMenu.querySelectorAll("[data-opt]").forEach(b => { b.onclick = () => View.set({ [b.dataset.opt]: !View.get()[b.dataset.opt] }); });
+document.getElementById("view").onclick = e => { e.stopPropagation(); viewMenu.classList.toggle("open"); };
+document.addEventListener("pointerdown", e => { if (!viewMenu.contains(e.target) && e.target.id !== "view") viewMenu.classList.remove("open"); });
+
+// 세로 작업 표시줄의 너비: 오른쪽 끝을 끌어서
+document.getElementById("vgrip").addEventListener("pointerdown", e => {
+  const grip = e.currentTarget;
+  grip.setPointerCapture(e.pointerId);
+  const move = ev => document.documentElement.style.setProperty("--vw", Math.max(160, Math.min(420, ev.clientX)) + "px");
+  const up = ev => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up);
+    View.set({ width: Math.max(160, Math.min(420, ev.clientX)) });
+  };
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", up);
+});
+
+const Finder = {
+  el: document.getElementById("finder"),
+  rows: [], sel: 0, seq: 0, timer: 0, alm: null,
+  isOpen() { return this.el.classList.contains("open"); },
+  open() {
+    this.el.classList.add("open");
+    const inp = this.el.querySelector("input");
+    inp.value = ""; this.alm = null; this.update("");
+    inp.focus();
+  },
+  close() { this.el.classList.remove("open"); clearTimeout(this.timer); this.seq++; },
+  toggle() { this.isOpen() ? this.close() : this.open(); },
+  update(q) {
+    const t = q.trim().toLowerCase(), words = t.split(/\s+/).filter(Boolean);
+    const hit = s => words.every(w => String(s).toLowerCase().includes(w));
+    const rows = [];
+    const open = [...WM.wins.values()].sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0))
+      .filter(w => hit(w.title + " " + appName(w)));
+    if (open.length) rows.push({ sec: "열린 창" }, ...open.map(w => ({ label: w.title, sub: w.el.classList.contains("hidden") ? "최소화됨" : appName(w),
+      color: w.el.style.getPropertyValue("--tint") || APPS[w.app].color, act: () => WM.focus(w.pid) })));
+    const closed = WM.closed.map((c, i) => ({ c, i })).filter(({ c }) => hit(c.title + " " + APPS[c.app].name));
+    if (closed.length) rows.push({ sec: "최근에 닫은 창" }, ...closed.map(({ c, i }) => ({ label: c.title, sub: "다시 열기", color: c.color || APPS[c.app].color,
+      act: () => WM.reopen(i) })));
+    const apps = Object.entries(APPS).filter(([, a]) => !a.hidden && hit(a.name));
+    if (t && apps.length) rows.push({ sec: "앱" }, ...apps.map(([id, a]) => ({ label: a.name, sub: "열기", color: a.color, act: () => WM.open(id) })));
+    if (this.alm && this.alm.q === t) {
+      if (this.alm.items.length) rows.push({ sec: "ECU ALM 항목" }, ...this.alm.items.map(it => ({ label: `${it.id}  ${it.title}`,
+        sub: it.stage ? it.stage.replace(/^([A-Z]+)(\d)$/, "$1.$2") : "", color: (window.AIO_STAGES && AIO_STAGES.color(it.stage)) || APPS.alm.color,
+        act: () => Bridge.send("alm", { type: "alm.open", id: it.id }) })));
+      if (this.alm.note) rows.push({ sec: this.alm.items.length ? "" : "ECU ALM 항목" }, { note: this.alm.note });
+    } else if (IS_LOCAL && t.length >= 2) rows.push({ sec: "ECU ALM 항목" }, { note: "찾는 중…" });
+    if (!rows.some(r => r.act)) rows.push({ note: t ? "맞는 것이 없습니다" : "열린 창이 없습니다. 앱 이름이나 ECU ALM 항목 ID · 제목을 입력하세요" });
+    this.rows = rows;
+    this.sel = Math.max(0, rows.findIndex(r => r.act));
+    this.render();
+    if (IS_LOCAL && t.length >= 2 && !(this.alm && this.alm.q === t)) {
+      clearTimeout(this.timer);
+      const my = ++this.seq;
+      this.timer = setTimeout(() => this.searchAlm(t, my), 220);
+    }
+  },
+  async searchAlm(t, my) {
+    let items = [], note = "";
+    try {
+      const r = await fetch("/alm/search?q=" + encodeURIComponent(t), { cache: "no-store" });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { items = Array.isArray(j.items) ? j.items.filter(it => it && typeof it.id === "string") : []; if (j.more) note = "더 있습니다. 더 자세히 입력하세요"; }
+      else note = r.status === 401 ? "ECU ALM 창에서 로그인하면 항목도 찾습니다" : (j.error || "ECU ALM 항목을 찾지 못했습니다");
+    } catch { note = "ECU ALM 에 닿지 않아 항목은 찾지 못했습니다"; }
+    if (my !== this.seq || !this.isOpen()) return;
+    this.alm = { q: t, items, note };
+    this.update(this.el.querySelector("input").value);
+  },
+  render() {
+    const res = this.el.querySelector(".res");
+    res.innerHTML = "";
+    this.rows.forEach((r, i) => {
+      const d = document.createElement("div");
+      if (r.sec !== undefined) { if (!r.sec) return; d.className = "sec"; d.textContent = r.sec; return res.appendChild(d); }
+      if (r.note) { d.className = "row note"; d.textContent = r.note; return res.appendChild(d); }
+      d.className = "row" + (i === this.sel ? " sel" : "");
+      d.setAttribute("role", "option");
+      const dot = document.createElement("span"); dot.className = "dot"; dot.style.setProperty("--c", r.color || "#475569");
+      const t = document.createElement("span"); t.className = "t"; t.textContent = r.label;
+      const k = document.createElement("span"); k.className = "k"; k.textContent = r.sub || "";
+      d.append(dot, t, k);
+      d.onmousemove = () => { if (this.sel !== i) { this.sel = i; this.render(); } };
+      d.onclick = () => this.run(i);
+      res.appendChild(d);
+    });
+    res.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  },
+  move(d) {
+    const idx = this.rows.map((r, i) => (r.act ? i : -1)).filter(i => i >= 0);
+    if (!idx.length) return;
+    const at = idx.indexOf(this.sel);
+    this.sel = idx[(at + d + idx.length) % idx.length];
+    this.render();
+  },
+  run(i) {
+    const r = this.rows[i];
+    if (!r || !r.act) return;
+    this.close();
+    r.act();
+  },
+};
+Finder.el.innerHTML = `<div class="box" role="dialog" aria-label="찾기">
+  <input type="text" placeholder="창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 (ID · 제목) 찾기" aria-label="찾기" autocomplete="off" spellcheck="false">
+  <div class="res" role="listbox"></div>
+  <div class="foot">↑↓ 고르기 · Enter 열기 · Esc 닫기</div></div>`;
+Finder.el.addEventListener("pointerdown", e => { if (e.target === Finder.el) Finder.close(); });
+const finderInput = Finder.el.querySelector("input");
+finderInput.addEventListener("input", () => Finder.update(finderInput.value));
+finderInput.addEventListener("keydown", e => {
+  if (e.isComposing) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); Finder.move(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); Finder.move(-1); }
+  else if (e.key === "Enter") { e.preventDefault(); Finder.run(Finder.sel); }
+  else if (e.key === "Escape") { e.preventDefault(); Finder.close(); }
+});
+document.getElementById("find").onclick = e => { e.stopPropagation(); Finder.toggle(); };
+
+document.addEventListener("keydown", e => {
+  const k = (e.key || "").toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ((k === "k" && !e.shiftKey) || (k === "a" && e.shiftKey))) { e.preventDefault(); Finder.toggle(); return; }
+  if (e.key === "Escape" && Finder.isOpen()) { Finder.close(); return; }
+  if (e.key === "Escape" && Snap.pick.style.display === "block") { Snap.closePick(); return; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
+    const top = [...WM.wins.values()].find(w => w.el.classList.contains("active") && !w.el.classList.contains("hidden"));
+    if (top) { e.preventDefault(); Snap.toggle(top.pid, e.code === "BracketLeft" ? "l" : "r"); }
+  }
+});
+
+/* =========================================================
    10. 바탕화면 · 시작 메뉴 · 시계
    ========================================================= */
 const iconsEl = document.getElementById("icons"), menu = document.getElementById("menu");
@@ -3797,6 +4232,7 @@ Object.entries(APPS).forEach(([id, a]) => {
 });
 
 Theme.apply();
+View.apply();
 document.getElementById("theme").onclick = () => Theme.next();
 
 document.getElementById("start").onclick = e => { e.stopPropagation(); menu.classList.toggle("open"); };
