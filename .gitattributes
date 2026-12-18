@@ -1,4 +1,6 @@
 *.bat text eol=crlf
+# downloaded on its own from the raw address: keep CRLF in the repository itself
+get_suite.bat -text
 *.html text eol=lf
 *.md text eol=lf
 *.sh text eol=lf
