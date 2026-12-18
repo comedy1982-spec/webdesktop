@@ -16,7 +16,7 @@
    - Windows: `start_web_desktop.bat`
    - macOS: `start_web_desktop.command`(Finder에서 더블클릭) 또는 `./start_web_desktop.sh`
    - Linux: `./start_web_desktop.sh`
-3. 바탕화면의 **ECU ALM** 아이콘을 누르면 ALM 서버가 자동으로 켜지고 창 안에 열립니다. `run_windows.bat`을 따로 실행할 필요가 없습니다.
+3. 첫 화면의 **ECU ALM** 바로가기를 누르면 ALM 서버가 자동으로 켜지고 창 안에 열립니다. `run_windows.bat`을 따로 실행할 필요가 없습니다.
    - 처음 한 번은 ALM 폴더에 가상환경(.venv)을 만들고 필요한 라이브러리(python-docx, PyMuPDF, pdfplumber, openpyxl, Pillow)를 설치하느라 몇 분 걸릴 수 있습니다. 진행 로그가 창에 표시됩니다.
    - 켤 때마다 라이브러리가 다 있는지 확인하고, 빠졌거나 ALM의 `requirements.txt`가 바뀌었으면 다시 설치합니다. `.venv`가 망가졌으면(Python을 옮기거나 업데이트한 경우) 새로 만듭니다.
    - 회사망에서 설치가 막히면 한 번 더 시도합니다: Windows는 PC가 믿는 인증서를 pip에 넣고, 프록시를 OS에 설정해 두었으면 그 프록시로. 그래도 안 되면 ALM 폴더의 `run_windows.bat`이나 오프라인 묶음(`ecualm-wheels-win64.zip`)을 쓰라고 안내합니다.
@@ -98,6 +98,15 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - 내보낸 창도 ECU ALM 원래 창과 계속 연동됩니다(같은 PC의 같은 주소끼리 주고받는 통로). 다만 브라우저 창이라 데스크톱의 작업 표시줄에는 나타나지 않습니다.
 - 데스크톱은 ECU ALM 창이 요청한 주소가 그 ECU ALM의 화면(`/`, `/guide`)일 때만 엽니다.
 
+## 첫 화면 (크롬 새 탭처럼)
+
+웹 데스크톱을 열면 창 없이 첫 화면이 나옵니다.
+
+- **가운데 AI 입력창**: 쓰고 Enter(또는 **AI 비서**)를 누르면 AI 비서 창에 그대로 보냅니다. AI 비서 창이 이미 열려 있으면 그 창으로 갑니다. AI가 연결되어 있지 않으면 쓴 글은 AI 비서 창의 입력칸에 남습니다. 돋보기는 쓴 글자로 찾기(Ctrl+K)를 엽니다.
+- **바로가기**: 처음에는 ECU ALM · AllInOneDesign · AllInOneCode · AI 비서 · ASPICE 총괄 · 브라우저가 있습니다. 한 번 눌러 엽니다. 마우스를 올리면 나오는 ✕ 로 빼고, **바로가기 추가**로 다른 앱을 넣습니다(최대 10개, 이 PC 브라우저에 기억).
+- **오른쪽 위 ⋮⋮⋮**: 모든 앱.
+- 바탕 밝기는 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 따릅니다. 글자 색은 네 툴이 함께 쓰는 차분한 툴 색입니다.
+
 ## 화면 분할 · 찾기 · 단계 색 묶기 · 세로 작업 표시줄
 
 크롬의 화면 분할 · 탭 검색 · 탭 그룹 · 세로 탭을 데스크톱 창에 맞게 옮긴 것입니다.
@@ -131,7 +140,7 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 |---|---|
 | AI 비서 | 웹 데스크톱 전체를 맡는 비서 창입니다. 요청을 받으면 ECU ALM · AllInOneCode · AllInOneDesign 의 에이전트와 도구를 차례로 불러 일을 끝내고 결과를 알려 줍니다. ECU ALM 내용은 ECU ALM 자체 AI 에이전트에게 맡기고, 데이터가 바뀌는 단계는 이 창에서 승인해야 실행됩니다. 자세한 구조는 [docs/assistant.md](docs/assistant.md)에 있습니다. |
 | ASPICE 총괄 | ASPICE(PAM 4.0) 단계별 AI 에이전트를 총괄하는 대시보드(컨셉)입니다. 이해관계자 요구를 적으면 SYS.1→SWE.3을 차례로 전개하고, 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트 케이스를 만듭니다. 단계 간 추적성 커버리지, 검토·승인, 도구별 테스트 스크립트 초안 생성을 지원합니다. 툴(TRACE32·CANoe·CANape) 연결과 자동 실행은 아직 컨셉 단계입니다. |
-| ECU ALM | 아이콘을 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
+| ECU ALM | 바로가기를 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
 | AllInOneDesign | 회로·PCB 설계 도구([pcb-viewer](https://github.com/comedy1982-spec/pcb-viewer))를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
 | AllInOneCode | ECU ALM의 SWE.1~3·HSI로 C 코드와 유닛 테스트를 만드는 도구(allinonecode 저장소)를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
 | 엑셀 | 수식(사칙연산, 비교, `&`, 셀·범위 참조)과 SUM·AVERAGE·MIN·MAX·COUNT·COUNTA·PRODUCT·IF·AND·OR·NOT·ROUND·ABS·SQRT·CONCAT·LEN·UPPER·LOWER를 지원합니다. .xlsx/.xls/.csv를 열고 .xlsx로 저장합니다(SheetJS를 cdnjs에서 필요할 때 불러옴). 엑셀과 복사·붙여넣기로 주고받을 수 있습니다. |
@@ -190,7 +199,7 @@ ASPICE 총괄 앱의 에이전트는 LLM으로 동작합니다. 앱의 **AI 연�
 
 ## 앱 추가하기
 
-`index.html`의 `APPS` 목록에 항목을 하나 추가하면 바탕화면 아이콘, 시작 메뉴, 터미널 `open` 명령에 자동으로 들어갑니다.
+`index.html`의 `APPS` 목록에 항목을 하나 추가하면 첫 화면의 앱 모음(오른쪽 위)과 바로가기 추가 목록, 시작 메뉴, 터미널 `open` 명령에 자동으로 들어갑니다. 처음 바로가기에 들어갈 앱은 `Home.DEFAULT`에서 정합니다.
 
 ```js
 myapp: { name: "내 앱", glyph: "A", color: "#2563eb", w: 600, h: 400, mount: (root, opts) => { root.innerHTML = "..."; } },

@@ -9,24 +9,100 @@
   html, body { height: 100%; overflow: hidden; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", sans-serif;
-    background: radial-gradient(circle at 20% 20%, #1e3a8a, #0f172a 60%);
+    background: var(--home-bg);
     color: #e2e8f0; user-select: none; -webkit-user-select: none;
   }
 
-  /* ---------- 바탕화면 아이콘 ---------- */
+  /* ---------- 첫 화면 (크롬 새 탭처럼): 가운데 AI 입력창 · 아래 바로가기 · 오른쪽 위 앱 모음 ----------
+     바탕은 작업 표시줄의 [화면] 밝기를 따라감. 색은 네 툴이 함께 쓰는 차분한 색(shared/aio-stages.js) */
+  :root {
+    --home-bg: #f7f7f5; --home-fg: #2b3036; --home-sub: #6b7178; --home-box: #ffffff; --home-line: #dcdfe2;
+    --home-tile: #eceeef; --home-tile-h: #e2e5e7; --home-chip: #e8eeee; --home-chip-h: #dde6e6; --home-shadow: 0 1px 6px rgba(32,33,36,.16);
+    --home-mix: #000000; --home-mixp: 0%;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --home-bg: #17191d; --home-fg: #e4e6e9; --home-sub: #9aa0a6; --home-box: #23262b; --home-line: #363a40;
+    --home-tile: #26292e; --home-tile-h: #30343a; --home-chip: #252b2c; --home-chip-h: #2e3536; --home-shadow: 0 1px 6px rgba(0,0,0,.45);
+    --home-mix: #ffffff; --home-mixp: 38%;
+  } }
+  :root[data-theme="dark"] {
+    --home-bg: #17191d; --home-fg: #e4e6e9; --home-sub: #9aa0a6; --home-box: #23262b; --home-line: #363a40;
+    --home-tile: #26292e; --home-tile-h: #30343a; --home-chip: #252b2c; --home-chip-h: #2e3536; --home-shadow: 0 1px 6px rgba(0,0,0,.45);
+    --home-mix: #ffffff; --home-mixp: 38%;
+  }
   #desktop { position: absolute; inset: 0 0 48px 0; }
-  #icons { position: absolute; top: 16px; left: 16px; bottom: 8px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 10px 6px; }
-  .icon {
-    width: 84px; padding: 8px 4px; border-radius: 10px; text-align: center; cursor: pointer;
-    border: 1px solid transparent;
+  #home {
+    position: absolute; inset: 0; overflow: auto; color: var(--home-fg);
+    display: flex; flex-direction: column; align-items: center; padding: 0 16px 24px;
   }
-  .icon:hover, .icon:focus { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.15); outline: none; }
-  .icon .glyph {
-    width: 52px; height: 52px; margin: 0 auto 6px; border-radius: 14px;
-    display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; color: #fff;
-    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  #home .top { align-self: stretch; display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 56px; position: relative; }
+  #home .top button {
+    width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--home-sub); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
   }
-  .icon span { font-size: 12.5px; text-shadow: 0 1px 2px #000; }
+  #home .top button:hover, #home .top button[aria-expanded="true"] { background: var(--home-tile); color: var(--home-fg); }
+  #home .mid { margin-top: max(4vh, 12px); display: flex; flex-direction: column; align-items: center; width: 100%; }
+  #home .mark { font-size: clamp(44px, 7vw, 76px); font-weight: 600; letter-spacing: -.03em; line-height: 1; margin: 6vh 0 34px; }
+  #home .mark span { color: color-mix(in srgb, var(--c) calc(100% - var(--home-mixp)), var(--home-mix)); }
+  #ask {
+    width: min(720px, 100%); min-height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px;
+    background: var(--home-box); border: 1px solid var(--home-line); border-radius: 26px; box-shadow: var(--home-shadow);
+  }
+  #ask:focus-within { border-color: transparent; box-shadow: 0 1px 10px rgba(32,33,36,.24); }
+  #ask .ico { width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--home-sub); }
+  #ask input {
+    flex: 1; min-width: 0; height: 50px; border: 0; outline: none; background: transparent; color: var(--home-fg);
+    font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text;
+  }
+  #ask input::placeholder { color: var(--home-sub); }
+  #ask button {
+    height: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--home-sub); cursor: pointer; font: inherit;
+    display: flex; align-items: center; gap: 6px; padding: 0 10px; flex-shrink: 0; white-space: nowrap;
+  }
+  #ask button:hover { background: var(--home-tile); color: var(--home-fg); }
+  #ask .go { background: var(--home-chip); color: var(--home-fg); font-size: 13px; font-weight: 600; }
+  #ask .go:hover { background: var(--home-chip-h); }
+  #home .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; width: min(720px, 100%); }
+  #home .chip {
+    width: 240px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-radius: 10px; text-align: left;
+    background: var(--home-chip); color: var(--home-fg); cursor: pointer; font: inherit;
+  }
+  #home .chip:hover { background: var(--home-chip-h); }
+  #home .chip b { display: block; font-size: 13px; font-weight: 600; }
+  #home .chip small { display: block; font-size: 11.5px; color: var(--home-sub); margin-top: 2px; }
+  #home .chip svg { flex-shrink: 0; color: var(--home-sub); }
+  #tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 44px; width: min(820px, 100%); }
+  .tile {
+    position: relative; width: 112px; padding: 14px 6px 10px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--home-fg); font: inherit;
+  }
+  .tile:hover, .tile:focus-visible { background: var(--home-tile); outline: none; }
+  .tile .disc { width: 48px; height: 48px; border-radius: 50%; background: var(--home-tile-h); display: flex; align-items: center; justify-content: center; }
+  .tile .g {
+    width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 14px; font-weight: 700; background: var(--c);
+  }
+  .tile .g svg { width: 80%; height: 80%; }
+  .tile .n { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .x {
+    position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; display: none;
+    align-items: center; justify-content: center; font-size: 12px; color: var(--home-sub);
+  }
+  .tile:hover .x, .tile:focus-within .x { display: flex; }
+  .tile .x:hover { background: var(--home-tile-h); color: var(--home-fg); }
+  .tile.add .disc { font-size: 22px; color: var(--home-fg); }
+  /* 앱 모음 (오른쪽 위 ⋮⋮⋮) · 바로가기 추가: 같은 틀 */
+  .apppanel {
+    position: absolute; z-index: 5; width: 336px; max-height: 70vh; overflow: auto; padding: 14px 10px;
+    background: var(--home-box); color: var(--home-fg); border: 1px solid var(--home-line); border-radius: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.22);
+    display: none; grid-template-columns: repeat(3, 1fr); gap: 2px;
+  }
+  .apppanel.open { display: grid; }
+  .apppanel h4 { grid-column: 1 / -1; font-size: 12.5px; font-weight: 600; color: var(--home-sub); padding: 2px 8px 8px; }
+  .apppanel .tile { width: auto; }
+  .apppanel .empty { grid-column: 1 / -1; padding: 8px; font-size: 12.5px; color: var(--home-sub); }
+  #home .top .apppanel { top: 52px; right: 0; }
+  #home .apppanel.pick { position: fixed; }
 
   /* ---------- 창 ---------- */
   .win {
@@ -440,7 +516,7 @@
 </head>
 <body>
 <div id="desktop">
-  <div id="icons"></div>
+  <div id="home"></div>
   <div id="snapghost"></div>
   <div id="snappick"></div>
 </div>
@@ -1163,7 +1239,7 @@ function bridgeTarget(tool, t) {
   if (out.project && !BRIDGE_ID.test(out.project)) return null;
   return out.id || out.ref || out.mpn || out.nets ? out : null;
 }
-// 창 안 툴의 밝기. 데스크톱 자체(어두운 바탕 · 창 테두리)는 그대로이고, 툴 창과 그 바탕만 따라감
+// 밝기. 첫 화면 바탕과 툴 창(그 바탕 포함)이 따라감. 창 테두리 · 작업 표시줄 · 기본 앱은 그대로 어두움
 const Theme = {
   KEY: "webdesktop.theme",
   ORDER: ["system", "light", "dark"],
@@ -1182,7 +1258,7 @@ const Theme = {
     const b = document.getElementById("theme");
     if (b) {
       b.textContent = "화면: " + this.LABEL[t];
-      b.title = "ECU ALM · AllInOneDesign · AllInOneCode 창의 밝기 (누를 때마다 시스템 따라 → 밝게 → 어둡게)";
+      b.title = "첫 화면과 ECU ALM · AllInOneDesign · AllInOneCode 창의 밝기 (누를 때마다 시스템 따라 → 밝게 → 어둡게)";
     }
   },
 };
@@ -3786,7 +3862,9 @@ async function asstAlmAgent(a, run) {
   } finally { run.almJob = null; }
 }
 
-function mountAssistant(root) {
+// 열려 있는 AI 비서 창에 첫 화면의 요청을 넘기는 창구 (pid -> ask)
+const ASST_ASK = new Map();
+function mountAssistant(root, opts = {}) {
   root.innerHTML = `
     <div class="asst">
       <div class="ahead"><b>AI 비서</b><span class="llm">AI 연결 확인 중…</span>
@@ -3816,6 +3894,7 @@ function mountAssistant(root) {
     if (!alive) return;
     llm.textContent = LLM.mode === "launcher" ? `AI: ${LLM.label}` : LLM.mode === "claude" ? "AI: Claude" : "AI 연결 필요";
     if (!LLM.ready) add("msg sys", `AI(LLM)가 연결되어 있지 않습니다. <button type="button" class="link" data-open="aspice">ASPICE 총괄 → AI 연결</button>에서 설정한 뒤 다시 열어 주세요.`);
+    if (opts.ask) ask(opts.ask);
   })();
 
   // 승인 카드: 누를 때까지 기다림. 이 창이 닫히면 거절로 끝남
@@ -3873,6 +3952,14 @@ function mountAssistant(root) {
     }
   };
 
+  // 첫 화면의 AI 입력창에서 온 요청: AI 가 연결돼 있고 쉬는 중이면 바로 보내고, 아니면 입력칸에 남겨 둠 (잃지 않게)
+  const ask = text => {
+    if (!alive) return;
+    if (LLM.ready && !busy) return go(text);
+    ta.value = text; ta.focus();
+  };
+  if (opts.pid != null) ASST_ASK.set(opts.pid, ask);
+
   send.onclick = () => go(ta.value);
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(ta.value); } });
   stop.onclick = () => { if (run) { run.stopped = true; pendingCards.forEach(f => f()); add("msg sys", "중지하는 중… 지금 단계가 끝나면 멈춥니다."); } };
@@ -3888,6 +3975,7 @@ function mountAssistant(root) {
   ta.focus();
   return () => {
     alive = false;
+    ASST_ASK.delete(opts.pid);
     if (run) { run.stopped = true; if (run.almJob) asstJSON("/alm/agent/stop" + run.almJob.q, { job: run.almJob.jid }).catch(() => {}); }
     pendingCards.forEach(f => f());
   };
@@ -4213,23 +4301,151 @@ document.addEventListener("keydown", e => {
 /* =========================================================
    10. 바탕화면 · 시작 메뉴 · 시계
    ========================================================= */
-const iconsEl = document.getElementById("icons"), menu = document.getElementById("menu");
+const menu = document.getElementById("menu");
 Object.entries(APPS).forEach(([id, a]) => {
   if (a.hidden) return;
-  const ic = document.createElement("div");
-  ic.className = "icon"; ic.tabIndex = 0;
-  ic.innerHTML = `<div class="glyph" style="background:${a.color}">${a.glyph}</div><span>${a.name}</span>`;
-  // 데스크톱은 더블클릭, 터치 화면은 한 번 탭으로 실행
-  const touch = matchMedia("(pointer: coarse)").matches;
-  ic.addEventListener(touch ? "click" : "dblclick", () => WM.open(id));
-  ic.addEventListener("keydown", e => { if (e.key === "Enter") WM.open(id); });
-  iconsEl.appendChild(ic);
-
   const mb = document.createElement("button");
   mb.innerHTML = `<span class="mini" style="background:${a.color}">${a.glyph}</span>${a.name}`;
   mb.onclick = () => { menu.classList.remove("open"); WM.open(id); };
   menu.appendChild(mb);
 });
+
+/* 첫 화면 (크롬 새 탭처럼)
+   - 가운데 AI 입력창: Enter 나 [AI 비서] 는 AI 비서 창에 그대로 보냄 (열려 있으면 그 창, 없으면 새로 엶).
+     [찾기] 는 쓴 글자로 찾기(Ctrl+K)를 엶
+   - 아래 바로가기: 한 번 눌러 실행. 마우스를 올리면 ✕ 로 뺄 수 있고, [바로가기 추가]로 다른 앱을 넣음 (이 PC 에 기억)
+   - 오른쪽 위 앱 모음: 모든 앱 */
+const Home = {
+  KEY: "webdesktop.home.pins",
+  DEFAULT: ["alm", "aod", "aic", "assistant", "aspice", "browser"],
+  MAX: 10,
+  el: document.getElementById("home"),
+  // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀
+  color(id) {
+    const t = window.AIO_STAGES && AIO_STAGES.tools && AIO_STAGES.tools[id];
+    return t || `color-mix(in srgb, ${APPS[id].color} 50%, #707780)`;
+  },
+  pins() {
+    const v = store.get(this.KEY, null);
+    const ok = Array.isArray(v) ? v.filter((id, i) => APPS[id] && !APPS[id].hidden && v.indexOf(id) === i) : null;
+    return (ok || this.DEFAULT).slice(0, this.MAX);
+  },
+  setPins(list) { store.set(this.KEY, list.slice(0, this.MAX)); this.paintTiles(); },
+  tile(id, removable) {
+    const a = APPS[id], b = document.createElement("button");
+    b.type = "button"; b.className = "tile"; b.title = a.name;
+    b.innerHTML = `<span class="disc"><span class="g" style="--c:${this.color(id)}">${a.glyph}</span></span><span class="n"></span>`
+      + (removable ? `<span class="x" role="button" title="바로가기에서 빼기" aria-label="${a.name} 바로가기에서 빼기">✕</span>` : "");
+    b.querySelector(".n").textContent = a.name;
+    b.onclick = e => {
+      if (e.target.closest(".x")) { e.stopPropagation(); this.setPins(this.pins().filter(x => x !== id)); return; }
+      this.closePanels(); WM.open(id);
+    };
+    return b;
+  },
+  paintTiles() {
+    const box = this.el.querySelector("#tiles");
+    box.replaceChildren(...this.pins().map(id => this.tile(id, true)));
+    if (this.pins().length < this.MAX) {
+      const add = document.createElement("button");
+      add.type = "button"; add.className = "tile add"; add.title = "바로가기 추가";
+      add.innerHTML = `<span class="disc">+</span><span class="n">바로가기 추가</span>`;
+      add.onclick = e => { e.stopPropagation(); this.openPick(add); };
+      box.appendChild(add);
+    }
+  },
+  // 바로가기 추가: 아직 안 넣은 앱을 고름
+  openPick(anchor) {
+    const p = this.pick, wasOpen = p.classList.contains("open");
+    this.closePanels();
+    if (wasOpen) return;
+    const pins = this.pins();
+    const rest = Object.keys(APPS).filter(id => !APPS[id].hidden && !pins.includes(id));
+    p.replaceChildren();
+    const h = document.createElement("h4"); h.textContent = "바로가기에 넣을 앱"; p.appendChild(h);
+    if (!rest.length) { const d = document.createElement("div"); d.className = "empty"; d.textContent = "모든 앱이 이미 바로가기에 있습니다."; p.appendChild(d); }
+    rest.forEach(id => {
+      const t = this.tile(id, false);
+      t.onclick = e => { e.stopPropagation(); this.closePanels(); this.setPins([...this.pins(), id]); };
+      p.appendChild(t);
+    });
+    p.classList.add("open");
+    const r = anchor.getBoundingClientRect(), w = p.offsetWidth, hgt = p.offsetHeight;
+    p.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
+    p.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - hgt - 56)) + "px";
+  },
+  toggleApps() {
+    const p = this.apps, open = !p.classList.contains("open");
+    this.closePanels();
+    if (!open) return;
+    p.replaceChildren();
+    const h = document.createElement("h4"); h.textContent = "모든 앱"; p.appendChild(h);
+    Object.keys(APPS).forEach(id => { if (!APPS[id].hidden) p.appendChild(this.tile(id, false)); });
+    p.classList.add("open");
+    this.appsBtn.setAttribute("aria-expanded", "true");
+  },
+  closePanels() {
+    this.apps?.classList.remove("open"); this.pick?.classList.remove("open");
+    this.appsBtn?.setAttribute("aria-expanded", "false");
+  },
+  // AI 입력창 → AI 비서 창 (열려 있으면 앞으로 가져와 그 창에, 없으면 새 창에)
+  ask(text) {
+    text = text.trim();
+    const open = [...WM.wins.values()].filter(w => w.app === "assistant").pop();
+    if (open && ASST_ASK.has(open.pid)) { WM.focus(open.pid); if (text) ASST_ASK.get(open.pid)(text); }
+    else WM.open("assistant", text ? { ask: text } : {});
+    this.input.value = "";
+  },
+  find(text) {
+    Finder.open();
+    const q = document.querySelector("#finder input");
+    if (q && text.trim()) { q.value = text.trim(); q.dispatchEvent(new Event("input")); }
+    this.input.value = "";
+  },
+  init() {
+    const T = window.AIO_STAGES && AIO_STAGES.tools || {};
+    this.el.innerHTML = `
+      <div class="top">
+        <button type="button" class="appsbtn" title="모든 앱" aria-label="모든 앱" aria-expanded="false" aria-haspopup="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">${[3, 10, 17].flatMap(y => [3, 10, 17].map(x => `<circle cx="${x}" cy="${y}" r="1.9"/>`)).join("")}</svg></button>
+        <div class="apppanel apps" role="menu" aria-label="모든 앱"></div>
+      </div>
+      <div class="mid">
+        <div class="mark" aria-label="AllInOne"><span style="--c:${T.alm || "#52657D"}">All</span><span style="--c:${T.aod || "#6D5041"}">In</span><span style="--c:${T.aic || "#6A7156"}">One</span></div>
+        <form id="ask" autocomplete="off">
+          <span class="ico" aria-hidden="true">${APPS.assistant.glyph.replace(/stroke="#fff"/g, 'stroke="currentColor"').replace(/fill="#fff"/g, 'fill="currentColor"')}</span>
+          <input type="text" placeholder="AI 비서에게 물어보기" aria-label="AI 비서에게 물어보기" enterkeyhint="send">
+          <button type="button" class="findb" title="쓴 글자로 창 · 앱 · ECU ALM 항목 찾기 (Ctrl+K)">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg></button>
+          <button type="submit" class="go" title="AI 비서에게 보내기 (Enter)">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4z"/><path d="M12.6 10.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg>AI 비서</button>
+        </form>
+        <div class="chips">
+          <button type="button" class="chip" data-chip="asst">
+            <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 1.8l1.3 3.4 3.4 1.3-3.4 1.3L8 11.2 6.7 7.8 3.3 6.5l3.4-1.3z"/></svg>
+            <span><b>AI 비서로 툴 함께 움직이기</b><small>ALM 조회, 코드 · 설계 열기</small></span></button>
+          <button type="button" class="chip" data-chip="find">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
+            <span><b>ECU ALM 항목 찾기</b><small>ID나 제목으로, 닫은 창도 (Ctrl+K)</small></span></button>
+        </div>
+        <div id="tiles"></div>
+      </div>
+      <div class="apppanel pick" role="menu" aria-label="바로가기 추가"></div>`;
+    this.input = this.el.querySelector("#ask input");
+    this.apps = this.el.querySelector(".apppanel.apps");
+    this.pick = this.el.querySelector(".apppanel.pick");
+    this.appsBtn = this.el.querySelector(".appsbtn");
+    this.el.querySelector("#ask").onsubmit = e => { e.preventDefault(); this.ask(this.input.value); };
+    this.el.querySelector(".findb").onclick = () => this.find(this.input.value);
+    this.appsBtn.onclick = e => { e.stopPropagation(); this.toggleApps(); };
+    this.el.querySelector('[data-chip="asst"]').onclick = () => this.ask(this.input.value);
+    this.el.querySelector('[data-chip="find"]').onclick = () => this.find(this.input.value);
+    document.addEventListener("pointerdown", e => { if (!e.target.closest(".apppanel, .appsbtn, .tile.add")) this.closePanels(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") this.closePanels(); });
+    this.paintTiles();
+  },
+};
+Home.init();
 
 Theme.apply();
 View.apply();
@@ -4242,8 +4458,8 @@ const clock = document.getElementById("clock");
 const tick = () => clock.textContent = new Date().toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
 tick(); setInterval(tick, 10000);
 
-// 처음 열면 터미널을 띄워서 CLI로 앱을 실행해 볼 수 있게
-WM.open("terminal");
+// 처음에는 창 없이 첫 화면(AI 입력창 · 바로가기)을 보여 줌. 터미널은 바로가기 추가 · 앱 모음 · 시작 메뉴에서
+Home.input.focus();
 </script>
 </body>
 </html>
