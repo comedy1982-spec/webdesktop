@@ -337,6 +337,10 @@ class AlmManager:
         v = self.alm_dir / ".venv"
         return v / ("Scripts/python.exe" if IS_WIN else "bin/python")
 
+    def alm_python(self) -> Path:
+        """ALM 을 돌릴 Python: 묶음에 든 Python(라이브러리 포함)으로 런처가 떠 있으면 그것을 그대로, 아니면 ALM 폴더의 .venv."""
+        return Path(sys.executable) if bundled_python(self.alm_dir) else self.venv_python()
+
     def start(self) -> dict:
         with self.lock:
             if self.state in ("installing", "starting"):
@@ -353,10 +357,12 @@ class AlmManager:
 
     def _start_worker(self) -> None:
         try:
-            py = self.venv_python()
+            py = self.alm_python()
             with open(LOG, "w", encoding="utf-8", errors="replace") as log:
                 log.write(f"[launcher] ECU ALM 폴더: {self.alm_dir}\n"); log.flush()
-                if not prepare_alm(self.alm_dir, py, log, self._set):
+                if py == Path(sys.executable):
+                    log.write(f"[launcher] 묶음에 든 Python 사용 (설치 없음): {py}\n"); log.flush()
+                elif not prepare_alm(self.alm_dir, py, log, self._set):
                     return
             self._set("starting", "ECU ALM 서버를 켜는 중…")
             log = open(LOG, "a", encoding="utf-8", errors="replace")
@@ -417,6 +423,22 @@ def venv_hint() -> str:
         return "brew install python@3.12  또는 https://www.python.org/downloads/macos/ 에서 설치한 뒤 다시 시도하세요."
     v = f"{sys.version_info[0]}.{sys.version_info[1]}"
     return f"Ubuntu/Debian 이면  sudo apt install python3-venv python{v}-venv  ,  Fedora 면  sudo dnf install python3  후 다시 시도하세요."
+
+
+BUNDLED_MARK = "ecualm-bundled.txt"      # 묶음에 든 Python 폴더의 표시 (make_package.py --python 이 넣음)
+
+
+def bundled_python(alm_dir: Path) -> bool:
+    """런처가 '라이브러리까지 든 묶음의 Python'으로 떠 있는가. 그러면 .venv 도 설치도 필요 없다.
+    표시 파일이 있고, ALM 이 쓰는 라이브러리를 그 Python 이 실제로 갖고 있을 때만 (없으면 평소처럼 .venv)."""
+    if not (Path(sys.executable).parent / BUNDLED_MARK).is_file():
+        return False
+    deps = alm_dir / "ecualm" / "deps.py"
+    cmd = [sys.executable, "-I", str(deps), "--check"] if deps.is_file() else [sys.executable, "-c", "import docx, openpyxl"]
+    try:
+        return subprocess.run(cmd, cwd=alm_dir, capture_output=True, creationflags=NO_WINDOW).returncode == 0
+    except OSError:
+        return False
 
 
 def alm_libs_ok(alm_dir: Path, py: Path) -> bool:
@@ -1031,6 +1053,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):          # 한글을 못 쓰는 출력(다른 언어의 Windows 에서 파일 · 파이프로 돌릴 때)에서도 멈추지 않게
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description="Web Desktop launcher")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--alm-dir")

@@ -83,6 +83,10 @@ if defined PY exit /b 0
 echo  ECUALM_PYTHON does not point to Python 3.9 or newer: %EP%
 
 :fp_path
+rem A Python that came with the package (..\python, libraries included): nothing to install.
+if exist "%~dp0..\python\python.exe" call :try_python "%~dp0..\python\python.exe"
+if defined PY exit /b 0
+
 for /f "delims=" %%i in ('py -3 -c "%PYCHECK%" 2^>nul') do set "PY=%%i"
 if defined PY exit /b 0
 
