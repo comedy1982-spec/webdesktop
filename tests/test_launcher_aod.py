@@ -39,6 +39,13 @@ class FakeAlm(BaseHTTPRequestHandler):
             return self._reply(401, {"error": "login"})
         if self.path == "/api/projects":
             return self._reply(200, {"current": "P1", "projects": [{"id": "P1", "name": "Proj"}]})
+        if self.path == "/api/state":
+            return self._reply(200, {"items": [
+                {"id": "SWE1-COM-0001", "title": "CAN 메시지 수신", "status": "draft"},
+                {"id": "SYS2-COM-0003", "title": "CAN 통신 요구사항", "status": "approved"},
+                {"id": "SWE1-COM-0002", "title": "지운 항목 CAN", "status": "deleted"},
+                {"id": "bad id <b>", "title": "CAN", "status": "draft"},
+                {"id": "HWE2-PWR-0001", "title": "전원 회로", "status": "draft"}]})
         if self.path.startswith("/api/hwpkg"):
             return self._reply(200, {"format": "ecualm-hwpkg/1", "path": self.path})
         self._reply(404, {})
@@ -159,6 +166,28 @@ class LauncherAodTest(unittest.TestCase):
     def test_alm_status_not_logged_in(self):
         _, data, _ = self.req("GET", "/alm/status")
         self.assertIn("로그인", json.loads(data)["error"])
+
+    def test_alm_search_finds_items_by_id_and_title(self):
+        code, data, _ = self.req("GET", "/alm/search?q=can&project=P1", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(code, 200)
+        items = json.loads(data)["items"]
+        # 지운 항목 · ID 형식이 아닌 항목은 빼고, ID · 제목 · 단계만
+        self.assertEqual([(i["id"], i["stage"]) for i in items], [("SWE1-COM-0001", "SWE1"), ("SYS2-COM-0003", "SYS2")])
+        self.assertEqual(set(items[0]), {"id", "title", "stage"})
+        self.assertEqual(FakeAlm.seen[-1][2]["X-Project"], "P1")
+        # 여러 낱말은 모두 맞아야 하고, ID 로 시작하는 것이 앞
+        _, data, _ = self.req("GET", "/alm/search?q=com%20%EC%9A%94%EA%B5%AC", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual([i["id"] for i in json.loads(data)["items"]], ["SYS2-COM-0003"])
+        _, data, _ = self.req("GET", "/alm/search?q=hwe2", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual(json.loads(data)["items"][0]["stage"], "HWE2")
+        # 빈 검색은 ECU ALM 에 묻지 않음, 로그인 안 했으면 ECU ALM 의 401, 다른 사이트에서 온 요청은 거절
+        FakeAlm.seen.clear()
+        _, data, _ = self.req("GET", "/alm/search?q=%20", {"Cookie": "ecualm_sid=ok"})
+        self.assertEqual((json.loads(data)["items"], FakeAlm.seen), ([], []))
+        code, _, _ = self.req("GET", "/alm/search?q=can")
+        self.assertEqual(code, 401)
+        code, _, _ = self.req("GET", "/alm/search?q=can", {"Cookie": "ecualm_sid=ok", "Origin": "https://evil.example"})
+        self.assertEqual(code, 403)
 
     def test_alm_hwpkg_passes_blocks_and_project(self):
         code, data, _ = self.req("GET", "/alm/hwpkg?project=P1&blocks=HW-1,bad%20id,HW-2", {"Cookie": "ecualm_sid=ok"})
