@@ -517,6 +517,33 @@
   body.vtabs #viewmenu { left: calc(var(--vw) + 8px); right: auto; bottom: 8px; }
   #vgrip { display: none; }
   body.vtabs #vgrip { display: block; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: ew-resize; touch-action: none; }
+  /* ---------- 부드러운 움직임 (색 · 그림자는 짧게 바뀌고, 팝업은 살짝 떠오름. 창 움직임은 Motion) ---------- */
+  body { transition: background-color .2s; }
+  #home .mark .ink { transition: fill .2s; }
+  #ask { transition: background-color .2s, border-color .2s, box-shadow .15s; }
+  #ask input { transition: color .2s; }
+  #ask button, #home .top button, #home .chip, .tile, .apppanel .tile,
+  .task, #start, #find, #view, #theme, #menu button, #viewmenu button, .tgroup,
+  .titlebar button, #snappick button, #finder .row {
+    transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s, opacity .12s;
+  }
+  .tile .disc { transition: transform .14s cubic-bezier(.2,.8,.2,1), background-color .2s; }
+  .tile:hover .disc, .tile:focus-visible .disc { transform: translateY(-2px); }
+  .tile:active .disc { transform: translateY(0) scale(.96); transition-duration: .06s; }
+  .apppanel { transition: background-color .2s, border-color .2s; }
+  @keyframes wd-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+  @keyframes wd-pop-c { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.98); } to { transform: translateX(-50%); } }
+  @keyframes wd-fade { from { opacity: 0; } }
+  #menu.open { animation: wd-pop .14s cubic-bezier(.2,.8,.2,1); transform-origin: 0 100%; }
+  #viewmenu.open { animation: wd-pop .14s cubic-bezier(.2,.8,.2,1); transform-origin: 100% 100%; }
+  .apppanel.open { animation: wd-pop .14s cubic-bezier(.2,.8,.2,1); transform-origin: 50% 0; }
+  #finder.open { animation: wd-fade .12s ease-out; }
+  #finder.open .box { animation: wd-pop-c .16s cubic-bezier(.2,.8,.2,1); }
+  #snappick { animation: wd-fade .14s ease-out; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+    .tile:hover .disc, .tile:focus-visible .disc { transform: none; }
+  }
 </style>
 <!-- 네 툴이 함께 쓰는 단계 색 (작업 표시줄의 단계 색 묶음 · 찾기의 ECU ALM 항목 색) -->
 <script src="shared/aio-stages.js"></script>
@@ -549,6 +576,49 @@
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+/* 부드러운 움직임: 창 열기 · 닫기 · 최소화 · 붙이기(반쪽 · 최대화)를 짧게 움직여 보여 줌.
+   - transform · opacity 만 움직여서(Web Animations, 그래픽 카드가 처리) 창 안 화면을 다시 그리지 않음
+   - 창 상태(WM.wins · 작업 표시줄)는 바로 바뀌고, 그림만 0.1~0.17초 따라감. 끌기 · 크기 조절은 그대로 즉시
+   - 운영체제에서 '애니메이션 줄이기'를 켜면 움직이지 않음 */
+const Motion = {
+  rm: matchMedia("(prefers-reduced-motion: reduce)"),
+  ok() { return !this.rm.matches && typeof Element.prototype.animate === "function"; },
+  EASE: "cubic-bezier(.2,.8,.2,1)",
+  stop(el) { if (el._mo) { el._mo.onfinish = null; el._mo.cancel(); el._mo = null; } },
+  run(el, frames, ms, easing, done) {
+    this.stop(el);
+    const a = el.animate(frames, { duration: ms, easing: easing || this.EASE });
+    el._mo = a;
+    a.onfinish = () => { if (el._mo === a) el._mo = null; if (done) done(); };
+    return a;
+  },
+  // 나타나기 (새 창 · 최소화에서 되돌린 창)
+  enter(el) {
+    if (!this.ok()) return;
+    this.run(el, [{ opacity: 0, transform: "translateY(10px) scale(.97)" }, { opacity: 1, transform: "none" }], 160);
+  },
+  // 사라지기 (닫기 · 최소화). done 은 움직임이 끝나면 (줄이기 설정이면 바로)
+  leave(el, done, toBar) {
+    if (!this.ok()) return done();
+    el.style.pointerEvents = "none";
+    this.run(el, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: toBar ? "translateY(40px) scale(.9)" : "scale(.96)" }], toBar ? 150 : 110, "ease-in",
+      () => { el.style.pointerEvents = ""; done(); });
+  },
+  // 자리 · 크기 바꾸기: 바꾸기 전과 뒤의 사각형으로 transform 만 움직임 (레이아웃 계산은 두 번뿐)
+  flip(el, change) {
+    if (!this.ok() || el.classList.contains("hidden")) return change();
+    const a = el.getBoundingClientRect();
+    const out = change();
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) return out;
+    const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return out;
+    this.run(el, [{ transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+                  { transformOrigin: "0 0", transform: "none" }], 170);
+    return out;
+  },
 };
 
 /* =========================================================
@@ -630,6 +700,7 @@ const WM = {
       <div class="body"></div>
       <div class="resize"></div>`;
     document.getElementById("desktop").appendChild(el);
+    Motion.enter(el);
 
     const task = document.createElement("button");
     task.className = "task";
@@ -706,7 +777,10 @@ const WM = {
     const win = this.wins.get(pid);
     if (!win) return;
     this.wins.forEach(x => { x.el.classList.remove("active"); x.task.classList.remove("active"); });
+    const wasHidden = win.el.classList.contains("hidden") || win.el._min;
+    if (win.el._min) { win.el._min = false; Motion.stop(win.el); win.el.style.pointerEvents = ""; }
     win.el.classList.remove("hidden");
+    if (wasHidden) Motion.enter(win.el);
     win.el.classList.add("active");
     win.task.classList.add("active");
     win.el.style.zIndex = ++this.z;
@@ -716,9 +790,11 @@ const WM = {
   minimize(pid) {
     const win = this.wins.get(pid);
     if (!win) return;
-    win.el.classList.add("hidden");
     win.el.classList.remove("active");
     win.task.classList.remove("active");
+    if (win.el.classList.contains("hidden") || win.el._min) return;
+    win.el._min = true;                               // 움직이는 동안 다시 누르면(focus) 취소하고 되돌림
+    Motion.leave(win.el, () => { if (win.el._min) { win.el._min = false; win.el.classList.add("hidden"); } }, true);
   },
 
   // 창 안의 화면이 알려 준 제목과 색 (ECU ALM: 보고 있는 ASPICE 단계). text 가 비면 처음 제목, color 가 비면 기본 색. 글자로만 넣음
@@ -738,7 +814,8 @@ const WM = {
     const win = this.wins.get(pid);
     if (!win) return false;
     if (typeof win.cleanup === "function") win.cleanup();
-    win.el.remove();
+    win.el._min = false;
+    Motion.leave(win.el, () => win.el.remove());
     win.task.remove();
     this.wins.delete(pid);
     return true;
@@ -4040,9 +4117,11 @@ const Snap = {
     if (!win) return;
     const el = win.el;
     if (side) this.remember(el);
-    if (!side) { const r = this.restoreSize(el); if (r) { el.style.left = r.l + "px"; el.style.top = r.t + "px"; } this.closePick(); return; }
-    el.classList.remove("snap-l", "snap-r", "max");
-    el.classList.add(side === "max" ? "max" : "snap-" + side);
+    if (!side) {
+      Motion.flip(el, () => { const r = this.restoreSize(el); if (r) { el.style.left = r.l + "px"; el.style.top = r.t + "px"; } });
+      this.closePick(); return;
+    }
+    Motion.flip(el, () => { el.classList.remove("snap-l", "snap-r", "max"); el.classList.add(side === "max" ? "max" : "snap-" + side); });
     WM.focus(pid);
     if (side === "l" || side === "r") this.offer(pid, side === "l" ? "r" : "l"); else this.closePick();
   },
