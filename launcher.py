@@ -602,6 +602,27 @@ def llm_set_config(data: dict) -> dict:
 
 MAX_CHAT_TURNS = 40
 MAX_CHAT_CHARS = 400_000
+# 사용자 말에 붙인 그림 (웹 데스크톱 첫 화면 · AI 비서): [{media_type, data(base64)}]
+MAX_CHAT_IMAGES = 4                 # 한 대화에 실어 보낼 수 있는 그림 수
+MAX_IMAGE_B64 = 5_000_000           # 그림 하나의 base64 길이 (Claude API 한도 5 MB 아래)
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+_B64_RE = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+
+def chat_images(raw) -> list[dict] | str:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return "images 는 목록이어야 합니다."
+    out = []
+    for im in raw:
+        if not isinstance(im, dict) or im.get("media_type") not in IMAGE_TYPES or not isinstance(im.get("data"), str):
+            return "그림은 {media_type: image/png · jpeg · webp · gif, data: base64} 이어야 합니다."
+        data = im["data"]
+        if not data or len(data) > MAX_IMAGE_B64 or not _B64_RE.fullmatch(data):
+            return "그림이 너무 크거나 형식이 올바르지 않습니다 (한 장에 약 3.7 MB 까지)."
+        out.append({"media_type": im["media_type"], "data": data})
+    return out
 
 
 def chat_messages(data: dict) -> list[dict] | str:
@@ -616,16 +637,41 @@ def chat_messages(data: dict) -> list[dict] | str:
     for m in msgs[-MAX_CHAT_TURNS:]:
         if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
             return "messages 의 각 항목은 {role: user|assistant, content: 문자열} 이어야 합니다."
+        images = chat_images(m.get("images"))
+        if isinstance(images, str):
+            return images
+        if images and m["role"] != "user":
+            return "그림은 사용자 말에만 붙일 수 있습니다."
         if out and out[-1]["role"] == m["role"]:          # 같은 쪽이 연달아 말하면 한 턴으로 합침 (Claude API 는 번갈아 와야 함)
             out[-1]["content"] += "\n\n" + m["content"]
+            if images:
+                out[-1]["images"] = out[-1].get("images", []) + images
         else:
-            out.append({"role": m["role"], "content": m["content"]})
+            out.append({"role": m["role"], "content": m["content"], **({"images": images} if images else {})})
     while out and out[0]["role"] != "user":
         out.pop(0)
     if not out or out[-1]["role"] != "user":
         return "마지막 메시지는 사용자 말이어야 합니다."
     if sum(len(m["content"]) for m in out) > MAX_CHAT_CHARS:
         return "대화가 너무 깁니다. 새 대화로 시작하세요."
+    if sum(len(m.get("images", ())) for m in out) > MAX_CHAT_IMAGES:
+        return f"그림은 한 번에 {MAX_CHAT_IMAGES}장까지 보낼 수 있습니다."
+    return out
+
+
+def provider_turns(turns: list[dict], provider: str) -> list[dict]:
+    """그림이 붙은 사용자 말을 각 서버의 형식으로 (Claude: image 블록, OpenAI 호환: image_url 데이터 주소). 그림이 없으면 글 그대로."""
+    out = []
+    for m in turns:
+        ims = m.get("images")
+        if not ims:
+            out.append({"role": m["role"], "content": m["content"]})
+        elif provider == "anthropic":
+            out.append({"role": m["role"], "content": [{"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in ims]
+                        + [{"type": "text", "text": m["content"]}]})
+        else:
+            out.append({"role": m["role"], "content": [{"type": "text", "text": m["content"]}]
+                        + [{"type": "image_url", "image_url": {"url": f"data:{i['media_type']};base64,{i['data']}"}} for i in ims]})
     return out
 
 
@@ -645,7 +691,7 @@ def llm_chat(data: dict) -> dict:
             return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/v1/messages"
         headers.update({"x-api-key": s["api_key"], "anthropic-version": ANTHROPIC_VERSION})
-        body = {"model": s["model"], "max_tokens": max_tokens, "messages": turns}
+        body = {"model": s["model"], "max_tokens": max_tokens, "messages": provider_turns(turns, "anthropic")}
         if system:
             body["system"] = system
     else:
@@ -654,7 +700,7 @@ def llm_chat(data: dict) -> dict:
         url = s["base_url"] + "/chat/completions"
         if s["api_key"]:
             headers["Authorization"] = "Bearer " + s["api_key"]
-        msgs = ([{"role": "system", "content": system}] if system else []) + turns
+        msgs = ([{"role": "system", "content": system}] if system else []) + provider_turns(turns, "openai")
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     try:

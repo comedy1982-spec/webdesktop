@@ -97,6 +97,13 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   const c4 = await asstRun({ history: [{ role: "user", content: "x" }], ask: async () => s4.shift(),
                              exec: async () => { throw new Error("ECU-ALM 이 꺼져 있습니다"); }, confirm: async () => true });
   eq("tool_error", c4[2].content);
+
+  // 붙인 그림은 그 사용자 말에 실려 모델에게 감
+  const seenImgs = [];
+  await asstRun({ history: [{ role: "user", content: "이 그림", images: [{ media_type: "image/png", data: "AAAA" }] }],
+                  ask: async (system, msgs) => { seenImgs.push(msgs.map(m => (m.images || []).length)); return '{"final":"봤어요"}'; },
+                  exec: async () => ({}), confirm: async () => true });
+  eq("images_to_model", seenImgs);
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -165,6 +172,7 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["stopped"], ["final"])
         self.assertIn("단계 한도(3)", o["limit"])
         self.assertTrue(o["tool_error"].startswith("[도구 오류] ECU-ALM 이 꺼져"))
+        self.assertEqual(o["images_to_model"], [[1]])
         self.assertEqual([m["role"] for m in o["trim"]], ["user", "assistant"])
 
     def test_page_wiring(self):
@@ -340,6 +348,34 @@ class ChatMessagesTest(unittest.TestCase):
         self.assertEqual([m["content"] for m in seen["body"]["messages"]], ["a", "b", "c"])
         out, seen = self._call("openai", data)
         self.assertEqual([m["role"] for m in seen["body"]["messages"]], ["system", "user", "assistant", "user"])
+
+    def test_images_on_user_turn(self):
+        png = "iVBORw0KGgo="
+        data = {"messages": [{"role": "user", "content": "이 그림", "images": [{"media_type": "image/png", "data": png}]}]}
+        out, seen = self._call("anthropic", data)
+        self.assertTrue(out["ok"])
+        blocks = seen["body"]["messages"][0]["content"]
+        self.assertEqual(blocks[0], {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}})
+        self.assertEqual(blocks[-1], {"type": "text", "text": "이 그림"})
+        out, seen = self._call("openai", data)
+        parts = seen["body"]["messages"][0]["content"]
+        self.assertEqual(parts[0], {"type": "text", "text": "이 그림"})
+        self.assertEqual(parts[1]["image_url"]["url"], "data:image/png;base64," + png)
+        # 글만 있는 말은 그대로 문자열
+        out, seen = self._call("anthropic", {"messages": [{"role": "user", "content": "a"}]})
+        self.assertEqual(seen["body"]["messages"][0]["content"], "a")
+
+    def test_images_are_checked(self):
+        ok = {"media_type": "image/jpeg", "data": "AAAA"}
+        cm = launcher.chat_messages
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x", "images": [{"media_type": "text/html", "data": "AAAA"}]}]}), str)
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x", "images": [{"media_type": "image/png", "data": "<script>"}]}]}), str)
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x", "images": [{"media_type": "image/png", "data": "A" * (launcher.MAX_IMAGE_B64 + 4)}]}]}), str)
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x", "images": [ok] * (launcher.MAX_CHAT_IMAGES + 1)}]}), str)
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y", "images": [ok]}, {"role": "user", "content": "z"}]}), str)
+        self.assertIsInstance(cm({"messages": [{"role": "user", "content": "x", "images": "nope"}]}), str)
+        merged = cm({"messages": [{"role": "user", "content": "a", "images": [ok]}, {"role": "user", "content": "b", "images": [ok]}]})
+        self.assertEqual(merged, [{"role": "user", "content": "a\n\nb", "images": [ok, ok]}])
 
 
 if __name__ == "__main__":
