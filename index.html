@@ -902,6 +902,12 @@ const APPS = {
   // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod, icon: "icons/aod.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
+  // 음성 기록 (voice-history 저장소, 런처의 /voice/): 말하면 받아써서 대화 이력으로 저장
+  voice: { name: "음성 기록", color: "#c2410c", w: 460, h: 760, mount: mountVoice,
+           glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5"/><path d="M3.3 7.6a4.7 4.7 0 0 0 9.4 0M8 12.3v2"/></svg>` },
+  // 회의 (meeting-app 저장소): 화상회의 · 화면 공유 · 채팅 · 실시간 받아쓰기 · 회의록. 런처가 Node 서버를 켬
+  meet: { name: "회의", color: "#2563eb", w: 1100, h: 720, mount: mountMeet,
+          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="M10.5 7l4-2.3v6.6l-4-2.3"/></svg>` },
   // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic, icon: "icons/aic.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
@@ -1917,6 +1923,103 @@ const PEERS = {
   aic: { sub: "SW 코드 생성", api: "aic", key: "aic_dir",
          dirLabel: "AllInOneCode 폴더 경로 (allinonecode 저장소: web 과 src 폴더가 있는 폴더)", ph: "예: C:\\work\\allinonecode" },
 };
+// 음성 기록: 런처가 /voice/ 로 주는 화면을 창 안에 (마이크 허용). 런처가 폴더를 못 찾았으면 경로를 받음
+function mountVoice(root, opts = {}) {
+  let alive = true;
+  const app = APPS.voice, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">voice-history 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\voice-history" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe src="${url}" allow="microphone; clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/voice/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "음성 기록 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/voice/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ voice_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; };
+}
+
+// 회의: 런처가 회의 서버(Node)를 켜고, 켜지면 창 안에 (카메라 · 마이크 · 화면 공유 허용). 처음 한 번은 라이브러리 받기
+function mountMeet(root, opts = {}) {
+  let alive = true, timer = 0;
+  const app = APPS.meet, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">회의 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">meeting-app 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\meeting-app" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" allow="camera; microphone; display-capture; autoplay; fullscreen; clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="회의를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+  };
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/meet/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.state === "running") return show(s.url);
+    if (!s.found) { st.textContent = "회의 앱 폴더를 찾지 못했습니다"; cfg.hidden = false; return; }
+    if (s.state === "error") {
+      st.textContent = "회의 서버를 켜지 못했습니다";
+      msg.textContent = s.message; msg.hidden = false; retry.hidden = false;
+      log.textContent = s.log || ""; log.hidden = !s.log;
+      return;
+    }
+    if (s.state === "stopped") {
+      const r = await post("/api/meet/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) { st.textContent = "회의 서버를 켜지 못했습니다"; msg.textContent = r.error; msg.hidden = false; retry.hidden = false; return; }
+    }
+    st.textContent = s.message || "회의 서버를 켜는 중…";
+    timer = setTimeout(poll, 800);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; post("/api/meet/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/meet/config", { meet_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "회의는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
 function mountAod(root, opts = {}) { return mountPeer("aod", root, opts); }
 function mountAic(root, opts = {}) { return mountPeer("aic", root, opts); }
 function mountPeer(kind, root, opts = {}) {
@@ -5228,7 +5331,7 @@ Object.entries(APPS).forEach(([id, a]) => {
    - 오른쪽 위 앱 모음: 모든 앱 */
 const Home = {
   KEY: "webdesktop.home.pins",
-  DEFAULT: ["alm", "aod", "aic", "assistant", "aspice", "browser"],
+  DEFAULT: ["alm", "aod", "aic", "assistant", "aspice", "meet", "voice", "browser"],
   MAX: 10,
   el: document.getElementById("home"),
   // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀

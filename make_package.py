@@ -42,8 +42,12 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
     "aod": ("pcb-viewer", ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign"), suite_sync.REPOS["pcb-viewer"][1]),
     "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"), suite_sync.REPOS["allinonecode"][1]),
     "wd": ("webdesktop", (), suite_sync.REPOS["webdesktop"][1]),
+    "voice": ("voice-history", ("voice-history",), suite_sync.REPOS["voice-history"][1]),
+    "meet": ("meeting-app", ("meeting-app",), suite_sync.REPOS["meeting-app"][1]),
 }
-NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src")}
+NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src"),
+         "voice": ("index.html", "recognizer.js"), "meet": ("server/index.js", "public/meeting.html")}
+OPTIONAL = ("voice", "meet")     # 음성 기록 · 회의: 옆에 받아 두었으면 넣고, 없으면 빼고 만듦
 # 프로젝트 폴더에서 넣지 않을 것: 키 · 백업 · 로그 · 임시
 PROJECT_SKIP = ("secrets.json", "*.bak", "*.bak-*", "*.log", "*.tmp", "*-wal", "*-shm", "backups/*", "sessions/*", "__pycache__/*")
 CRLF = (".bat", ".cmd")
@@ -90,13 +94,16 @@ README = """ECU-ALM Suite  ({date})
 """
 
 
-def find(kind: str, given: str | None) -> Path:
+def find(kind: str, given: str | None) -> Path | None:
     names = REPOS[kind][1]
     cands = [Path(given)] if given else [HERE.parent / n for n in names]
     for c in cands:
         if c.is_dir() and all((c / n).exists() for n in NEEDS[kind]):
             return c.resolve()
-    what = {"alm": "ECU ALM (Alm)", "aod": "AllInOneDesign (pcb-viewer, dist/index.html 이 있어야 함 — npm run build)", "aic": "AllInOneCode (allinonecode)"}[kind]
+    if kind in OPTIONAL and not given:
+        return None
+    what = {"alm": "ECU ALM (Alm)", "aod": "AllInOneDesign (pcb-viewer, dist/index.html 이 있어야 함 — npm run build)", "aic": "AllInOneCode (allinonecode)",
+            "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)"}[kind]
     raise SystemExit(f"{what} 폴더를 찾지 못했습니다: {', '.join(str(c) for c in cands)}")
 
 
@@ -174,6 +181,8 @@ def add_project(pack: Pack, name: str, src: Path, tmp: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="웹 데스크톱 + ECU ALM + AllInOneDesign + AllInOneCode 배포 묶음(zip) 만들기")
     ap.add_argument("--alm-dir"); ap.add_argument("--aod-dir"); ap.add_argument("--aic-dir")
+    ap.add_argument("--voice-dir", help="음성 기록(voice-history) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
+    ap.add_argument("--meet-dir", help="회의(meeting-app) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--out", default=str(HERE / "dist"), help="zip 을 둘 폴더 (기본: dist/)")
     ap.add_argument("--project", action="append", default=[], metavar="이름=폴더", help="ECU ALM 프로젝트 폴더를 Alm/projects/<이름>/ 으로 넣기 (여러 번 가능)")
     ap.add_argument("--wheels", help="오프라인 라이브러리 묶음(ecualm-wheels-win64.zip)을 Alm/ 에 넣기")
@@ -182,7 +191,8 @@ def main() -> int:
     ap.add_argument("--notice", action="append", default=[], help="README 의 '주의'에 넣을 문장 (여러 번 가능)")
     a = ap.parse_args()
 
-    dirs = {"wd": HERE, "alm": find("alm", a.alm_dir), "aod": find("aod", a.aod_dir), "aic": find("aic", a.aic_dir)}
+    dirs = {"wd": HERE, "alm": find("alm", a.alm_dir), "aod": find("aod", a.aod_dir), "aic": find("aic", a.aic_dir),
+            "voice": find("voice", a.voice_dir), "meet": find("meet", a.meet_dir)}
     projects = []
     for spec in a.project:
         name, _, path = spec.partition("=")
@@ -198,6 +208,10 @@ def main() -> int:
         pack = Pack(target)
         versions = [f"ECU-ALM Suite  {time.strftime('%Y-%m-%d %H:%M')}", ""]
         for kind, (folder, _, skip) in REPOS.items():
+            if dirs[kind] is None:
+                versions.append(f"{folder:13s} 넣지 않음 (옆 폴더에 없음)")
+                print(f"{folder:13s}  없음 — 빼고 만듦")
+                continue
             files = tracked(dirs[kind], skip)
             for f in files:
                 pack.file(f"{folder}/{f}", dirs[kind] / f)
