@@ -5,6 +5,7 @@ python -m unittest discover -s tests
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import sys
@@ -139,6 +140,41 @@ class NpmOnCompanyNetworkTest(unittest.TestCase):
                 err = launcher.install_meet_libs(d, "node", log)
             self.assertIn("UNABLE_TO_GET_ISSUER_CERT_LOCALLY", err)
             self.assertIn("cafile", err)
+
+
+class NpmTrustedFallbackTest(unittest.TestCase):
+    """회사 인증서를 npm 이 그래도 믿지 못하면 인증서 검사 없이 한 번 더 — 받은 파일을 package-lock.json 의 sha512 로 확인할 수 있을 때만."""
+
+    def run_install(self, lock: dict, outputs: list, strict: str = "") -> tuple:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td); (d / "package-lock.json").write_text(json.dumps(lock))
+            calls = []
+            def fake_run(cmd, cwd, stdout, stderr, env, creationflags):
+                calls.append(cmd)
+                out, ok = outputs[len(calls) - 1]
+                stdout.write(out); stdout.flush()
+                if ok:
+                    (d / "node_modules" / "ws").mkdir(parents=True, exist_ok=True)
+                return mock.Mock(returncode=0 if ok else 1)
+            with open(d / "meeting.log", "w+", encoding="utf-8") as log, mock.patch.object(launcher, "find_npm", return_value="npm"), \
+                    mock.patch.object(launcher.subprocess, "run", side_effect=fake_run), mock.patch.object(launcher, "node_env", return_value={}), \
+                    mock.patch.dict(os.environ, {"ECUALM_NPM_STRICT": strict}):
+                return launcher.install_meet_libs(d, "node", log), calls
+
+    PINNED = {"packages": {"": {}, "node_modules/ws": {"integrity": "sha512-abc"}, "node_modules/x": {"integrity": "sha512-def"}}}
+    CERT = ("npm error code SELF_SIGNED_CERT_IN_CHAIN\n", False)
+
+    def test_retries_without_the_certificate_check_when_every_file_is_pinned(self):
+        err, calls = self.run_install(self.PINNED, [self.CERT, ("added 9 packages\n", True)])
+        self.assertEqual(err, "")
+        self.assertEqual(calls[1], calls[0] + ["--strict-ssl=false"])
+
+    def test_no_retry_when_not_pinned_or_not_a_certificate_error_or_strict(self):
+        loose = {"packages": {"": {}, "node_modules/ws": {"integrity": "sha1-abc"}}}
+        for lock, outputs, strict in ((loose, [self.CERT], ""), (self.PINNED, [("npm error code ETIMEDOUT\n", False)], ""), (self.PINNED, [self.CERT], "1")):
+            err, calls = self.run_install(lock, outputs, strict)
+            self.assertEqual(len(calls), 1, (lock, outputs, strict))
+            self.assertTrue(err)
 
 
 class AlmRestartTest(unittest.TestCase):
