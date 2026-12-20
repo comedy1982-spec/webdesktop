@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -290,16 +291,115 @@ def meet_libs_ok(d: Path) -> bool:
     return (d / "node_modules" / "ws").is_dir()
 
 
+CA_FILE = HERE / "windows-ca.pem"
+
+
+def windows_ca_file() -> Path | None:
+    """Windows 의 신뢰할 수 있는 루트 · 중간 인증서를 PEM 한 파일로 (회사망의 HTTPS 검사 인증서 포함).
+    Node(npm)는 Windows 인증서 저장소를 보지 않으므로, 이 파일을 NODE_EXTRA_CA_CERTS 로 알려 줌. 브라우저 · git 이 믿는 것과 같음."""
+    if not IS_WIN or not hasattr(ssl, "enum_certificates"):
+        return None
+    pems, seen = [], set()
+    for store in ("ROOT", "CA"):
+        try:
+            certs = ssl.enum_certificates(store)
+        except OSError:
+            continue
+        for der, enc, _trust in certs:
+            if enc == "x509_asn" and der not in seen:
+                seen.add(der)
+                pems.append(ssl.DER_cert_to_PEM_cert(der))
+    if not pems:
+        return None
+    try:
+        CA_FILE.write_text("".join(pems), encoding="ascii")
+    except OSError:
+        return None
+    return CA_FILE
+
+
+def windows_proxy() -> str:
+    """Windows 인터넷 설정에 프록시 서버가 적혀 있으면 그 주소 (npm 은 이 설정을 스스로 보지 않음). 자동 구성 스크립트(PAC)만 있으면 빈 값."""
+    if not IS_WIN:
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Internet Settings") as k:
+            if winreg.QueryValueEx(k, "ProxyEnable")[0] != 1:
+                return ""
+            server = str(winreg.QueryValueEx(k, "ProxyServer")[0]).strip()
+    except OSError:
+        return ""
+    return proxy_from_setting(server)
+
+
+def proxy_from_setting(server: str) -> str:
+    """'host:port' 또는 'http=h:p;https=h:p' → 'http://h:p' (https 쪽 우선)."""
+    if "=" in server:
+        parts = dict(p.split("=", 1) for p in server.split(";") if "=" in p)
+        server = parts.get("https") or parts.get("http") or ""
+    server = server.strip()
+    if not server or not re.fullmatch(r"(https?://)?[A-Za-z0-9.\-\[\]:]+(:\d+)?/?", server):
+        return ""
+    return server if "://" in server else "http://" + server
+
+
+def node_env(base: dict | None = None) -> dict:
+    """npm 과 회의 서버를 위한 환경: 회사망 인증서(NODE_EXTRA_CA_CERTS)와 프록시(HTTPS_PROXY). 사용자가 직접 정한 값은 그대로."""
+    env = dict(os.environ if base is None else base)
+    if not env.get("NODE_EXTRA_CA_CERTS"):
+        ca = windows_ca_file()
+        if ca:
+            env["NODE_EXTRA_CA_CERTS"] = str(ca)
+    if not any(env.get(k) for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")):
+        px = windows_proxy()
+        if px:
+            env["HTTPS_PROXY"] = env["HTTP_PROXY"] = px
+    return env
+
+
+NPM_HINTS = (
+    (("SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT", "CERT_", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"),
+     "회사망의 HTTPS 검사 인증서를 npm 이 믿지 못했습니다. 회사 루트 인증서(.pem)를 받아 'npm config set cafile 경로' 로 지정하거나 IT 에 npm 레지스트리 허용을 요청하세요."),
+    (("ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH"),
+     "npm 레지스트리(registry.npmjs.org)에 연결하지 못했습니다. 프록시가 필요하면 'npm config set proxy http://주소:포트' 와 'npm config set https-proxy http://주소:포트' 를 설정하세요."),
+    (("E401", "E403", "E407"), "npm 레지스트리가 접근을 거부했습니다 (회사 프록시 인증 또는 차단). IT 에 registry.npmjs.org 허용이나 사내 npm 저장소 주소를 문의하세요."),
+    (("EPERM", "EBUSY", "EACCES"), "파일이 사용 중이라 쓰지 못했습니다. 회의 창과 웹 데스크톱을 닫고 다시 실행하세요."),
+)
+
+
+def npm_error(log_text: str) -> str:
+    """npm 로그에서 오류 코드를 찾아 한 줄 설명 (모르면 빈 값)."""
+    m = re.findall(r"npm (?:error|ERR!) code (\S+)", log_text) or re.findall(r"\b(E[A-Z0-9_]{3,}|[A-Z_]*CERT[A-Z_]*)\b", log_text)
+    code = m[-1] if m else ""
+    for keys, hint in NPM_HINTS:
+        if code and any(code.startswith(k) or k in code for k in keys):
+            return f"[{code}] {hint}"
+    return f"[{code}]" if code else ""
+
+
 def install_meet_libs(d: Path, node: str, log) -> str:
-    """회의 앱 라이브러리 받기 (npm ci, 개발용 제외). 되면 "", 안 되면 이유."""
+    """회의 앱 라이브러리 받기 (npm ci, 개발용 제외). 되면 "", 안 되면 이유 (npm 오류 코드와 할 일)."""
     npm = find_npm(node)
     if not npm:
         return "npm 을 찾을 수 없습니다. Node.js 를 다시 설치하세요."
     cmd = [npm, "ci" if (d / "package-lock.json").is_file() else "install", "--omit=dev", "--no-audit", "--no-fund"]
-    log.write(f"[launcher] {' '.join(cmd[1:])}  ({d})\n"); log.flush()
-    r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+    env = node_env()
+    log.write(f"[launcher] {' '.join(cmd[1:])}  ({d})\n"
+              f"[launcher] 인증서: {env.get('NODE_EXTRA_CA_CERTS', '-')}  프록시: {env.get('HTTPS_PROXY') or env.get('https_proxy') or '-'}\n")
+    log.flush()
+    start = log.tell() if hasattr(log, "tell") else 0
+    r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
     if r.returncode != 0 or not meet_libs_ok(d):
-        return "라이브러리를 받지 못했습니다 (npm). 회사망이면 npm 프록시 · 인증서 설정을 확인하세요. 로그: meeting.log"
+        text = ""
+        try:
+            log.flush()
+            with open(log.name, encoding="utf-8", errors="replace") as f:
+                f.seek(start); text = f.read()
+        except (OSError, AttributeError, ValueError):
+            pass
+        why = npm_error(text)
+        return "회의 앱 라이브러리를 받지 못했습니다 (npm). " + (why or "회사망이면 npm 프록시 · 인증서 설정을 확인하세요.") + f" 로그: {Path(getattr(log, 'name', 'meeting.log')).name}"
     return ""
 
 
@@ -384,7 +484,7 @@ class MeetManager:
                         return self._set("error", err)
             self._set("starting", "회의 서버를 켜는 중…")
             log = open(MEET_LOG, "a", encoding="utf-8", errors="replace")
-            env = {**os.environ, "PORT": str(self.port), "HOST": "127.0.0.1",
+            env = {**node_env(), "PORT": str(self.port), "HOST": "127.0.0.1",
                    "FRAME_ANCESTORS": f"'self' http://localhost:{self.desktop_port} http://127.0.0.1:{self.desktop_port}"}
             self.proc = subprocess.Popen([node, "server/index.js"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             for _ in range(60):

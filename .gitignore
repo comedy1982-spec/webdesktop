@@ -5,3 +5,4 @@ launcher.json
 __pycache__/
 vendor/
 dist/
+windows-ca.pem

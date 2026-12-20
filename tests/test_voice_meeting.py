@@ -92,6 +92,55 @@ http.createServer((q, s) => { s.end(JSON.stringify(env)); }).listen(Number(proce
                 self.assertFalse(m.status()["started_here"])
 
 
+class NpmOnCompanyNetworkTest(unittest.TestCase):
+    """npm 이 회사망에서: Windows 가 믿는 인증서와 Windows 프록시 설정을 Node 에 알리고, 실패하면 npm 오류 코드로 할 일을 말함."""
+
+    def test_proxy_setting_forms(self):
+        self.assertEqual(launcher.proxy_from_setting("proxy.example.com:8080"), "http://proxy.example.com:8080")
+        self.assertEqual(launcher.proxy_from_setting("http=p1.example.com:80;https=p2.example.com:8443"), "http://p2.example.com:8443")
+        self.assertEqual(launcher.proxy_from_setting("http=p1.example.com:80"), "http://p1.example.com:80")
+        for bad in ("", "ftp=x:1", "a b:80", "proxy:80\nX"):
+            self.assertEqual(launcher.proxy_from_setting(bad), "", bad)
+
+    def test_env_keeps_what_the_user_set_and_fills_the_rest(self):
+        with mock.patch.object(launcher, "windows_ca_file", return_value=Path("C:/suite/webdesktop/windows-ca.pem")), \
+             mock.patch.object(launcher, "windows_proxy", return_value="http://proxy.example.com:8080"):
+            env = launcher.node_env({"PATH": "x"})
+            self.assertEqual(env["NODE_EXTRA_CA_CERTS"], str(Path("C:/suite/webdesktop/windows-ca.pem")))
+            self.assertEqual(env["HTTPS_PROXY"], "http://proxy.example.com:8080")
+            env = launcher.node_env({"NODE_EXTRA_CA_CERTS": "mine.pem", "https_proxy": "http://mine:1"})
+            self.assertEqual(env["NODE_EXTRA_CA_CERTS"], "mine.pem"); self.assertNotIn("HTTPS_PROXY", env)
+
+    def test_windows_store_to_pem(self):
+        import ssl
+        der = b"\x30\x03\x02\x01\x01"                                     # any bytes: only wrapped as PEM
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(launcher, "IS_WIN", True), \
+                mock.patch.object(launcher, "CA_FILE", Path(td) / "windows-ca.pem"), \
+                mock.patch.object(ssl, "enum_certificates", create=True, side_effect=lambda store: [(der, "x509_asn", True), (b"x", "pkcs_7_asn", True)]):
+            f = launcher.windows_ca_file()
+            self.assertEqual(f.read_text().count("BEGIN CERTIFICATE"), 1)          # ROOT and CA hold the same one: written once
+
+    def test_npm_error_codes_say_what_to_do(self):
+        self.assertIn("cafile", launcher.npm_error("npm error code SELF_SIGNED_CERT_IN_CHAIN\nnpm error errno SELF_SIGNED_CERT_IN_CHAIN"))
+        self.assertIn("https-proxy", launcher.npm_error("npm ERR! code ETIMEDOUT"))
+        self.assertIn("E403", launcher.npm_error("npm error code E403\nnpm error 403 Forbidden"))
+        self.assertIn("닫고", launcher.npm_error("npm error code EBUSY"))
+        self.assertEqual(launcher.npm_error("all fine"), "")
+
+    def test_install_reports_the_code(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td); (d / "package-lock.json").write_text("{}")
+            logf = d / "meeting.log"
+            def fake_run(cmd, cwd, stdout, stderr, env, creationflags):
+                stdout.write("npm error code UNABLE_TO_GET_ISSUER_CERT_LOCALLY\n"); stdout.flush()
+                return mock.Mock(returncode=1)
+            with open(logf, "w+", encoding="utf-8") as log, mock.patch.object(launcher, "find_npm", return_value="npm"), \
+                    mock.patch.object(launcher.subprocess, "run", side_effect=fake_run), mock.patch.object(launcher, "node_env", return_value={}):
+                err = launcher.install_meet_libs(d, "node", log)
+            self.assertIn("UNABLE_TO_GET_ISSUER_CERT_LOCALLY", err)
+            self.assertIn("cafile", err)
+
+
 class AlmRestartTest(unittest.TestCase):
     """ECU ALM 의 '서버를 다시 시작하세요' 띠의 [다시 시작] → /api/alm/restart."""
 
