@@ -22,9 +22,12 @@ echo.
 where winget >nul 2>&1
 if errorlevel 1 goto no_python
 
+rem get_suite.bat sets ECUALM_AUTO_INSTALL=1: install without asking
+if "%ECUALM_AUTO_INSTALL%"=="1" goto py_install
 choice /c YN /m "  Install Python 3.12 now (winget, current user only)"
 if errorlevel 2 goto no_python
 
+:py_install
 echo.
 echo  Installing Python 3.12 ... (this can take a few minutes)
 rem "--source winget": without it winget also asks the Microsoft Store source, which fails on networks

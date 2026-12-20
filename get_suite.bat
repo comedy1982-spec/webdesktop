@@ -9,9 +9,12 @@ rem
 rem    get_suite.bat             into %USERPROFILE%\ECU-ALM-Suite
 rem    get_suite.bat "D:\Work\Suite"
 rem
-rem  Needs Git, signed in to GitHub (private repositories: a sign-in
-rem  window opens the first time).  Python is not downloaded: the one
-rem  on this PC is used, or the python\ folder a setup file put there.
+rem  What the programs need is installed on the way (winget, when
+rem  missing): Git, Python 3.12 (current user), Node.js LTS (for the
+rem  meeting app; a permission window may appear), then the libraries
+rem  (ECU ALM's Python libraries, the meeting app's npm packages).
+rem  Set ECUALM_AUTO_INSTALL=0 to be asked first instead.
+rem  GitHub sign-in: a window opens the first time (private repositories).
 rem  A folder unpacked from the setup file is switched to git in
 rem  place: projects, accounts and settings stay.
 rem ---------------------------------------------------------------
@@ -19,6 +22,7 @@ set "BASE=https://github.com/comedy1982-spec"
 if defined ECUALM_GIT_BASE set "BASE=%ECUALM_GIT_BASE%"
 set "GIT=git"
 if defined ECUALM_GIT set "GIT=%ECUALM_GIT%"
+if not defined ECUALM_AUTO_INSTALL set "ECUALM_AUTO_INSTALL=1"
 
 if /i "%~1"=="--from-temp" goto from_temp
 rem Inside the webdesktop folder this file may be replaced by the update: run a copy.
@@ -39,8 +43,23 @@ set "ROOT=%~f2"
 echo.
 echo  ECU-ALM Suite  -  %ROOT%
 echo.
-"%GIT%" --version >nul 2>nul
+call :find_git
+if defined GITOK goto git_ready
+if not "%ECUALM_AUTO_INSTALL%"=="1" goto no_git
+where winget >nul 2>&1
 if errorlevel 1 goto no_git
+echo  Git was not found. Installing Git ... (winget)
+winget install -e --id Git.Git --source winget --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity
+call :find_git
+if defined GITOK goto git_ready
+echo  Trying the all-users installer (a permission window may appear) ...
+winget install -e --id Git.Git --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+call :find_git
+if not defined GITOK goto no_git
+
+:git_ready
+rem The update program (Python) uses the same git, also one installed just now and not on PATH yet.
+set "ECUALM_GIT=%GIT%"
 if not exist "%ROOT%" mkdir "%ROOT%"
 set "WD=%ROOT%\webdesktop"
 if exist "%WD%\suite_sync.py" goto sync
@@ -73,8 +92,16 @@ if /i "%ECUALM_NO_START%"=="1" exit /b 0
 call "%ROOT%\Start.bat"
 exit /b
 
+:find_git
+set "GITOK="
+"%GIT%" --version >nul 2>nul
+if not errorlevel 1 set "GITOK=1"
+if defined GITOK exit /b 0
+for %%g in ("%ProgramFiles%\Git\cmd\git.exe" "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" "%ProgramFiles(x86)%\Git\cmd\git.exe") do if not defined GITOK if exist "%%~g" set "GIT=%%~g"& set "GITOK=1"
+exit /b 0
+
 :no_git
-echo  [!] Git was not found.
+echo  [!] Git was not found and could not be installed.
 echo      Install it from https://git-scm.com/download/win and run this file again.
 echo      Or in a command prompt:  winget install -e --id Git.Git --source winget
 pause
@@ -89,8 +116,8 @@ exit /b 1
 
 :sync_failed
 echo.
-echo  [!] Not everything could be updated (see the lines marked [!] above).
-echo      If Python was not found, install it or use the setup file once, then run this file again.
+echo  [!] Not everything could be updated or installed (see the lines marked [!] above).
+echo      Fix that and run this file again; what is already done is kept.
 echo      What was already there still works:  "%ROOT%\Start.bat"
 pause
 exit /b 1

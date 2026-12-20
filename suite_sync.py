@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import re
 import subprocess
 import sys
@@ -224,6 +225,71 @@ def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
     return ok
 
 
+# ---------------------------------------------------------------- 필요한 프로그램 · 라이브러리 (받은 뒤)
+NODE_WINGET = ["winget", "install", "-e", "--id", "OpenJS.NodeJS.LTS", "--source", "winget",
+               "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
+
+
+def node_ok(node: str) -> bool:
+    import launcher
+    return bool(node) and launcher.node_version(node) >= 20
+
+
+def prepare(root: Path, auto: bool, log=print, run=subprocess.run) -> bool:
+    """받은 프로그램이 돌아가게: ECU ALM 의 Python 라이브러리(.venv), 회의 앱의 Node.js 20+ 와 라이브러리(npm ci).
+    auto 이면 없는 Node.js 를 winget 으로 설치 (get_suite.bat 이 ECUALM_AUTO_INSTALL=1 로 켬). 못 한 것은 [!] 로 알리고 False."""
+    sys.path.insert(0, str(root / "webdesktop"))
+    try:
+        import launcher
+    except Exception as e:  # noqa: BLE001 - webdesktop 을 받지 못했으면 할 수 없음
+        log(f"  {'준비':13s} [!] 런처를 불러오지 못함: {e}")
+        return False
+    ok = True
+    alm = root / "Alm"
+    if launcher.is_alm_dir(alm):
+        if launcher.bundled_python(alm):
+            log(f"  {'ECU ALM 준비':13s} 묶음에 든 Python 을 씀 (설치 없음)")
+        else:
+            py = alm / ".venv" / ("Scripts/python.exe" if launcher.IS_WIN else "bin/python")
+            if py.is_file() and launcher.alm_libs_ok(alm, py):
+                log(f"  {'ECU ALM 준비':13s} 라이브러리 그대로")
+            else:
+                log(f"  {'ECU ALM 준비':13s} 라이브러리 설치 중… (처음 한 번, 몇 분)")
+                msgs = []
+                with open(launcher.LOG, "w", encoding="utf-8", errors="replace") as f:
+                    done = launcher.prepare_alm(alm, py, f, lambda st, m: msgs.append((st, m)))
+                if done:
+                    log(f"  {'':13s} 라이브러리 설치함")
+                else:
+                    ok = False
+                    log(f"  {'':13s} [!] {msgs[-1][1] if msgs else '설치하지 못함'} (로그: webdesktop\\alm.log)")
+    meet = root / "meeting-app"
+    if launcher.is_meet_dir(meet):
+        node = launcher.find_node()
+        if not node_ok(node) and auto and launcher.IS_WIN and shutil.which("winget"):
+            log(f"  {'회의 준비':13s} Node.js LTS 설치 중… (winget, 관리자 확인 창이 뜰 수 있음)")
+            r = run(NODE_WINGET)
+            node = launcher.find_node()
+            if not node_ok(node):
+                log(f"  {'':13s} [!] Node.js 를 설치하지 못함 (winget 코드 {getattr(r, 'returncode', '?')})")
+        if not node_ok(node):
+            ok = False
+            log(f"  {'회의 준비':13s} [!] Node.js 20 이상이 없어 회의는 쓸 수 없습니다. 설치: "
+                + (" ".join(NODE_WINGET[:7]) if launcher.IS_WIN else "https://nodejs.org"))
+        elif launcher.meet_libs_ok(meet):
+            log(f"  {'회의 준비':13s} Node.js · 라이브러리 그대로")
+        else:
+            log(f"  {'회의 준비':13s} 라이브러리 받는 중… (npm)")
+            with open(launcher.MEET_LOG, "w", encoding="utf-8", errors="replace") as f:
+                err = launcher.install_meet_libs(meet, node, f)
+            if err:
+                ok = False
+                log(f"  {'':13s} [!] {err}")
+            else:
+                log(f"  {'':13s} 라이브러리 받음")
+    return ok
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -233,7 +299,10 @@ def main() -> int:
     root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
     print(f"ECU-ALM Suite: {root}")
     ok = sync(root)
-    print("끝났습니다." if ok else "끝났지만 [!] 표시된 저장소는 그대로입니다 (나머지는 최신).")
+    if "--no-prepare" not in sys.argv:
+        print("필요한 프로그램 · 라이브러리:")
+        ok = prepare(root, os.environ.get("ECUALM_AUTO_INSTALL") == "1") and ok
+    print("끝났습니다." if ok else "끝났지만 [!] 표시된 것은 하지 못했습니다 (나머지는 최신 · 준비됨).")
     return 0 if ok else 1
 
 

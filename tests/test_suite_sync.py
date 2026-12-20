@@ -176,6 +176,43 @@ class SyncTest(unittest.TestCase):
             self.assertTrue(t.sync(), t.lines)
             self.assertEqual((t.root / "Alm/projects/DADU/alm.json").read_text(), "{mine}")
 
+    def test_prepare_installs_what_the_programs_need(self):
+        """After getting: ECU ALM's libraries, Node.js (winget, only when auto) and the meeting app's npm packages."""
+        from unittest import mock
+        sys.path.insert(0, str(ROOT))
+        import launcher
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "Alm" / "ecualm").mkdir(parents=True); (root / "Alm" / "ecualm" / "__init__.py").write_text(""); (root / "Alm" / "pyproject.toml").write_text("")
+            for f in ("server/index.js", "public/meeting.html", "package.json"):
+                (root / "meeting-app" / f).parent.mkdir(parents=True, exist_ok=True); (root / "meeting-app" / f).write_text("")
+            calls, nodes = [], [""]
+            fake_node = lambda: nodes[-1]                                     # noqa: E731
+            def fake_run(cmd, **kw):
+                calls.append(cmd); nodes.append("C:/Program Files/nodejs/node.exe")
+                return subprocess.CompletedProcess(cmd, 0)
+            patches = [mock.patch.object(launcher, "LOG", root / "alm.log"), mock.patch.object(launcher, "MEET_LOG", root / "meeting.log"),
+                       mock.patch.object(launcher, "bundled_python", return_value=False), mock.patch.object(launcher, "alm_libs_ok", return_value=False),
+                       mock.patch.object(launcher, "prepare_alm", return_value=True), mock.patch.object(launcher, "find_node", side_effect=fake_node),
+                       mock.patch.object(launcher, "node_version", side_effect=lambda n: 22 if n else 0),
+                       mock.patch.object(launcher, "install_meet_libs", return_value=""), mock.patch.object(launcher, "IS_WIN", True),
+                       mock.patch.object(suite_sync.shutil, "which", return_value="winget")]
+            for p in patches:
+                p.start(); self.addCleanup(p.stop)
+            out = []
+            self.assertFalse(suite_sync.prepare(root, auto=False, log=out.append, run=fake_run))       # asked not to install: says how, installs nothing
+            self.assertEqual(calls, [])
+            self.assertTrue(any("Node.js 20" in x and "OpenJS.NodeJS.LTS" in x for x in out), out)
+            self.assertEqual(launcher.prepare_alm.call_count, 1)
+            out = []
+            self.assertTrue(suite_sync.prepare(root, auto=True, log=out.append, run=fake_run), out)
+            self.assertEqual(calls, [suite_sync.NODE_WINGET])
+            self.assertIn("--source", calls[0]); self.assertEqual(calls[0][calls[0].index("--source") + 1], "winget")
+            launcher.install_meet_libs.assert_called_once()
+            self.assertTrue(any("라이브러리 받음" in x for x in out), out)
+            launcher.prepare_alm.return_value = False
+            self.assertFalse(suite_sync.prepare(root, auto=True, log=out.append, run=fake_run))       # a failed install is reported
+
     def test_no_git(self):
         with tempfile.TemporaryDirectory() as td:
             out = []
@@ -192,7 +229,12 @@ class SyncTest(unittest.TestCase):
         self.assertLess(text.index('copy /y "%~f0" "%TEMP%\\ecualm_get_suite.bat"'), text.index(':sync'))   # inside the repo: run a copy
         self.assertIn('call "%WD%\\start_web_desktop.bat" --sync', text)
         self.assertLess(text.index('"%GIT%" -C "%WD%" pull -q --ff-only origin main'), text.index('call "%WD%\\start_web_desktop.bat" --sync'))   # a broken updater can still be replaced
+        self.assertIn('if not defined ECUALM_AUTO_INSTALL set "ECUALM_AUTO_INSTALL=1"', text)        # installs what is missing on the way
+        self.assertIn("winget install -e --id Git.Git --source winget --scope user", text)
+        self.assertLess(text.index(":git_ready"), text.index('"%GIT%" clone'))
+        self.assertIn('set "ECUALM_GIT=%GIT%"', text)                                                   # git installed just now: not on PATH yet
         start = (ROOT / "start_web_desktop.bat").read_bytes().decode("utf-8")
+        self.assertLess(start.index('if "%ECUALM_AUTO_INSTALL%"=="1" goto py_install'), start.index("choice /c YN"))
         self.assertIn('if /i "%~1"=="--sync" "%PY%" "%~dp0suite_sync.py" "%~dp0.." & exit /b', start)       # one line: the file may be replaced under it
         self.assertEqual(suite_sync.sparse_patterns(("tests/*", "build_exe.py")), "/*\n!/tests/\n!/build_exe.py\n")
         for f in ("suite_sync.py", "launcher.py"):                                          # these run on the PC's own Python, 3.9 and up
