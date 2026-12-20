@@ -73,19 +73,72 @@ def must(r: subprocess.CompletedProcess, what: str) -> None:
         raise Failed(f"{what}: {' / '.join(lines[-3:]) if lines else r.returncode}")
 
 
-def set_sparse(git: Git, d: Path, skip: tuple) -> None:
+def set_sparse(git: Git, d: Path, skip: tuple) -> bool:
+    """빼는 목록을 git 에 알림. 목록이 바뀌었으면 True (그때만 작업 폴더에 다시 적용)."""
     must(git.run("config", "core.sparseCheckout", "true", cwd=d), "설정")
+    # 빼는 폴더에 이 PC 의 파일(projects 의 프로젝트 등)이 있어도 git 이 그것을 자기 것으로 여기지 않게 (git 2.37+)
+    git.run("config", "sparse.expectFilesOutsideOfPatterns", "true", cwd=d)
     info = Path(git.out("rev-parse", "--git-dir", cwd=d) or ".git")
     info = (info if info.is_absolute() else d / info) / "info"
     info.mkdir(parents=True, exist_ok=True)
-    (info / "sparse-checkout").write_bytes(sparse_patterns(skip).encode("utf-8"))      # bytes: LF as written, on any Python (the text call takes no line-end option before 3.10)
+    f, want = info / "sparse-checkout", sparse_patterns(skip).encode("utf-8")
+    old = f.read_bytes() if f.is_file() else b""
+    f.write_bytes(want)      # bytes: LF as written, on any Python (the text call takes no line-end option before 3.10)
+    # 예전 판이 남긴 상태도 바로잡음: 빼는 폴더의 항목은 git 이 작업 폴더를 보지 않게 (skip-worktree)
+    dirs = [p[:-2] for p in skip if p.endswith("/*")]
+    if dirs and git.run("rev-parse", "-q", "--verify", "HEAD", cwd=d).returncode == 0:
+        r = subprocess.run([git.exe, "ls-files", "-z", "--", *dirs], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode == 0 and r.stdout:
+            subprocess.run([git.exe, "update-index", "-z", "--skip-worktree", "--stdin"], cwd=d, input=r.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return old != want
+
+
+def keeps_outside(git: Git) -> bool:
+    """git 이 2.37 이상인가 (sparse.expectFilesOutsideOfPatterns 를 앎). 아니면 빼는 폴더를 잠깐 옆으로 치우는 옛 방식."""
+    m = re.search(r"(\d+)\.(\d+)", git.out("--version", cwd=Path.cwd()))
+    return bool(m) and (int(m.group(1)), int(m.group(2))) >= (2, 37)
 
 
 ASIDE = "ecualm-aside.txt"      # .git 안: 잠깐 옆으로 치워 둔 폴더 목록 (중간에 꺼져도 다음 실행 때 되돌림)
 KEEP = ".ecualm-keep"
 
 
+KEPT = "ecualm-kept.txt"        # .git 안: 원격에서 지워지는 파일의 이 PC 사본 목록 (복사본, 원본은 그 자리에 그대로)
+
+
+class keep_deleted:
+    """빼는 폴더 안의 파일을 원격이 지우는 경우에만, 이 PC 에 있는 그 파일을 복사해 두었다가 사라졌으면 되돌림.
+    옮기지 않고 복사하므로 ECU ALM 이 켜져 있어(파일을 쓰는 중이어도) 막히지 않음."""
+
+    def __init__(self, git: Git, d: Path, skip: tuple) -> None:
+        dirs = [p[:-2] for p in skip if p.endswith("/*")]
+        out = git.out("diff", "--no-renames", "--name-only", "--diff-filter=D", "HEAD", "FETCH_HEAD", "--", *dirs, cwd=d) if dirs else ""
+        self.d, self.paths = d, [p for p in out.splitlines() if p and (d / p).is_file()]
+
+    def __enter__(self) -> None:
+        put_back(self.d)
+        if not self.paths:
+            return
+        (self.d / ".git" / KEPT).write_text("\n".join(self.paths) + "\n", encoding="utf-8")
+        for rel in self.paths:
+            shutil.copy2(self.d / rel, self.d / (rel + KEEP))
+
+    def __exit__(self, *exc) -> None:
+        put_back(self.d)
+
+
 def put_back(d: Path) -> None:
+    kept = d / ".git" / KEPT
+    if kept.is_file():
+        for rel in kept.read_text(encoding="utf-8").splitlines():
+            tmp, orig = d / (rel + KEEP), d / rel
+            if tmp.is_file():
+                if orig.exists():
+                    tmp.unlink()              # 그대로 남아 있으면 사본만 지움
+                else:
+                    orig.parent.mkdir(parents=True, exist_ok=True)
+                    tmp.rename(orig)
+        kept.unlink()
     rec = d / ".git" / ASIDE
     if not rec.is_file():
         return
@@ -142,8 +195,11 @@ def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
         git.run("config", "remote.origin.partialclonefilter", "blob:none", cwd=d)
         set_sparse(git, d, skip)
         must(git.run("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", BRANCH, cwd=d), "받기 실패 (네트워크 · GitHub 로그인 · 저장소 권한 확인)")
-        with set_aside(d, skip):
+        if keeps_outside(git):
             must(git.run("checkout", "-q", "-f", "-B", BRANCH, "FETCH_HEAD", cwd=d), "풀기 실패")
+        else:
+            with set_aside(d, skip):
+                must(git.run("checkout", "-q", "-f", "-B", BRANCH, "FETCH_HEAD", cwd=d), "풀기 실패")
         return ("받음 " if fresh else "git 으로 받는 폴더로 바꿈 (프로그램 파일만 새로) ") + git.out("log", "-1", "--format=%h %cs %s", cwd=d)[:70]
     if git.out("rev-parse", "--is-shallow-repository", cwd=d) != "true":
         branch = git.out("rev-parse", "--abbrev-ref", "HEAD", cwd=d)
@@ -156,13 +212,15 @@ def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
     if git.out("remote", "get-url", "origin", cwd=d) != url and base != BASE:
         must(git.run("remote", "set-url", "origin", url, cwd=d), "git remote")
     put_back(d)
-    set_sparse(git, d, skip)
+    patterns_changed = set_sparse(git, d, skip)
     old = git.out("rev-parse", "--short", "HEAD", cwd=d)
     must(git.run("fetch", "-q", "--depth", "1", "origin", BRANCH, cwd=d), "받기 실패 (네트워크 · GitHub 로그인 · 저장소 권한 확인)")
     if git.out("rev-parse", "HEAD", cwd=d) == git.out("rev-parse", "FETCH_HEAD", cwd=d):
         return "최신 " + old                                                             # 바뀐 것이 없으면 아무것도 건드리지 않음 (실행 중이어도 됨)
-    with set_aside(d, skip):
-        git.run("read-tree", "-mu", "HEAD", cwd=d)                                      # 빼는 목록을 반영 (치워 둔 폴더는 git 이 '없는 것'으로 둠)
+    legacy = not keeps_outside(git)
+    with (set_aside(d, skip) if legacy else keep_deleted(git, d, skip)):
+        if patterns_changed or legacy:
+            git.run("read-tree", "-mu", "HEAD", cwd=d)                                  # 빼는 목록이 바뀌었으면 작업 폴더에 반영
         if git.run("reset", "-q", "--keep", "FETCH_HEAD", cwd=d).returncode != 0:
             changed = git.out("diff", "--name-only", "HEAD", cwd=d).splitlines()
             raise Failed("직접 고친 파일이 원격에서도 바뀌어 그대로 둠: " + ", ".join(changed[:5]) + (" …" if len(changed) > 5 else ""))
