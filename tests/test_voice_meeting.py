@@ -92,6 +92,34 @@ http.createServer((q, s) => { s.end(JSON.stringify(env)); }).listen(Number(proce
                 self.assertFalse(m.status()["started_here"])
 
 
+class AlmRestartTest(unittest.TestCase):
+    """ECU ALM 의 '서버를 다시 시작하세요' 띠의 [다시 시작] → /api/alm/restart."""
+
+    def test_restarts_only_what_this_launcher_started(self):
+        m = launcher.AlmManager(Path("/nowhere"), free_port())
+        calls = []
+        with mock.patch.object(m, "start", side_effect=lambda: calls.append("start") or {"ok": True}), \
+             mock.patch.object(m, "stop", side_effect=lambda: calls.append("stop") or {"ok": True}):
+            with mock.patch.object(m, "port_open", return_value=True):
+                r = m.restart()                                       # someone else's ECU ALM on the port: left alone
+            self.assertFalse(r["ok"]); self.assertIn("직접 켠", r["error"]); self.assertEqual(calls, [])
+            with mock.patch.object(m, "port_open", return_value=False):
+                self.assertTrue(m.restart()["ok"])                    # nothing running: just start
+            self.assertEqual(calls, ["start"])
+            m.proc = mock.Mock(); m.proc.poll.return_value = None     # started here: stop, then start
+            calls.clear()
+            with mock.patch.object(m, "port_open", return_value=False):
+                self.assertTrue(m.restart()["ok"])
+            self.assertEqual(calls, ["stop", "start"])
+
+    def test_route_needs_sign_in_and_the_desktop_reloads_the_alm_windows(self):
+        src = (Path(__file__).resolve().parent.parent / "launcher.py").read_text(encoding="utf-8")
+        self.assertIn('if path in ("/api/alm/stop", "/api/alm/restart", ', src)
+        html = (Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
+        self.assertIn('if (d.type === "alm.restart") return AlmRestart.run(st);', html)
+        self.assertIn('x.frame.src = x.frame.src', html)
+
+
 class RoutesAndAppsTest(unittest.TestCase):
     def test_desktop_has_both_apps_and_the_launcher_routes(self):
         html = (Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
