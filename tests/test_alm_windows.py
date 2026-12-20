@@ -80,7 +80,9 @@ class AlmWindows(unittest.TestCase):
         mount = HTML[HTML.index("function mountFrame("):HTML.index("function mountAlm(")]
         self.assertIn('Bridge.attach(opts.pid, "almwin", fr, opts.bridge)', mount)
         self.assertLess(mount.index("Bridge.attach"), mount.index("fr.src ="))   # tied before it loads, so it gets hello
-        self.assertTrue(re.search(r"\.win\.tinted \.titlebar \{ background: var\(--tint\)", HTML))
+        # the stage colour is a band along the top of the title bar, with the stage on a chip (text keeps its contrast in light and dark)
+        self.assertTrue(re.search(r"\.win\.tinted\.active \.titlebar \{[^}]*box-shadow: inset 0 3px 0 var\(--tint\)", HTML))
+        self.assertIn('chip.textContent = g && /^((SYS|SWE|HWE|VAL)\\.\\d|SUP|MAN)$/.test(g.label) ? g.label : "";', set_title)
 
 
 if __name__ == "__main__":
