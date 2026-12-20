@@ -630,6 +630,23 @@ class AlmManager:
         self._set("stopped", "")
         return {"ok": True}
 
+    def restart(self) -> dict:
+        """이 런처가 켠 ECU ALM 을 끄고 다시 켬 (프로그램 파일이 바뀐 뒤 새 코드로). 끄기는 바로, 켜기는 뒤에서 (start)."""
+        with self.lock:
+            mine = bool(self.proc and self.proc.poll() is None)
+        if not mine:
+            if self.port_open():
+                return {"ok": False, "error": "이 웹 데스크톱이 켠 ECU ALM 이 아닙니다. 직접 켠 ECU ALM 명령 창(검은 창)을 닫으면 웹 데스크톱이 다시 켭니다."}
+            return self.start()
+        r = self.stop()
+        if not r.get("ok"):
+            return r
+        for _ in range(20):                                # 포트가 풀릴 때까지 (Windows 는 잠깐 걸림)
+            if not self.port_open():
+                break
+            time.sleep(0.25)
+        return self.start()
+
     def set_dir(self, path: str) -> dict:
         p = Path(path.strip().strip('"')).expanduser()
         if not is_alm_dir(p):
@@ -1477,10 +1494,12 @@ class Handler(SimpleHTTPRequestHandler):
             data = {}
         if path == "/api/alm/start":
             return self._json(self.alm.start())
-        if path in ("/api/alm/stop", "/api/llm/config", "/api/llm/chat") and self._login_needed():
+        if path in ("/api/alm/stop", "/api/alm/restart", "/api/llm/config", "/api/llm/chat") and self._login_needed():
             return self._need_login()      # AI 키 · AI 사용 · ECU ALM 끄기는 로그인한 사람만
         if path == "/api/alm/stop":
             return self._json(self.alm.stop())
+        if path == "/api/alm/restart":
+            return self._json(self.alm.restart())
         if path == "/api/alm/config":
             return self._json(self.alm.set_dir(str(data.get("alm_dir", ""))))
         if path == "/api/aod/config":
