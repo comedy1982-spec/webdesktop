@@ -104,6 +104,15 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - `Setup.exe "D:\Work"` 는 `D:\Work\ECU-ALM-Suite` 에, `/Y` 는 묻지 않고, `/S` 는 묻지도 실행하지도 않고 풀기만 합니다. 레지스트리를 쓰지 않으므로 지울 때는 폴더와 바로가기만 삭제합니다.
 - 서명되지 않은 실행 파일이라 처음 실행할 때 Windows 가 "PC 보호" 경고를 띄웁니다(추가 정보 → 실행). 사내에 돌릴 때는 코드 서명을 권합니다. 실행 파일은 zip 이기도 해서 7-Zip 으로 열어 직접 풀 수도 있습니다.
 
+## 음성 기록 · 회의
+
+- **음성 기록** (voice-history 저장소): 말하면 받아써서 대화 이력으로 저장합니다. 런처가 `/voice/` 로 화면을 주고, 창 안에서 마이크를 씁니다(Chrome · Edge). 기록은 이 PC 브라우저에 저장됩니다. 브라우저 음성인식은 소리를 브라우저 회사의 서버로 보냅니다.
+- **회의** (meeting-app 저장소): 화상회의 · 화면 공유 · 채팅 · 실시간 받아쓰기 · 회의록. Node.js 서버라서 회의 창을 처음 열 때 런처가 `http://localhost:8780` 에 켜고, 처음 한 번은 npm 으로 라이브러리(ws 등)를 받습니다. 런처를 끄면 같이 꺼집니다. 데이터는 `meeting-app\data` 에 남습니다.
+  - Node.js 20 이상이 필요합니다. 없으면 창에 설치 명령이 나옵니다 (Windows: `winget install -e --id OpenJS.NodeJS.LTS --source winget`).
+  - 이 PC 에서만 들어오게(127.0.0.1) 켭니다. 다른 PC 와 회의하려면 HTTPS 와 TURN 이 필요합니다 (meeting-app 의 README).
+  - 회의 계정은 회의 앱의 계정입니다(ECU ALM 계정과 따로).
+- 두 저장소 모두 `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 최신으로 받습니다. 폴더는 `ECU-ALM-Suite\voice-history`, `ECU-ALM-Suite\meeting-app` 입니다. 다른 곳에 있으면 `--voice-dir` · `--meet-dir` 또는 창에서 폴더를 지정합니다.
+
 ## 창 · 작업 표시줄 · 좁은 화면
 
 - **밝기**: 창 테두리 · 제목 표시줄 · 작업 표시줄 · 메뉴 · 찾기가 [화면] 단추(밝게 / 어둡게 / 시스템 따라)를 따릅니다. 계산기 · 메모장 같은 기본 앱의 안쪽은 지금처럼 어두운 바탕입니다.

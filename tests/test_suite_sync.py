@@ -19,6 +19,8 @@ FILES = {
     "Alm": {"ecualm/__main__.py": "v1\n", "requirements.txt": "x\n", "tests/test_x.py": "", "projects/ECU_Test/alm.json": "{}", "projects/ECU_Test/same.txt": "same\n", "samples/a.txt": "a\n"},
     "pcb-viewer": {"dist/index.html": "<html>v1", "src/a.js": "", "examples/e/big.bin": "x" * 100, "docs/D.md": ""},
     "allinonecode": {"web/index.html": "<html>", "src/a.js": "", "test/t.mjs": ""},
+    "voice-history": {"index.html": "<html>", "recognizer.js": "", "store.js": "", "tests/t.mjs": "", ".github/workflows/p.yml": ""},
+    "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
 }
 
 

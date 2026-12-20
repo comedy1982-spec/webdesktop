@@ -3,7 +3,7 @@
 
   python suite_sync.py [묶음 폴더]        기본: 이 파일이 있는 webdesktop 의 윗 폴더
 
-묶음 폴더 아래의 네 저장소(webdesktop, Alm, pcb-viewer, allinonecode)를 하나씩:
+묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, voice-history 음성 기록, meeting-app 회의)를 하나씩:
   - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서는 받지 않음)
   - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 한 번 꺼내 놓음 (있으면 건드리지 않음)
   - 이렇게 받은 것이면  최신으로 (직접 고친 파일이 원격에서도 바뀌었으면 그 저장소는 그대로 두고 알림)
@@ -33,8 +33,11 @@ REPOS = {
     "Alm": ("Alm", ("tests/*", ".github/*", "webdesktop/*", "build_exe.py", ".gitignore", ".gitattributes", "projects/*")),
     "pcb-viewer": ("pcb-viewer", ("test/*", ".github/*", "examples/*", "docs/*", "package-lock.json", ".gitignore", ".gitattributes")),
     "allinonecode": ("allinonecode", ("test/*", ".github/*", ".gitignore", ".gitattributes")),
+    "voice-history": ("voice-history", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),
+    "meeting-app": ("meeting-app", ("test/*", "Dockerfile", ".gitignore", ".gitattributes")),
 }
-PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web"}      # 이것이 있으면 '푼 폴더'
+PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web",
+           "voice-history": "recognizer.js", "meeting-app": "server"}      # 이것이 있으면 '푼 폴더'
 START_BAT = "@echo off\r\nrem ECU-ALM Suite: Web Desktop + ECU ALM + AllInOneDesign + AllInOneCode\r\ncd /d \"%~dp0webdesktop\"\r\ncall start_web_desktop.bat %*\r\n"
 UPDATE_BAT = "@echo off\r\nrem ECU-ALM Suite: get the latest programs with git, then start\r\ncall \"%~dp0webdesktop\\get_suite.bat\"\r\n"
 

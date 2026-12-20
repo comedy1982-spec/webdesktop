@@ -22,6 +22,13 @@ AllInOneCode(allinonecode 저장소)도 같은 방식으로 찾아 /aic/ 에서 
   4) 이 폴더 옆의 allinonecode / AllInOneCode 폴더
 AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같이 처리합니다 (SW 코드 패키지 swpkg).
 
+음성 기록(voice-history 저장소)은 /voice/ 에서 제공합니다 (화면 파일만, Node 필요 없음).
+  1) --voice-dir 옵션   2) 환경 변수 VOICE_DIR   3) launcher.json 의 voice_dir   4) 이 폴더 옆의 voice-history 폴더
+회의(meeting-app 저장소)는 Node.js 서버라서, 회의 창을 처음 열 때 런처가 http://localhost:8780 에 켭니다.
+  1) --meet-dir 옵션   2) 환경 변수 MEET_DIR   3) launcher.json 의 meet_dir   4) 이 폴더 옆의 meeting-app 폴더
+  Node.js 20 이상이 있어야 하고, 처음 한 번 npm 으로 라이브러리(ws 등)를 받습니다. 데이터는 그 폴더의 data/ 에 남습니다.
+  이 PC 에서만 들어오게(127.0.0.1) 켭니다. 다른 PC 와 회의하려면 HTTPS 가 필요합니다 (meeting-app 의 README).
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -104,6 +111,32 @@ def find_aic_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def is_voice_dir(p: Path) -> bool:
+    return (p / "index.html").is_file() and (p / "recognizer.js").is_file() and (p / "store.js").is_file()
+
+
+def find_voice_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("VOICE_DIR"), load_config().get("voice_dir")]
+    candidates += [str(HERE.parent / n) for n in ("voice-history", "VoiceHistory")]
+    for c in candidates:
+        if c and is_voice_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_meet_dir(p: Path) -> bool:
+    return (p / "server" / "index.js").is_file() and (p / "public" / "meeting.html").is_file() and (p / "package.json").is_file()
+
+
+def find_meet_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("MEET_DIR"), load_config().get("meet_dir")]
+    candidates += [str(HERE.parent / n) for n in ("meeting-app", "MeetingApp")]
+    for c in candidates:
+        if c and is_meet_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
 def vendor_file(name: str) -> Path | None:
     """vendor/ 안의 라이브러리 파일 (목록에 있는 이름만)."""
     if name not in {f[0] for f in VENDOR_FILES}:
@@ -178,6 +211,167 @@ class AicSite:
         if root not in f.parents or not f.is_file():
             return None
         return f
+
+
+class VoiceSite:
+    """음성 기록(voice-history)의 화면 파일을 /voice/ 로 제공. 정적 파일만이라 Node 가 필요 없습니다.
+    저장소 맨 위의 화면 파일(.html .js .json .svg .png)만 내보내고, tests/ · .github/ · package.json 은 내보내지 않음."""
+
+    TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+             ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png",
+             ".css": "text/css; charset=utf-8"}
+
+    def __init__(self, voice_dir: Path | None):
+        self.voice_dir = voice_dir
+
+    def status(self) -> dict:
+        ok = bool(self.voice_dir and is_voice_dir(self.voice_dir))
+        return {"found": ok, "voice_dir": str(self.voice_dir) if self.voice_dir else "", "url": "/voice/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_voice_dir(p):
+            return {"ok": False, "error": "음성 기록 폴더가 아닙니다 (index.html 과 recognizer.js 가 있는 voice-history 저장소 폴더를 지정하세요)."}
+        self.voice_dir = p.resolve()
+        cfg = load_config(); cfg["voice_dir"] = str(self.voice_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        if not self.voice_dir:
+            return None
+        rel = url_path[len("/voice/"):] or "index.html"
+        if "/" in rel or rel.startswith(".") or rel == "package.json":
+            return None                                    # 맨 위의 화면 파일만
+        f = (self.voice_dir / rel).resolve()
+        if f.parent != self.voice_dir.resolve() or f.suffix not in self.TYPES or not f.is_file():
+            return None
+        return f
+
+
+MEET_LOG = HERE / "meeting.log"
+NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
+
+
+def node_version(node: str) -> int:
+    """node 의 큰 버전 (없거나 못 읽으면 0)."""
+    try:
+        out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW).stdout
+        m = re.match(r"v(\d+)", out.strip())
+        return int(m.group(1)) if m else 0
+    except (OSError, subprocess.SubprocessError):
+        return 0
+
+
+class MeetManager:
+    """회의 앱(meeting-app)의 Node 서버를 켜고 끔. 회의 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
+    처음 한 번은 npm ci (package-lock.json 그대로, 개발용 제외)로 라이브러리를 받음."""
+
+    def __init__(self, meet_dir: Path | None, port: int, desktop_port: int):
+        self.meet_dir = meet_dir
+        self.port = port
+        self.desktop_port = desktop_port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | installing | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def node(self) -> str:
+        return os.environ.get("ECUALM_NODE") or shutil.which("node") or ""
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            if self.proc and self.proc.poll() is not None and self.state == "starting":
+                self.state, self.message = "error", "회의 서버가 시작 직후 종료되었습니다. 아래 로그를 확인하세요."
+            found = bool(self.meet_dir and is_meet_dir(self.meet_dir))
+            return {"state": self.state, "message": self.message, "found": found, "url": f"http://localhost:{self.port}/",
+                    "meet_dir": str(self.meet_dir) if self.meet_dir else "", "node": bool(self.node()),
+                    "node_hint": NODE_HINT_WIN if IS_WIN else "https://nodejs.org 에서 Node.js 20 이상 설치",
+                    "started_here": bool(self.proc and self.proc.poll() is None), "log": tail(MEET_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_meet_dir(p):
+            return {"ok": False, "error": "회의 앱 폴더가 아닙니다 (server 와 public 폴더가 있는 meeting-app 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.meet_dir = p.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["meet_dir"] = str(self.meet_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state in ("installing", "starting"):
+                return {"ok": True}
+            if self.port_open():
+                self.state = "running"
+                return {"ok": True}
+            if not (self.meet_dir and is_meet_dir(self.meet_dir)):
+                self.state, self.message = "error", "회의 앱(meeting-app) 폴더를 찾을 수 없습니다. 받기(Update.bat)로 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            node = self.node()
+            if not node or node_version(node) < 20:
+                self.state = "error"
+                self.message = ("Node.js 20 이상이 필요합니다. " + (f"명령 프롬프트에서: {NODE_HINT_WIN}" if IS_WIN else "https://nodejs.org 에서 설치")
+                                + " 설치한 뒤 웹 데스크톱을 다시 켜세요.")
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "준비 중…"
+        threading.Thread(target=self._worker, args=(node,), daemon=True).start()
+        return {"ok": True}
+
+    def _worker(self, node: str) -> None:
+        try:
+            d = self.meet_dir
+            with open(MEET_LOG, "w", encoding="utf-8", errors="replace") as log:
+                log.write(f"[launcher] 회의 앱 폴더: {d}\n"); log.flush()
+                if not (d / "node_modules" / "ws").is_dir():
+                    npm = shutil.which("npm.cmd" if IS_WIN else "npm") or shutil.which("npm")
+                    if not npm:
+                        return self._set("error", "npm 을 찾을 수 없습니다. Node.js 를 다시 설치하세요.")
+                    self._set("installing", "처음 한 번 회의 앱 라이브러리를 받는 중… (1분쯤)")
+                    cmd = [npm, "ci", "--omit=dev", "--no-audit", "--no-fund"] if (d / "package-lock.json").is_file() else [npm, "install", "--omit=dev", "--no-audit", "--no-fund"]
+                    r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+                    if r.returncode != 0 or not (d / "node_modules" / "ws").is_dir():
+                        return self._set("error", "라이브러리를 받지 못했습니다 (npm). 회사망이면 npm 프록시 · 인증서 설정을 확인하세요. 아래 로그 참고.")
+            self._set("starting", "회의 서버를 켜는 중…")
+            log = open(MEET_LOG, "a", encoding="utf-8", errors="replace")
+            env = {**os.environ, "PORT": str(self.port), "HOST": "127.0.0.1",
+                   "FRAME_ANCESTORS": f"'self' http://localhost:{self.desktop_port} http://127.0.0.1:{self.desktop_port}"}
+            self.proc = subprocess.Popen([node, "server/index.js"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            for _ in range(60):
+                if self.port_open():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+            self._set("error", "회의 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 회의 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
 
 
 # ---------------------------------------------------------------- 브라우저 라이브러리 (vendor/)
@@ -851,6 +1045,8 @@ class Handler(SimpleHTTPRequestHandler):
     alm: AlmManager
     aod: AodSite
     aic: AicSite
+    voice: VoiceSite
+    meet: MeetManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -1175,6 +1371,13 @@ class Handler(SimpleHTTPRequestHandler):
             ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
                      ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}.get(f.suffix, "application/octet-stream")
             return self._raw(200, f.read_bytes(), ctype)
+        if path == "/voice":
+            self.send_response(301); self.send_header("Location", "/voice/"); self.end_headers(); return None
+        if path.startswith("/voice/"):
+            f = self.voice.file(path)
+            if not f:
+                return self._json({"error": "음성 기록을 찾지 못했습니다. 받기(Update.bat)로 voice-history 를 받거나 폴더를 지정하세요."}, 404)
+            return self._raw(200, f.read_bytes(), VoiceSite.TYPES[f.suffix])
         if path.startswith("/vendor/"):
             f = vendor_file(path[len("/vendor/"):])
             if not f:
@@ -1188,6 +1391,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aod.status())
         if path == "/api/aic/status":
             return self._json(self.aic.status())
+        if path == "/api/voice/status":
+            return self._json(self.voice.status())
+        if path == "/api/meet/status":
+            return self._json(self.meet.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/auth/state":
@@ -1243,6 +1450,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aod.set_dir(str(data.get("aod_dir", ""))))
         if path == "/api/aic/config":
             return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
+        if path == "/api/voice/config":
+            return self._json(self.voice.set_dir(str(data.get("voice_dir", ""))))
+        if path == "/api/meet/start":
+            return self._json(self.meet.start())
+        if path == "/api/meet/stop":
+            return self._json(self.meet.stop())
+        if path == "/api/meet/config":
+            return self._json(self.meet.set_dir(str(data.get("meet_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
@@ -1262,6 +1477,9 @@ def main() -> None:
     ap.add_argument("--alm-port", type=int, default=8765)
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
+    ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
+    ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
+    ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -1272,6 +1490,9 @@ def main() -> None:
     Handler.alm = alm
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
+    Handler.voice = VoiceSite(find_voice_dir(args.voice_dir))
+    meet = Handler.meet = MeetManager(find_meet_dir(args.meet_dir), args.meet_port, args.port)
+    atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -1284,6 +1505,8 @@ def main() -> None:
     print(f"ECU ALM 폴더: {alm.alm_dir or '찾지 못함 - 웹 데스크톱의 ECU ALM 창에서 지정하세요'}")
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
+    print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
+    print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
     if not args.no_browser:
@@ -1296,6 +1519,8 @@ def main() -> None:
         if alm.proc and alm.proc.poll() is None:
             print("ECU ALM 종료 중…")
             alm.stop()
+        if meet.proc and meet.proc.poll() is None:
+            meet.stop()
 
 
 if __name__ == "__main__":
