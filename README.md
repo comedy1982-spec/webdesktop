@@ -77,7 +77,7 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 
 큰 설치 파일 대신 저장소에서 직접 받습니다. 처음에 약 25 MB, 그 뒤로는 바뀐 것만 받습니다.
 
-1. Git 이 설치되어 있고 GitHub 에 로그인되어 있어야 합니다 (Alm · pcb-viewer · allinonecode 가 비공개라 처음 받을 때 로그인 창이 뜹니다).
+1. 필요한 프로그램은 받으면서 설치합니다(없을 때만, winget): **Git**, **Python 3.12**(이 사용자만), **Node.js LTS**(회의 앱용, 관리자 확인 창이 뜰 수 있음). 그다음 ECU ALM 의 Python 라이브러리와 회의 앱의 npm 라이브러리를 받습니다. 묻고 나서 설치하려면 `set ECUALM_AUTO_INSTALL=0` 뒤에 실행하세요. 비공개 저장소라 처음 받을 때 GitHub 로그인 창이 뜹니다.
 2. [`get_suite.bat`](https://raw.githubusercontent.com/comedy1982-spec/webdesktop/main/get_suite.bat) 하나를 받아 실행합니다. `C:\Users\<이름>\ECU-ALM-Suite` 에 네 프로그램을 받고 바로 실행합니다 (`get_suite.bat "D:\Work\Suite"` 처럼 폴더를 줄 수 있음).
 3. 다음부터는 그 폴더의 **`Update.bat`** (최신으로 맞추고 실행) 또는 **`Start.bat`** (그냥 실행).
 

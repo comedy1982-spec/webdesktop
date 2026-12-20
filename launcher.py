@@ -262,6 +262,47 @@ def node_version(node: str) -> int:
         return 0
 
 
+def find_node() -> str:
+    """Node.js 실행 파일: ECUALM_NODE → PATH → 흔한 설치 폴더 (방금 설치해서 이 창의 PATH 에 아직 없을 때)."""
+    cands = [os.environ.get("ECUALM_NODE", ""), shutil.which("node") or ""]
+    if IS_WIN:
+        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", ""),
+                     str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs")):
+            if base:
+                cands.append(str(Path(base) / "nodejs" / "node.exe"))
+    for c in cands:
+        if c and (Path(c).is_file() or shutil.which(c)):
+            return c
+    return ""
+
+
+def find_npm(node: str) -> str:
+    """node 옆의 npm (Windows 는 npm.cmd), 없으면 PATH 의 npm."""
+    if node:
+        for n in (("npm.cmd", "npm") if IS_WIN else ("npm",)):
+            f = Path(node).resolve().parent / n
+            if f.is_file():
+                return str(f)
+    return shutil.which("npm.cmd" if IS_WIN else "npm") or shutil.which("npm") or ""
+
+
+def meet_libs_ok(d: Path) -> bool:
+    return (d / "node_modules" / "ws").is_dir()
+
+
+def install_meet_libs(d: Path, node: str, log) -> str:
+    """회의 앱 라이브러리 받기 (npm ci, 개발용 제외). 되면 "", 안 되면 이유."""
+    npm = find_npm(node)
+    if not npm:
+        return "npm 을 찾을 수 없습니다. Node.js 를 다시 설치하세요."
+    cmd = [npm, "ci" if (d / "package-lock.json").is_file() else "install", "--omit=dev", "--no-audit", "--no-fund"]
+    log.write(f"[launcher] {' '.join(cmd[1:])}  ({d})\n"); log.flush()
+    r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+    if r.returncode != 0 or not meet_libs_ok(d):
+        return "라이브러리를 받지 못했습니다 (npm). 회사망이면 npm 프록시 · 인증서 설정을 확인하세요. 로그: meeting.log"
+    return ""
+
+
 class MeetManager:
     """회의 앱(meeting-app)의 Node 서버를 켜고 끔. 회의 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
     처음 한 번은 npm ci (package-lock.json 그대로, 개발용 제외)로 라이브러리를 받음."""
@@ -281,7 +322,7 @@ class MeetManager:
             return s.connect_ex(("127.0.0.1", self.port)) == 0
 
     def node(self) -> str:
-        return os.environ.get("ECUALM_NODE") or shutil.which("node") or ""
+        return find_node()
 
     def status(self) -> dict:
         with self.lock:
@@ -336,15 +377,11 @@ class MeetManager:
             d = self.meet_dir
             with open(MEET_LOG, "w", encoding="utf-8", errors="replace") as log:
                 log.write(f"[launcher] 회의 앱 폴더: {d}\n"); log.flush()
-                if not (d / "node_modules" / "ws").is_dir():
-                    npm = shutil.which("npm.cmd" if IS_WIN else "npm") or shutil.which("npm")
-                    if not npm:
-                        return self._set("error", "npm 을 찾을 수 없습니다. Node.js 를 다시 설치하세요.")
+                if not meet_libs_ok(d):
                     self._set("installing", "처음 한 번 회의 앱 라이브러리를 받는 중… (1분쯤)")
-                    cmd = [npm, "ci", "--omit=dev", "--no-audit", "--no-fund"] if (d / "package-lock.json").is_file() else [npm, "install", "--omit=dev", "--no-audit", "--no-fund"]
-                    r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
-                    if r.returncode != 0 or not (d / "node_modules" / "ws").is_dir():
-                        return self._set("error", "라이브러리를 받지 못했습니다 (npm). 회사망이면 npm 프록시 · 인증서 설정을 확인하세요. 아래 로그 참고.")
+                    err = install_meet_libs(d, node, log)
+                    if err:
+                        return self._set("error", err)
             self._set("starting", "회의 서버를 켜는 중…")
             log = open(MEET_LOG, "a", encoding="utf-8", errors="replace")
             env = {**os.environ, "PORT": str(self.port), "HOST": "127.0.0.1",
@@ -662,7 +699,7 @@ def install_alm_libs(alm_dir: Path, py: Path, log) -> bool:
     """라이브러리 설치. 회사망이면 인증서 묶음 · 시스템 프록시로 한 번씩 더 시도. 성공하면 requirements.installed 를 남김."""
     deps, req = alm_dir / "ecualm" / "deps.py", alm_dir / "requirements.txt"
     if deps.is_file():
-        cmd = [str(py), "-I", str(deps), "--install"]
+        cmd = [str(py), "-X", "utf8", "-I", str(deps), "--install"]   # -I 는 PYTHONIOENCODING 도 무시: 한국어 아닌 Windows 에서 로그 쓰다 멈추지 않게 -X utf8
     elif req.is_file():
         cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(req)]
     else:  # 아주 오래된 ALM
