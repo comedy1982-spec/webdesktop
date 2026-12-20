@@ -48,7 +48,7 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - AllInOneDesign의 빌드 결과(`dist/index.html`)를 `/aod/`로 제공합니다. Node.js는 필요 없습니다.
   폴더는 `--aod-dir` 옵션, `AOD_DIR` 환경 변수, `launcher.json`의 `aod_dir`, 이 폴더 옆의 `pcb-viewer`·`AllInOneDesign` 폴더 순서로 찾고, 못 찾으면 AllInOneDesign 창에서 경로를 입력합니다.
 - AllInOne 페이지가 부르는 ECU-ALM 연결(`GET /alm/status`, `GET /alm/hwpkg`, `POST /alm/hwpkg/import`)을 런처가 ECU ALM으로 넘깁니다.
-  토큰 없이 브라우저의 ECU ALM 로그인 쿠키(`ecualm_sid`, `ecualm_proj`)만 넘기므로, ECU ALM 창에서 로그인한 계정의 권한으로 동작합니다.
+  토큰 없이 브라우저의 ECU ALM 로그인 쿠키(`ecualm_sid`, `ecualm_proj`)만 넘기므로, 웹 데스크톱에 로그인한 계정(아래 '로그인')의 권한으로 동작합니다.
   같은 주소(localhost:8000)에서 온 요청만 받고, 보내기(POST)는 AllInOne 페이지의 `X-AOD-ALM` 헤더와 JSON 본문이 있어야 합니다.
 - AllInOneCode의 화면(`web/`)과 그 화면이 쓰는 `src/`·`samples/`만 `/aic/`로 제공합니다. 빌드가 없어 Node.js는 필요 없습니다.
   폴더는 `--aic-dir` 옵션, `AIC_DIR` 환경 변수, `launcher.json`의 `aic_dir`, 이 폴더 옆의 `allinonecode`·`AllInOneCode` 폴더 순서로 찾고, 못 찾으면 AllInOneCode 창에서 경로를 입력합니다.
@@ -57,6 +57,19 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
 - `/vendor/…`와 `/aod/vendor/…`로 위의 화면 라이브러리를 제공합니다(AllInOneDesign 폴더에 사본이 없을 때).
 - 표준 라이브러리만 사용합니다.
+
+### 로그인 (한 번 로그인으로 모든 툴)
+
+웹 데스크톱은 **ECU ALM 계정**으로 로그인합니다. 따로 만드는 계정은 없고, ECU ALM 의 사용자 · 역할(조회 · 엔지니어 · PM · 관리자) · 비밀번호를 그대로 씁니다.
+
+- 열면 잠금 화면이 나옵니다. ECU ALM 이 꺼져 있으면 런처가 켜고, 켜지면 아이디 · 비밀번호를 받습니다. 아직 계정이 하나도 없으면 첫 관리자 계정을 만드는 화면이 나옵니다. 관리자가 만든 임시 비밀번호로 들어오면 먼저 새 비밀번호로 바꿉니다.
+- 로그인하면 **ECU ALM 창, AllInOneDesign · AllInOneCode 의 ECU-ALM 연결, 찾기의 ECU ALM 항목, AI 비서**가 모두 그 계정으로 동작합니다. ECU ALM 창에서 다시 로그인할 필요가 없습니다.
+  런처(`/api/auth/*`)가 ECU ALM 에 로그인을 넘기고, ECU ALM 이 준 로그인 쿠키(`ecualm_sid`, HttpOnly · SameSite=Strict)를 그대로 브라우저에 줍니다. 쿠키는 포트를 가리지 않아 localhost:8000 과 localhost:8765 가 같은 로그인을 씁니다.
+- 작업 표시줄 오른쪽의 이름 단추에서 **비밀번호 바꾸기 · 로그아웃**을 합니다. 웹 데스크톱 · ECU ALM 창 어디서 로그아웃해도 ECU ALM 세션이 지워져 모든 툴이 함께 로그아웃되고, 다른 사람으로 로그인하면 열린 ECU ALM 창도 그 사람으로 바뀝니다.
+- 로그인 유지 시간은 ECU ALM 설정(`alm.json` 의 `auth.session_hours`, `auth.idle_minutes`)을 따릅니다. 웹 데스크톱은 가끔 로그인이 살아 있는지 확인하지만, 이 확인은 사용으로 치지 않아 쓰지 않으면 세션이 끝납니다.
+- AI 연결 설정 · AI 비서 · AllInOne AI(`/api/llm/*`, `/v1/messages`)와 ECU ALM 끄기는 로그인해야 씁니다.
+- ECU ALM 을 찾지 못하거나 켜지 못하면 로그인할 수 없으니 **로그인 없이 쓰기**를 고를 수 있습니다(계산기 · 메모장 등만, ECU ALM 연결 없음). ECU ALM 에서 로그인을 끈 경우(`auth.enabled=false`)와 런처 없이 `index.html`을 바로 연 경우는 잠그지 않습니다.
+- 정할 것은 없습니다. 공유 비밀 키나 따로 둘 설정 없이 ECU ALM 의 계정 데이터베이스(`Alm\.alm`)를 그대로 씁니다.
 
 > `index.html`을 더블클릭해서 바로(file://) 열면 ALM 자동 실행이 되지 않고, ALM 로그인 쿠키(`SameSite=Strict`)도 창 안에서 유지되지 않습니다. 항상 시작 스크립트로 여세요.
 
@@ -117,7 +130,7 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 크롬의 화면 분할 · 탭 검색 · 탭 그룹 · 세로 탭을 데스크톱 창에 맞게 옮긴 것입니다.
 
 - **화면 분할**: 창의 제목 표시줄을 바탕화면 왼쪽 · 오른쪽 끝으로 끌면 반씩 차지하고, 위 끝으로 끌면 최대화됩니다. 한쪽에 붙이면 남은 반쪽에 놓을 창을 고를 수 있습니다. 붙은 창을 끌어 떼면 원래 크기로 돌아옵니다. 키보드: Alt+[ (왼쪽) · Alt+] (오른쪽), 다시 누르면 원래대로.
-- **찾기**: Ctrl+K 또는 Ctrl+Shift+A, 작업 표시줄의 [찾기]. 열린 창 · 최근에 닫은 창(다시 열기) · 앱 · ECU ALM 항목(ID · 제목, ECU ALM 창에서 로그인한 계정으로)을 한곳에서 찾아 엽니다. 툴 창 안에 입력이 가 있으면 그 툴이 키를 받습니다(ECU ALM 안의 Ctrl+K 는 ECU ALM 의 AI 창).
+- **찾기**: Ctrl+K 또는 Ctrl+Shift+A, 작업 표시줄의 [찾기]. 열린 창 · 최근에 닫은 창(다시 열기) · 앱 · ECU ALM 항목(ID · 제목, 웹 데스크톱에 로그인한 계정으로)을 한곳에서 찾아 엽니다. 툴 창 안에 입력이 가 있으면 그 툴이 키를 받습니다(ECU ALM 안의 Ctrl+K 는 ECU ALM 의 AI 창).
 - **단계 색으로 묶기** ([보기] 메뉴): ECU ALM · AllInOneDesign · AllInOneCode 창이 알린 단계 색이 같은 창끼리 모으고, 앞에 단계 이름표와 창 수를 붙입니다. 이름표를 누르면 접고 폅니다.
 - **세로 작업 표시줄** ([보기] 메뉴): 창 목록을 왼쪽 세로로 둡니다. 오른쪽 끝을 끌어 너비를 바꿉니다.
 

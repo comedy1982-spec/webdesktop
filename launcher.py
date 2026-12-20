@@ -770,10 +770,51 @@ def alm_error(code: int, body: bytes) -> str:
     except (ValueError, AttributeError):
         m = body.decode("utf-8", "replace")[:200]
     if code == 401:
-        return "ECU-ALM 에 로그인하세요 (웹 데스크톱의 ECU ALM 창에서 로그인한 뒤 다시 누르세요)"
+        return "ECU-ALM 에 로그인하세요 (웹 데스크톱에 로그인한 뒤 다시 누르세요)"
     if code == 403:
         return "ECU-ALM 권한 부족: 엔지니어 이상 권한이 필요합니다" + (f" ({m})" if m else "")
     return m or f"ECU-ALM 오류 {code}"
+
+
+# ---------------------------------------------------------------- 로그인 (웹 데스크톱 · ECU ALM · AllInOne 공통)
+# 계정은 ECU ALM 에만 있습니다(사용자 · 역할 · 비밀번호). 웹 데스크톱의 로그인 화면은 런처의 /api/auth/* 를 거쳐 ECU ALM 에
+# 로그인하고, ECU ALM 이 준 로그인 쿠키(ecualm_sid)를 그대로 브라우저에 넘깁니다. 쿠키는 포트를 가리지 않아서
+# localhost:8000(웹 데스크톱 · AllInOneDesign · AllInOneCode)과 localhost:8765(ECU ALM 창) 모두 같은 로그인으로 동작하고,
+# 어디서 로그아웃해도 ECU ALM 의 세션이 지워져 모두 로그아웃됩니다.
+AUTH_POST = {"/api/auth/login": False, "/api/auth/setup": False, "/api/auth/logout": True, "/api/auth/password": True}  # 경로: 쿠키가 필요한지
+AUTH_FIELDS = {"username", "password", "name", "old", "new"}
+SID_COOKIE_RE = re.compile(r"^ecualm_sid=[A-Za-z0-9_\-]*;")
+
+
+def alm_auth_call(base: str, path: str, cookie: str, body: dict | None = None, timeout: float = 15) -> tuple[int, dict, list[str]]:
+    """ECU ALM 의 /api/auth/* 를 부름. (상태 코드, JSON, ECU ALM 이 보낸 로그인 쿠키 Set-Cookie 들)"""
+    headers = {"Accept": "application/json"}
+    if cookie:
+        headers["Cookie"] = cookie
+        headers["X-ECUALM"] = "1"
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(base + path, data=data, headers=headers, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            code, raw, hdrs = r.status, r.read(), r.headers
+    except urllib.error.HTTPError as e:
+        code, raw, hdrs = e.code, e.read(), e.headers
+    try:
+        j = json.loads(raw.decode("utf-8") or "{}")
+    except ValueError:
+        j = {}
+    cookies = [c for c in (hdrs.get_all("Set-Cookie") or []) if SID_COOKIE_RE.match(c)]   # ECU ALM 로그인 쿠키만 넘김
+    return code, (j if isinstance(j, dict) else {}), cookies
+
+
+def public_user(u) -> dict | None:
+    """화면에 보여 줄 사용자 정보만 (아이디 · 이름 · 역할)."""
+    if not isinstance(u, dict) or not u.get("username"):
+        return None
+    return {k: u.get(k) for k in ("username", "name", "role", "role_label", "must_change")}
 
 
 # ---------------------------------------------------------------- AllInOne AI (/v1/backend, /v1/messages)
@@ -854,6 +895,73 @@ class Handler(SimpleHTTPRequestHandler):
     def _alm_base(self) -> str:
         return f"http://127.0.0.1:{self.alm.port}"
 
+    def _auth_state(self) -> dict:
+        """웹 데스크톱의 로그인 상태. available=False 면 ECU ALM 이 꺼져 있거나 없어 로그인할 수 없음(alm 에 그 상태)."""
+        out = {"available": False, "enabled": True, "setup": False, "user": None, "alm": "running", "message": "", "alm_dir": True}
+        if not self.alm.port_open():
+            st = self.alm.status()
+            out.update(alm=st.get("state", ""), message=st.get("message", ""), alm_dir=bool(st.get("alm_dir")))
+            return out
+        try:   # peek=1: 확인만 하고, 쓰지 않는 세션이 끝나는 시간(ECU ALM 의 idle_minutes)은 늘리지 않음
+            code, j, _ = alm_auth_call(self._alm_base(), "/api/auth/state?peek=1", alm_cookie(self.headers.get("Cookie", "")), timeout=5)
+        except Exception as e:  # noqa: BLE001
+            out["message"] = f"ECU ALM 에 닿지 않습니다 ({e})"
+            return out
+        if code != 200:
+            out["message"] = j.get("error") or f"ECU ALM 오류 {code}"
+            return out
+        out.update(available=True, enabled=bool(j.get("enabled", True)), setup=bool(j.get("setup")),
+                   can_setup=bool(j.get("can_setup")), user=public_user(j.get("user")), message="")
+        return out
+
+    def _login_needed(self) -> bool:
+        """ECU ALM 계정을 쓰는데 이 요청에 살아 있는 로그인이 없으면 True. ECU ALM 이 꺼져 있거나 로그인을 끈 경우는 False."""
+        st = self._auth_state()
+        return st["available"] and st["enabled"] and not st["user"]
+
+    def _auth_post(self, path: str):
+        if not self._trusted() or not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "forbidden"}, 403)
+        raw = self._body(64 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError:
+            data = {}
+        body = {k: str(v) for k, v in (data.items() if isinstance(data, dict) else []) if k in AUTH_FIELDS and isinstance(v, str)}
+        if not self.alm.port_open():
+            return self._json({"error": "ECU ALM 이 꺼져 있어 로그인할 수 없습니다. 잠시 뒤 다시 하세요."}, 503)
+        cookie = alm_cookie(self.headers.get("Cookie", "")) if AUTH_POST[path] else ""
+        try:
+            code, j, cookies = alm_auth_call(self._alm_base(), path, cookie, body)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU ALM 에 닿지 않습니다 ({e})"}, 502)
+        out = {"ok": code == 200}
+        if code == 200:
+            if "user" in j:
+                out["user"] = public_user(j.get("user"))
+        else:
+            out["error"] = j.get("error") or f"ECU ALM 오류 {code}"
+            for k in ("must_change", "login"):
+                if k in j:
+                    out[k] = bool(j[k])
+        if path == "/api/auth/logout" and code in (200, 401):   # 이미 끝난 세션이어도 이 브라우저의 쿠키는 지움
+            out = {"ok": True}
+            cookies = cookies or ["ecualm_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"]
+        payload = json.dumps(out, ensure_ascii=False).encode("utf-8")
+        self.send_response(200 if out["ok"] else code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
+        self.end_headers()
+        self.wfile.write(payload)
+        return None
+
+    def _need_login(self):
+        return self._json({"error": "웹 데스크톱에 로그인하세요", "login": True}, 401)
+
     def _alm_get(self, path: str, query: str):
         if not self._same_site():
             return self._json({"error": "ECU-ALM 연결은 이 컴퓨터의 웹 데스크톱 주소로 연 페이지에서만 씁니다"}, 403)
@@ -878,8 +986,14 @@ class Handler(SimpleHTTPRequestHandler):
                 j = json.loads(body.decode("utf-8"))
                 out["current"] = j.get("current", "")
                 out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id")} for p in j.get("projects", [])]
+                try:   # 웹 데스크톱에 로그인한 사람 (AllInOne 화면의 ECU-ALM 단추에 이름을 보여 줌)
+                    c2, a, _ = alm_auth_call(self._alm_base(), "/api/auth/state?peek=1", cookie, timeout=5)
+                    out["user"] = public_user(a.get("user")) if c2 == 200 else None
+                except Exception:  # noqa: BLE001
+                    out["user"] = None
             else:
                 out["error"] = alm_error(code, body)
+                out["login"] = code == 401
             return self._json(out)
         if path == "/alm/hwpkg":
             blocks = [b.strip() for b in (q.get("blocks") or [""])[0].split(",") if PROJECT_RE.match(b.strip() or "-")]
@@ -1076,6 +1190,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
+        if path == "/api/auth/state":
+            return self._json(self._auth_state())
         if path == "/api/llm/status":
             return self._json(llm_status())
         if path.startswith("/api/"):
@@ -1094,7 +1210,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_post(u.path[len("/aic"):], u.query)
         if u.path.startswith("/aic/ai/"):
             return self._json({"error": "웹 데스크톱의 AllInOneCode 에서는 AI 초안을 쓰지 않습니다"}, 404)
+        if u.path in AUTH_POST:
+            return self._auth_post(u.path)
         if u.path == "/v1/messages":
+            if self._same_site() and self._login_needed():
+                return self._need_login()
             # 다른 사이트는 JSON 요청을 보내려면 사전 요청(preflight)을 거쳐야 하고, 런처는 CORS 를 허용하지 않음
             if not self._same_site() or not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
                 return self._json({"error": "forbidden"}, 403)
@@ -1113,6 +1233,8 @@ class Handler(SimpleHTTPRequestHandler):
             data = {}
         if path == "/api/alm/start":
             return self._json(self.alm.start())
+        if path in ("/api/alm/stop", "/api/llm/config", "/api/llm/chat") and self._login_needed():
+            return self._need_login()      # AI 키 · AI 사용 · ECU ALM 끄기는 로그인한 사람만
         if path == "/api/alm/stop":
             return self._json(self.alm.stop())
         if path == "/api/alm/config":
