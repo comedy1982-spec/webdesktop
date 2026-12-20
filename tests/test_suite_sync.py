@@ -130,6 +130,34 @@ class SyncTest(unittest.TestCase):
             self.assertFalse(other.sync()); self.assertIn("[!]", other.line("Alm"))
             self.assertEqual([x.name for x in (other.root / "Alm").iterdir()], ["thesis.docx"])
 
+    def test_update_while_the_suite_runs_moves_nothing(self):
+        """git 2.37+: the projects folder is never moved (ECU ALM may hold its database open); a project file the
+        repository deletes but this PC has is kept; a file changed there is left as this PC has it."""
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            s = Suite(Path(td))
+            a = s.root / "Alm"
+            for name, body in {"ecualm/__main__.py": "old\n", "projects/ECU_Test/alm.json": "{}", "projects/ECU_Test/same.txt": "same\n", "projects/DADU/alm.db": "mine"}.items():
+                (a / name).parent.mkdir(parents=True, exist_ok=True); (a / name).write_text(body)
+            def no_move(*_a, **_k):
+                raise AssertionError("moved a folder")
+            with mock.patch.object(suite_sync, "set_aside", no_move):
+                self.assertTrue(s.sync(), s.lines)
+                g(a, "update-index", "--no-skip-worktree", "projects/ECU_Test/alm.json", "projects/ECU_Test/same.txt")   # as an older version could leave it
+                commit(s.origin / "Alm.git", {"ecualm/__main__.py": "v2\n", "projects/ECU_Test/alm.json": "{2}"}, "second")
+                g(s.origin / "Alm.git", "rm", "-q", "projects/ECU_Test/same.txt"); g(s.origin / "Alm.git", "commit", "-q", "-m", "a project file removed there")
+                self.assertTrue(s.sync(), s.lines)
+            self.assertEqual((a / "ecualm/__main__.py").read_text(), "v2\n")
+            self.assertEqual((a / "projects/ECU_Test/same.txt").read_text(), "same\n")
+            self.assertEqual((a / "projects/ECU_Test/alm.json").read_text(), "{}")
+            self.assertEqual((a / "projects/DADU/alm.db").read_text(), "mine")
+            self.assertEqual(sorted(str(p.relative_to(a)) for p in a.rglob("*keep*")), [])
+
+    def test_old_git_still_sets_the_folder_aside(self):
+        from unittest import mock
+        with mock.patch.object(suite_sync, "keeps_outside", return_value=False):
+            self.test_unpacked_copy_becomes_a_git_folder_and_keeps_the_users_data()
+
     def test_a_developers_clone_is_only_pulled_when_clean_and_a_broken_start_is_resumed(self):
         with tempfile.TemporaryDirectory() as td:
             s = Suite(Path(td))
