@@ -378,6 +378,29 @@ def npm_error(log_text: str) -> str:
     return f"[{code}]" if code else ""
 
 
+CERT_CODES = NPM_HINTS[0][0]
+
+
+def lock_pins_every_package(d: Path) -> bool:
+    """package-lock.json 이 받을 패키지마다 내용 해시(integrity)를 적어 두었는가. 그러면 npm ci 가 받은 파일을 그 해시로 확인함."""
+    try:
+        pk = json.loads((d / "package-lock.json").read_text(encoding="utf-8")).get("packages", {})
+    except (OSError, ValueError, AttributeError):
+        return False
+    deps = [v for k, v in pk.items() if k and isinstance(v, dict) and not v.get("link")]
+    return bool(deps) and all(str(v.get("integrity", "")).startswith("sha512-") for v in deps)
+
+
+def _npm_log_since(log, start: int) -> str:
+    try:
+        log.flush()
+        with open(log.name, encoding="utf-8", errors="replace") as f:
+            f.seek(start)
+            return f.read()
+    except (OSError, AttributeError, ValueError):
+        return ""
+
+
 def install_meet_libs(d: Path, node: str, log) -> str:
     """회의 앱 라이브러리 받기 (npm ci, 개발용 제외). 되면 "", 안 되면 이유 (npm 오류 코드와 할 일)."""
     npm = find_npm(node)
@@ -391,14 +414,19 @@ def install_meet_libs(d: Path, node: str, log) -> str:
     start = log.tell() if hasattr(log, "tell") else 0
     r = subprocess.run(cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
     if r.returncode != 0 or not meet_libs_ok(d):
-        text = ""
-        try:
-            log.flush()
-            with open(log.name, encoding="utf-8", errors="replace") as f:
-                f.seek(start); text = f.read()
-        except (OSError, AttributeError, ValueError):
-            pass
+        text = _npm_log_since(log, start)
         why = npm_error(text)
+        # 회사망의 HTTPS 검사 인증서를 그래도 믿지 못하면 (pip 의 trusted-host 처럼) 인증서 검사 없이 한 번 더.
+        # npm ci 는 받은 파일마다 package-lock.json 의 sha512 와 맞춰 보므로 내용은 그대로 확인됨. ECUALM_NPM_STRICT=1 이면 하지 않음.
+        if (cmd[1] == "ci" and any(k in why for k in CERT_CODES) and lock_pins_every_package(d)
+                and os.environ.get("ECUALM_NPM_STRICT") != "1"):
+            log.write("[launcher] 인증서 검사 없이 다시 받음 (--strict-ssl=false). 받은 파일은 package-lock.json 의 sha512 로 확인합니다.\n")
+            log.flush()
+            start = log.tell() if hasattr(log, "tell") else 0
+            r = subprocess.run(cmd + ["--strict-ssl=false"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            if r.returncode == 0 and meet_libs_ok(d):
+                return ""
+            why = npm_error(_npm_log_since(log, start)) or why
         return "회의 앱 라이브러리를 받지 못했습니다 (npm). " + (why or "회사망이면 npm 프록시 · 인증서 설정을 확인하세요.") + f" 로그: {Path(getattr(log, 'name', 'meeting.log')).name}"
     return ""
 
