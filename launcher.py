@@ -318,19 +318,19 @@ def windows_ca_file() -> Path | None:
     return CA_FILE
 
 
-def windows_proxy() -> str:
-    """Windows 인터넷 설정에 프록시 서버가 적혀 있으면 그 주소 (npm 은 이 설정을 스스로 보지 않음). 자동 구성 스크립트(PAC)만 있으면 빈 값."""
+def windows_proxy(url: str = "https://registry.npmjs.org/") -> str:
+    """Windows 인터넷 설정의 프록시 (npm 은 이 설정을 스스로 보지 않음). 적힌 서버가 없으면 자동 구성(PAC)이 고르는 것."""
     if not IS_WIN:
         return ""
+    server = ""
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Internet Settings") as k:
-            if winreg.QueryValueEx(k, "ProxyEnable")[0] != 1:
-                return ""
-            server = str(winreg.QueryValueEx(k, "ProxyServer")[0]).strip()
+            if winreg.QueryValueEx(k, "ProxyEnable")[0] == 1:
+                server = str(winreg.QueryValueEx(k, "ProxyServer")[0]).strip()
     except OSError:
-        return ""
-    return proxy_from_setting(server)
+        pass
+    return proxy_from_setting(server) or pac_proxy(url)
 
 
 def proxy_from_setting(server: str) -> str:
@@ -832,12 +832,34 @@ def alm_libs_ok(alm_dir: Path, py: Path) -> bool:
         return False
 
 
-def system_proxy() -> str:
-    """OS 에 설정된 HTTPS 프록시 (Windows 인터넷 옵션 · macOS 네트워크 설정). 없으면 ""."""
-    try:
-        return urllib.request.getproxies().get("https", "")
-    except Exception:  # noqa: BLE001
+_PAC = {}
+
+
+def pac_proxy(url: str) -> str:
+    """Windows 가 이 주소에 쓰는 프록시 (자동 구성 스크립트 PAC · WPAD 포함, 브라우저와 같은 답). 바로 가면 ""."""
+    if not IS_WIN:
         return ""
+    if url in _PAC:
+        return _PAC[url]
+    ps = ("$u=[Uri]'" + url + "'; $p=[System.Net.WebRequest]::GetSystemWebProxy().GetProxy($u); "
+          "if ($p.Host -ne $u.Host) { $p.GetLeftPart([UriPartial]::Authority) }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
+                             timeout=30, creationflags=NO_WINDOW).stdout.strip().splitlines()
+    except (OSError, subprocess.SubprocessError):
+        out = []
+    px = out[-1].strip() if out else ""
+    _PAC[url] = px if re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+", px) else ""
+    return _PAC[url]
+
+
+def system_proxy(url: str = "https://pypi.org/simple/") -> str:
+    """OS 에 설정된 HTTPS 프록시 (Windows 인터넷 옵션 · macOS 네트워크 설정), 없으면 Windows 의 자동 구성(PAC)이 고르는 것. 없으면 ""."""
+    try:
+        px = urllib.request.getproxies().get("https", "")
+    except Exception:  # noqa: BLE001
+        px = ""
+    return px or pac_proxy(url)
 
 
 def install_alm_libs(alm_dir: Path, py: Path, log) -> bool:
@@ -866,6 +888,14 @@ def install_alm_libs(alm_dir: Path, py: Path, log) -> bool:
             if ca.is_file():
                 env["PIP_CERT"] = str(ca)
                 continue
+        # 인증서 묶음으로도 안 되면 (pip 의 --trusted-host): pypi.org · files.pythonhosted.org 만 인증서 확인 없이 한 번 더.
+        # 회사의 HTTPS 검사 장비가 바꿔 끼운 인증서를 끝내 확인할 수 없을 때. ECUALM_PIP_STRICT=1 이면 하지 않음.
+        if re.search(r"CERTIFICATE_VERIFY_FAILED|SSLError|SSL:", out) and "trusted" not in tried and os.environ.get("ECUALM_PIP_STRICT") != "1":
+            tried.add("trusted")
+            env["PIP_TRUSTED_HOST"] = "pypi.org files.pythonhosted.org"
+            log.write("[launcher] 이 PC 의 인증서로도 pypi.org 를 확인하지 못했습니다. pypi.org · files.pythonhosted.org 만 인증서 확인 없이(trusted-host) 다시 시도합니다.\n"
+                      "           (끄려면 ECUALM_PIP_STRICT=1)\n"); log.flush()
+            continue
         if re.search(r"ProxyError|Max retries|ConnectTimeout|NewConnectionError|getaddrinfo|Temporary failure|timed out|Network is unreachable|No matching distribution|Could not fetch", out) \
                 and "proxy" not in tried and not env.get("HTTPS_PROXY") and system_proxy():
             tried.add("proxy")
