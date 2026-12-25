@@ -180,14 +180,25 @@ class NpmTrustedFallbackTest(unittest.TestCase):
 class AlmRestartTest(unittest.TestCase):
     """ECU ALM 의 '서버를 다시 시작하세요' 띠의 [다시 시작] → /api/alm/restart."""
 
-    def test_restarts_only_what_this_launcher_started(self):
+    def test_restarts_what_this_launcher_started_and_an_alm_left_from_before(self):
         m = launcher.AlmManager(Path("/nowhere"), free_port())
         calls = []
         with mock.patch.object(m, "start", side_effect=lambda: calls.append("start") or {"ok": True}), \
-             mock.patch.object(m, "stop", side_effect=lambda: calls.append("stop") or {"ok": True}):
-            with mock.patch.object(m, "port_open", return_value=True):
-                r = m.restart()                                       # someone else's ECU ALM on the port: left alone
+             mock.patch.object(m, "stop", side_effect=lambda: calls.append("stop") or {"ok": True}), \
+             mock.patch.object(m, "ask_to_stop", side_effect=lambda: calls.append("ask") or True):
+            with mock.patch.object(m, "port_open", return_value=True), mock.patch.object(m, "running_alm", return_value=None):
+                r = m.restart()                                       # something on the port that is not an ECU ALM: left alone
             self.assertFalse(r["ok"]); self.assertIn("직접 켠", r["error"]); self.assertEqual(calls, [])
+            with mock.patch.object(m, "port_open", return_value=True), \
+                 mock.patch.object(m, "running_alm", return_value={"app": "ecu-alm", "stale": True, "home": "another-folder"}):
+                r = m.restart()                                       # an ECU ALM started from another folder: left alone
+            self.assertFalse(r["ok"]); self.assertIn("다른 폴더", r["error"]); self.assertEqual(calls, [])
+            for info in ({"app": "ecu-alm", "stale": True, "pid": 1}, {"app": "ecu-alm", "stale": False, "home": m.home()}):
+                calls.clear()                                         # left running when the launcher window was closed: asked to stop, started again
+                with mock.patch.object(m, "port_open", return_value=True), mock.patch.object(m, "running_alm", return_value=info):
+                    self.assertTrue(m.restart()["ok"])
+                self.assertEqual(calls, ["ask", "start"])
+            calls.clear()
             with mock.patch.object(m, "port_open", return_value=False):
                 self.assertTrue(m.restart()["ok"])                    # nothing running: just start
             self.assertEqual(calls, ["start"])
@@ -196,6 +207,62 @@ class AlmRestartTest(unittest.TestCase):
             with mock.patch.object(m, "port_open", return_value=False):
                 self.assertTrue(m.restart()["ok"])
             self.assertEqual(calls, ["stop", "start"])
+
+    def test_an_alm_that_does_not_stop_is_left_alone(self):
+        m = launcher.AlmManager(Path("/nowhere"), free_port())
+        with mock.patch.object(m, "start", return_value={"ok": True}) as start, mock.patch.object(m, "ask_to_stop", return_value=False), \
+             mock.patch.object(m, "port_open", return_value=True), mock.patch.object(m, "running_alm", return_value={"app": "ecu-alm", "stale": True}):
+            r = m.restart()
+        self.assertFalse(r["ok"]); self.assertIn("종료 요청에도 답하지", r["error"]); start.assert_not_called()
+
+    def test_a_stale_alm_is_replaced_when_the_launcher_starts(self):
+        """Closing only the launcher's window leaves ECU ALM running; after an update that one still runs the old code."""
+        m = launcher.AlmManager(Path("/nowhere"), free_port())
+        for info, want in (({"app": "ecu-alm", "stale": True}, True), ({"app": "ecu-alm", "stale": True, "home": m.home()}, True),
+                           ({"app": "ecu-alm", "stale": False}, False), ({"app": "ecu-alm", "stale": True, "home": "another-folder"}, False), (None, False)):
+            with mock.patch.object(m, "start", return_value={"ok": True}) as start, mock.patch.object(m, "ask_to_stop", return_value=True) as ask, \
+                 mock.patch.object(m, "port_open", return_value=True), mock.patch.object(m, "running_alm", return_value=info):
+                self.assertEqual(m.replace_stale(), want, info)
+                self.assertEqual(ask.called, want); self.assertEqual(start.called, want)
+        with mock.patch.object(m, "port_open", return_value=False), mock.patch.object(m, "running_alm") as look:
+            self.assertFalse(m.replace_stale()); look.assert_not_called()       # nothing on the port
+        m.proc = mock.Mock(); m.proc.poll.return_value = None
+        with mock.patch.object(m, "port_open", return_value=True), mock.patch.object(m, "running_alm") as look:
+            self.assertFalse(m.replace_stale()); look.assert_not_called()       # the one this launcher started: the banner's button restarts it
+        self.assertIn("threading.Thread(target=alm.replace_stale, daemon=True).start()", (Path(__file__).resolve().parent.parent / "launcher.py").read_text(encoding="utf-8"))
+
+    def test_it_talks_to_a_server_the_way_ecu_alm_answers(self):
+        import json as _json
+        import threading as _th
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = []
+
+        class Alm(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def _send(self, code, obj):
+                b = _json.dumps(obj).encode(); self.send_response(code); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
+            def do_GET(self):
+                self._send(200, {"app": "ecu-alm", "code": "old", "on_disk": "new", "stale": True, "pid": 1}) if self.path == "/api/version" else self._send(404, {})
+
+            def do_POST(self):
+                seen.append((self.path, self.headers.get("X-ECUALM"), self.client_address[0]))
+                if self.path != "/api/shutdown" or self.headers.get("X-ECUALM") != "1":
+                    return self._send(403, {"error": "no"})
+                self._send(200, {"stopping": True})
+                _th.Thread(target=self.server.shutdown, daemon=True).start()
+
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Alm)
+        t = _th.Thread(target=lambda: (httpd.serve_forever(), httpd.server_close()), daemon=True); t.start()
+        m = launcher.AlmManager(Path("/nowhere"), httpd.server_address[1])
+        self.assertEqual(m.running_alm()["stale"], True); self.assertTrue(m.ours(m.running_alm()))
+        with mock.patch.object(m, "start", return_value={"ok": True}) as start:
+            self.assertTrue(m.replace_stale())
+        t.join(5)
+        self.assertEqual(seen, [("/api/shutdown", "1", "127.0.0.1")]); self.assertFalse(m.port_open()); start.assert_called_once()
+        self.assertIsNone(m.running_alm())                                   # nothing answers any more
 
     def test_route_needs_sign_in_and_the_desktop_reloads_the_alm_windows(self):
         src = (Path(__file__).resolve().parent.parent / "launcher.py").read_text(encoding="utf-8")
