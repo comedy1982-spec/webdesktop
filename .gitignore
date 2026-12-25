@@ -1,6 +1,8 @@
 .DS_Store
 Thumbs.db
 alm.log
+meeting.log
+swdfmea.log
 launcher.json
 __pycache__/
 vendor/

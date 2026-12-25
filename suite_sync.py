@@ -37,9 +37,10 @@ REPOS = {
     "diaginfo": ("diaginfo", ("test/*", ".github/*", ".gitignore", ".gitattributes")),
     "voice-history": ("voice-history", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),
     "meeting-app": ("meeting-app", ("test/*", "Dockerfile", ".gitignore", ".gitattributes")),
+    "swdfmea": ("swdfmea", ("tests/*", "docs/*", ".github/*", ".gitignore", ".gitattributes")),       # 프로젝트 데이터(projects/)는 저장소에 없어 그대로 남음
 }
 PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web", "diaginfo": "dist",
-           "voice-history": "recognizer.js", "meeting-app": "server"}      # 이것이 있으면 '푼 폴더'
+           "voice-history": "recognizer.js", "meeting-app": "server", "swdfmea": "swdfmea"}      # 이것이 있으면 '푼 폴더'
 START_BAT = "@echo off\r\nrem ECU-ALM Suite: Web Desktop + ECU ALM + AllInOneDesign + AllInOneCode\r\ncd /d \"%~dp0webdesktop\"\r\ncall start_web_desktop.bat %*\r\n"
 UPDATE_BAT = "@echo off\r\nrem ECU-ALM Suite: get the latest programs with git, then start\r\ncall \"%~dp0webdesktop\\get_suite.bat\"\r\n"
 

@@ -84,7 +84,7 @@ class ThemeAndTitleTest(unittest.TestCase):
         html = (HERE / "index.html").read_text(encoding="utf-8")
         frames = re.findall(r"<iframe[^>]*style=\"[^\"]*\"", html)
         tool_frames = [f for f in frames if "100%" in f]
-        self.assertEqual(len(tool_frames), 6, tool_frames)          # ALM, frame windows, the two AllInOne tools, diagnostic thresholds, voice, meeting
+        self.assertEqual(len(tool_frames), 7, tool_frames)          # ALM, frame windows, the two AllInOne tools, diagnostic thresholds, voice, meeting, SW DFMEA
         self.assertTrue(all("background:var(--aio-bg)" in f for f in tool_frames), tool_frames)
         self.assertIn(':root[data-theme="dark"] { --aio-bg:', html)
         self.assertIn('<button id="theme"', html)

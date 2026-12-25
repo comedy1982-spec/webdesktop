@@ -1042,6 +1042,9 @@ const APPS = {
   // 회의 (meeting-app 저장소): 화상회의 · 화면 공유 · 채팅 · 실시간 받아쓰기 · 회의록. 런처가 Node 서버를 켬
   meet: { name: "회의", color: "#2563eb", w: 1100, h: 720, mount: mountMeet,
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="M10.5 7l4-2.3v6.6l-4-2.3"/></svg>` },
+  // SW DFMEA 워크벤치 (swdfmea 저장소): DFMEA 행을 ECU ALM 의 SWE.1~6 에 잇고 게이트 · 실패 환류를 계산. 런처가 Python 서버를 켬
+  dfmea: { name: "SW DFMEA", color: "#7c3aed", w: 1320, h: 820, mount: mountDfmea,
+           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M8 5.2v3.6M8 11h.01"/></svg>` },
   // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic, icon: "icons/aic.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
@@ -2224,6 +2227,69 @@ function mountMeet(root, opts = {}) {
     } catch { st.textContent = "런처에 연결할 수 없음"; }
   };
   if (!IS_LOCAL) st.textContent = "회의는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
+// SW DFMEA 워크벤치: 런처가 켠 서버(기본 8790)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 사용자를 알아봄
+function mountDfmea(root, opts = {}) {
+  let alive = true, timer = 0;
+  const app = APPS.dfmea, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">SW DFMEA 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">swdfmea 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\swdfmea" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="SW DFMEA 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+  };
+  const fail = (s) => {
+    st.textContent = "SW DFMEA 서버를 켜지 못했습니다";
+    msg.textContent = s.message || s.error || ""; msg.hidden = false; retry.hidden = false;
+    log.textContent = s.log || ""; log.hidden = !s.log;
+  };
+  let asked = false;
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/dfmea/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (!s.found) { st.textContent = "SW DFMEA 폴더를 찾지 못했습니다 — Update.bat 으로 받거나 폴더를 지정하세요"; cfg.hidden = false; return; }
+    if (s.state === "error") return fail(s);
+    // 이 런처가 켠 서버일 때만 바로 보여 줌: 지난번에 남은 서버는 옛 코드일 수 있어 런처가 끄고 새로 켬
+    if (s.state === "running" && (s.started_here || asked)) return show(s.url);
+    if (!asked && s.state !== "starting") {
+      asked = true;
+      const r = await post("/api/dfmea/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) return fail(r);
+    }
+    st.textContent = s.message || "SW DFMEA 서버를 켜는 중…";
+    timer = setTimeout(poll, 700);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; asked = true; post("/api/dfmea/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/dfmea/config", { dfmea_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; asked = false; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "SW DFMEA 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
   return () => { alive = false; clearTimeout(timer); };
 }
@@ -5987,7 +6053,7 @@ Object.entries(APPS).forEach(([id, a]) => {
    - 오른쪽 위 앱 모음: 모든 앱 */
 const Home = {
   KEY: "webdesktop.home.pins",
-  DEFAULT: ["alm", "aod", "aic", "diag", "assistant", "aspice", "meet", "voice", "browser"],
+  DEFAULT: ["alm", "aod", "aic", "dfmea", "diag", "assistant", "aspice", "meet", "voice", "browser"],
   MAX: 10,
   el: document.getElementById("home"),
   // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀
