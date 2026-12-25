@@ -691,6 +691,53 @@ class AlmManager:
                 "log": tail(LOG, 30),
             }
 
+    # -- 포트에서 답하는 ECU ALM: 이 런처가 켠 것이 아닐 수 있음 (런처 창만 닫으면 ECU ALM 은 남아서 계속 돎)
+    def home(self) -> str:
+        """이 런처가 쓰는 ECU ALM 폴더의 표지. ECU ALM 의 /api/version 이 주는 home 과 같으면 같은 폴더의 서버."""
+        import hashlib
+        return hashlib.sha1(os.path.normcase(str(Path(self.alm_dir).resolve())).encode("utf-8")).hexdigest()[:12] if self.alm_dir else ""
+
+    def running_alm(self) -> dict | None:
+        """포트에서 답하는 것이 ECU ALM 이면 그 정보 {code, on_disk, stale, pid, home?}, 아니면 None."""
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/version", timeout=2) as r:
+                info = json.loads(r.read().decode("utf-8") or "{}")
+        except Exception:  # noqa: BLE001 - 답이 없거나 ECU ALM 이 아님
+            return None
+        return info if isinstance(info, dict) and info.get("app") == "ecu-alm" else None
+
+    def ours(self, info: dict | None) -> bool:
+        """같은 폴더의 ECU ALM 인가. 폴더 표지를 주지 않는 예전 서버는 같은 폴더로 봄 (런처 창만 닫아 남은 서버가 보통 이것)."""
+        return bool(info) and (not info.get("home") or info["home"] == self.home())
+
+    def ask_to_stop(self) -> bool:
+        """이 런처가 켜지 않은 ECU ALM 에 종료를 요청 (ECU ALM 자신의 방식: 이 PC 에서, 앱의 헤더로). 포트가 비면 True."""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/shutdown", data=b"{}", method="POST",
+                                         headers={"X-ECUALM": "1", "Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=3).read()
+        except Exception:  # noqa: BLE001
+            return False
+        for _ in range(40):                                # Windows 는 포트가 풀리는 데 잠깐 걸림
+            if not self.port_open():
+                return True
+            time.sleep(0.25)
+        return False
+
+    def replace_stale(self) -> bool:
+        """포트에 남아 있는 ECU ALM 이 같은 폴더의 것이고 업데이트 전 코드로 돌고 있으면 끄고 새 코드로 켬.
+        런처가 켜질 때 한 번 부름: 런처 창만 닫고 업데이트하면 예전 서버가 남아 새 코드가 적용되지 않던 문제."""
+        with self.lock:
+            mine = bool(self.proc and self.proc.poll() is None)
+        if mine or not self.port_open():
+            return False
+        info = self.running_alm()
+        if not (info and info.get("stale") and self.ours(info)):
+            return False
+        if not self.ask_to_stop():
+            return False
+        return bool(self.start().get("ok"))
+
     # -- 파이썬 실행 파일: ALM 폴더의 .venv 우선
     def venv_python(self) -> Path:
         v = self.alm_dir / ".venv"
@@ -763,8 +810,12 @@ class AlmManager:
         with self.lock:
             mine = bool(self.proc and self.proc.poll() is None)
         if not mine:
-            if self.port_open():
-                return {"ok": False, "error": "이 웹 데스크톱이 켠 ECU ALM 이 아닙니다. 직접 켠 ECU ALM 명령 창(검은 창)을 닫으면 웹 데스크톱이 다시 켭니다."}
+            if self.port_open():                            # 이 런처가 켜지 않은 서버: 같은 폴더의 ECU ALM 이면 종료를 요청하고 새로 켬
+                info = self.running_alm()
+                if info and not self.ours(info):
+                    return {"ok": False, "error": "다른 폴더에서 켠 ECU ALM 이 이 포트를 쓰고 있습니다. 그 ECU ALM 명령 창(검은 창)을 닫으면 웹 데스크톱이 다시 켭니다."}
+                if not (info and self.ask_to_stop()):
+                    return {"ok": False, "error": "이 웹 데스크톱이 켠 ECU ALM 이 아니고 종료 요청에도 답하지 않습니다. 직접 켠 ECU ALM 명령 창(검은 창)을 닫으면 웹 데스크톱이 다시 켭니다."}
             return self.start()
         r = self.stop()
         if not r.get("ok"):
@@ -1721,6 +1772,7 @@ def main() -> None:
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
+    threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
     if not args.no_browser:
