@@ -38,6 +38,7 @@ class PackageTest(unittest.TestCase):
             (alm / "tests" / "test_x.py").write_text("# edited\n", encoding="utf-8")                # a change in a file that is left out
             aod = repo(t / "pcb-viewer", {"dist/index.html": "<html>", "src/app/viewer.js": "", "test/a.test.mjs": ""})
             aic = repo(t / "allinonecode", {"web/index.html": "<html>", "src/a.js": "", "samples/s.json": "{}", "test/t.mjs": ""})
+            diag = repo(t / "diag-threshold", {"dist/index.html": "<html>", "src/diagcal.js": "", "bin/d.js": "", "test/t.js": ""})
             proj = t / "proj"; (proj / ".alm" / "uploads").mkdir(parents=True)
             (proj / "alm.json").write_text('{"project": "Demo"}', encoding="utf-8")
             (proj / ".alm" / "uploads" / "SR.docx").write_bytes(b"doc")
@@ -49,7 +50,7 @@ class PackageTest(unittest.TestCase):
                               "CREATE TABLE api_tokens(tok TEXT); INSERT INTO api_tokens VALUES('tok');")
             con.commit(); con.close()
             out = t / "out"
-            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", str(alm), "--aod-dir", str(aod), "--aic-dir", str(aic),
+            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", str(alm), "--aod-dir", str(aod), "--aic-dir", str(aic), "--diag-dir", str(diag),
                                 "--out", str(out), "--no-vendor", "--project", f"Demo={proj}", "--notice", "사내에서만 쓰세요."],
                                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -59,10 +60,10 @@ class PackageTest(unittest.TestCase):
                 names = {n[len("ECU-ALM-Suite/"):] for n in z.namelist()}
                 for must in ("Start.bat", "start.sh", "Start.command", "README.txt", "VERSIONS.txt", "webdesktop/index.html", "webdesktop/launcher.py",
                              "webdesktop/start_web_desktop.bat", "Alm/ecualm/__main__.py", "Alm/requirements.txt", "pcb-viewer/dist/index.html",
-                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json",
+                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json", "diag-threshold/dist/index.html", "diag-threshold/src/diagcal.js",
                              "Alm/projects/Demo/alm.json", "Alm/projects/Demo/.alm/alm.db", "Alm/projects/Demo/.alm/uploads/SR.docx"):
                     self.assertIn(must, names)
-                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs",
+                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs", "diag-threshold/test/t.js",
                               "webdesktop/make_package.py", "webdesktop/tests/test_make_package.py", "webdesktop/launcher.json",
                               "Alm/projects/Demo/.alm/secrets.json", "Alm/projects/Demo/.alm/alm.db.bak-before"):
                     self.assertNotIn(never, names)

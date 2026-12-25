@@ -902,6 +902,9 @@ const APPS = {
   // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod, icon: "icons/aod.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
+  // 진단 임계 툴 (diag-threshold 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
+  diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag,
+          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
   // 음성 기록 (voice-history 저장소, 런처의 /voice/): 말하면 받아써서 대화 이력으로 저장
   voice: { name: "음성 기록", color: "#c2410c", w: 460, h: 760, mount: mountVoice,
            glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5"/><path d="M3.3 7.6a4.7 4.7 0 0 0 9.4 0M8 12.3v2"/></svg>` },
@@ -1660,7 +1663,11 @@ const Bridge = {
   // 밝기를 바꾸면 이미 준비된 창에 바로 알림 (아직 안 뜬 창은 hello 에 담겨 감)
   theme(theme) {
     this.frames.forEach(st => { if (st.ready) this.post(st, { type: "wd.theme", theme }); });
+    this.diagFrames.forEach(f => f.isConnected ? this.diagTheme(f) : this.diagFrames.delete(f));
   },
+  // 진단 임계 툴은 밝기만 받음 (돌려보내는 메시지가 없어 frames 에 넣지 않음)
+  diagFrames: new Set(),
+  diagTheme(f) { this.diagFrames.add(f); try { f.contentWindow.postMessage({ wd: 1, type: "wd.theme", theme: Theme.get() }, location.origin); } catch {} },
   post(st, msg) {
     try { st.frame.contentWindow.postMessage({ wd: 1, ...msg }, st.origin); } catch {}
   },
@@ -1954,6 +1961,43 @@ const PEERS = {
   aic: { sub: "SW 코드 생성", api: "aic", key: "aic_dir",
          dirLabel: "AllInOneCode 폴더 경로 (allinonecode 저장소: web 과 src 폴더가 있는 폴더)", ph: "예: C:\\work\\allinonecode" },
 };
+// 진단 임계 툴: 런처가 /diag/ 로 주는 화면을 창 안에. 밝기는 처음과 바뀔 때 알려 줌. 런처가 폴더를 못 찾았으면 경로를 받음
+function mountDiag(root, opts = {}) {
+  let alive = true;
+  const app = APPS.diag, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">diag-threshold 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\diag-threshold" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe class="diagframe" src="${url}" allow="clipboard-write" onload="Bridge.diagTheme(this)" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/diag/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "진단 임계 툴 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/diag/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ diag_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; };
+}
+
 // 음성 기록: 런처가 /voice/ 로 주는 화면을 창 안에 (마이크 허용). 런처가 폴더를 못 찾았으면 경로를 받음
 function mountVoice(root, opts = {}) {
   let alive = true;
@@ -5362,7 +5406,7 @@ Object.entries(APPS).forEach(([id, a]) => {
    - 오른쪽 위 앱 모음: 모든 앱 */
 const Home = {
   KEY: "webdesktop.home.pins",
-  DEFAULT: ["alm", "aod", "aic", "assistant", "aspice", "meet", "voice", "browser"],
+  DEFAULT: ["alm", "aod", "aic", "diag", "assistant", "aspice", "meet", "voice", "browser"],
   MAX: 10,
   el: document.getElementById("home"),
   // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀

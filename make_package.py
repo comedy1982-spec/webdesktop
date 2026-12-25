@@ -13,6 +13,7 @@
       Alm/            ECU ALM (실행에 필요한 파일) · projects/<이름>/ (넣었을 때)
       pcb-viewer/     AllInOneDesign 빌드 결과 dist/ 와 src/
       allinonecode/   AllInOneCode 의 web/ · src/ · samples/
+      diag-threshold/ 진단 임계 툴 (옆에 받아 두었으면)
 
 저장소에 올라간 파일(git ls-files)만 담습니다. 가상환경 · 캐시 · 로그 · API 키(launcher.json, .alm/secrets.json)는 들어가지 않습니다.
 표준 라이브러리만 사용합니다.
@@ -42,12 +43,13 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
     "aod": ("pcb-viewer", ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign"), suite_sync.REPOS["pcb-viewer"][1]),
     "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"), suite_sync.REPOS["allinonecode"][1]),
     "wd": ("webdesktop", (), suite_sync.REPOS["webdesktop"][1]),
+    "diag": ("diag-threshold", ("diag-threshold",), suite_sync.REPOS["diag-threshold"][1]),
     "voice": ("voice-history", ("voice-history",), suite_sync.REPOS["voice-history"][1]),
     "meet": ("meeting-app", ("meeting-app",), suite_sync.REPOS["meeting-app"][1]),
 }
 NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src"),
-         "voice": ("index.html", "recognizer.js"), "meet": ("server/index.js", "public/meeting.html")}
-OPTIONAL = ("voice", "meet")     # 음성 기록 · 회의: 옆에 받아 두었으면 넣고, 없으면 빼고 만듦
+         "diag": ("dist/index.html", "src/diagcal.js"), "voice": ("index.html", "recognizer.js"), "meet": ("server/index.js", "public/meeting.html")}
+OPTIONAL = ("diag", "voice", "meet")     # 진단 임계 · 음성 기록 · 회의: 옆에 받아 두었으면 넣고, 없으면 빼고 만듦
 # 프로젝트 폴더에서 넣지 않을 것: 키 · 백업 · 로그 · 임시
 PROJECT_SKIP = ("secrets.json", "*.bak", "*.bak-*", "*.log", "*.tmp", "*-wal", "*-shm", "backups/*", "sessions/*", "__pycache__/*")
 CRLF = (".bat", ".cmd")
@@ -103,7 +105,7 @@ def find(kind: str, given: str | None) -> Path | None:
     if kind in OPTIONAL and not given:
         return None
     what = {"alm": "ECU ALM (Alm)", "aod": "AllInOneDesign (pcb-viewer, dist/index.html 이 있어야 함 — npm run build)", "aic": "AllInOneCode (allinonecode)",
-            "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)"}[kind]
+            "diag": "진단 임계 툴 (diag-threshold)", "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)"}[kind]
     raise SystemExit(f"{what} 폴더를 찾지 못했습니다: {', '.join(str(c) for c in cands)}")
 
 
@@ -181,6 +183,7 @@ def add_project(pack: Pack, name: str, src: Path, tmp: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="웹 데스크톱 + ECU ALM + AllInOneDesign + AllInOneCode 배포 묶음(zip) 만들기")
     ap.add_argument("--alm-dir"); ap.add_argument("--aod-dir"); ap.add_argument("--aic-dir")
+    ap.add_argument("--diag-dir", help="진단 임계 툴(diag-threshold) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--out", default=str(HERE / "dist"), help="zip 을 둘 폴더 (기본: dist/)")
@@ -192,7 +195,7 @@ def main() -> int:
     a = ap.parse_args()
 
     dirs = {"wd": HERE, "alm": find("alm", a.alm_dir), "aod": find("aod", a.aod_dir), "aic": find("aic", a.aic_dir),
-            "voice": find("voice", a.voice_dir), "meet": find("meet", a.meet_dir)}
+            "diag": find("diag", a.diag_dir), "voice": find("voice", a.voice_dir), "meet": find("meet", a.meet_dir)}
     projects = []
     for spec in a.project:
         name, _, path = spec.partition("=")

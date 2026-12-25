@@ -104,6 +104,11 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - `Setup.exe "D:\Work"` 는 `D:\Work\ECU-ALM-Suite` 에, `/Y` 는 묻지 않고, `/S` 는 묻지도 실행하지도 않고 풀기만 합니다. 레지스트리를 쓰지 않으므로 지울 때는 폴더와 바로가기만 삭제합니다.
 - 서명되지 않은 실행 파일이라 처음 실행할 때 Windows 가 "PC 보호" 경고를 띄웁니다(추가 정보 → 실행). 사내에 돌릴 때는 코드 서명을 권합니다. 실행 파일은 zip 이기도 해서 7-Zip 으로 열어 직접 풀 수도 있습니다.
 
+## 진단 임계
+
+- **진단 임계** (diag-threshold 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
+- 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diag-threshold` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
+
 ## 음성 기록 · 회의
 
 - **음성 기록** (voice-history 저장소): 말하면 받아써서 대화 이력으로 저장합니다. 런처가 `/voice/` 로 화면을 주고, 창 안에서 마이크를 씁니다(Chrome · Edge). 기록은 이 PC 브라우저에 저장됩니다. 브라우저 음성인식은 소리를 브라우저 회사의 서버로 보냅니다.
