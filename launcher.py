@@ -22,8 +22,8 @@ AllInOneCode(allinonecode 저장소)도 같은 방식으로 찾아 /aic/ 에서 
   4) 이 폴더 옆의 allinonecode / AllInOneCode 폴더
 AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같이 처리합니다 (SW 코드 패키지 swpkg).
 
-진단 임계 툴(diag-threshold 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
-  1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diag-threshold 폴더
+진단 임계 툴(diaginfo 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
+  1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
 음성 기록(voice-history 저장소)은 /voice/ 에서 제공합니다 (화면 파일만, Node 필요 없음).
   1) --voice-dir 옵션   2) 환경 변수 VOICE_DIR   3) launcher.json 의 voice_dir   4) 이 폴더 옆의 voice-history 폴더
 회의(meeting-app 저장소)는 Node.js 서버라서, 회의 창을 처음 열 때 런처가 http://localhost:8780 에 켭니다.
@@ -119,7 +119,7 @@ def is_diag_dir(p: Path) -> bool:
 
 
 def find_diag_dir(cli_value: str | None) -> Path | None:
-    candidates = [cli_value, os.environ.get("DIAG_DIR"), load_config().get("diag_dir"), str(HERE.parent / "diag-threshold")]
+    candidates = [cli_value, os.environ.get("DIAG_DIR"), load_config().get("diag_dir"), str(HERE.parent / "diaginfo")]
     for c in candidates:
         if c and is_diag_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
@@ -229,7 +229,7 @@ class AicSite:
 
 
 class DiagSite:
-    """진단 임계 툴(diag-threshold)의 화면을 /diag/ 로 제공. 화면은 dist/index.html 한 파일이고 다른 파일은 내보내지 않음."""
+    """진단 임계 툴(diaginfo)의 화면을 /diag/ 로 제공. 화면은 dist/index.html 한 파일이고 다른 파일은 내보내지 않음."""
 
     def __init__(self, diag_dir: Path | None):
         self.diag_dir = diag_dir
@@ -241,7 +241,7 @@ class DiagSite:
     def set_dir(self, path: str) -> dict:
         p = Path(path.strip().strip('"')).expanduser()
         if not is_diag_dir(p):
-            return {"ok": False, "error": "진단 임계 툴 폴더가 아닙니다 (dist/index.html 과 src/diagcal.js 가 있는 diag-threshold 저장소 폴더를 지정하세요)."}
+            return {"ok": False, "error": "진단 임계 툴 폴더가 아닙니다 (dist/index.html 과 src/diagcal.js 가 있는 diaginfo 저장소 폴더를 지정하세요)."}
         self.diag_dir = p.resolve()
         cfg = load_config(); cfg["diag_dir"] = str(self.diag_dir); save_config(cfg)
         return {"ok": True, **self.status()}
@@ -1678,7 +1678,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/diag/"):
             f = self.diag.file(path)
             if not f:
-                return self._json({"error": "진단 임계 툴을 찾지 못했습니다. 받기(Update.bat)로 diag-threshold 를 받거나 폴더를 지정하세요."}, 404)
+                return self._json({"error": "진단 임계 툴을 찾지 못했습니다. 받기(Update.bat)로 diaginfo 를 받거나 폴더를 지정하세요."}, 404)
             return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
         if path == "/voice":
             self.send_response(301); self.send_header("Location", "/voice/"); self.end_headers(); return None
@@ -1792,7 +1792,7 @@ def main() -> None:
     ap.add_argument("--alm-port", type=int, default=8765)
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
-    ap.add_argument("--diag-dir", help="진단 임계 툴(diag-threshold) 저장소 폴더")
+    ap.add_argument("--diag-dir", help="진단 임계 툴(diaginfo) 저장소 폴더")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
     ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
@@ -1822,7 +1822,7 @@ def main() -> None:
     print(f"ECU ALM 폴더: {alm.alm_dir or '찾지 못함 - 웹 데스크톱의 ECU ALM 창에서 지정하세요'}")
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
-    print(f"진단 임계 툴 폴더: {Handler.diag.diag_dir or '찾지 못함 (diag-threshold)'}")
+    print(f"진단 임계 툴 폴더: {Handler.diag.diag_dir or '찾지 못함 (diaginfo)'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬

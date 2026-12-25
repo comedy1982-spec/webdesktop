@@ -1,4 +1,4 @@
-"""진단 임계 툴(diag-threshold)을 /diag/ 로 제공 — launcher.py, index.html.
+"""진단 임계 툴(diaginfo)을 /diag/ 로 제공 — launcher.py, index.html.
 
 python -m unittest discover -s tests
 """
@@ -18,7 +18,7 @@ import launcher  # noqa: E402
 class DiagSiteTest(unittest.TestCase):
     def test_only_the_built_page(self):
         with tempfile.TemporaryDirectory() as td:
-            d = Path(td) / "diag-threshold"
+            d = Path(td) / "diaginfo"
             for name in ("dist/index.html", "src/diagcal.js", "package.json"):
                 (d / name).parent.mkdir(parents=True, exist_ok=True); (d / name).write_text("x")
             site = launcher.DiagSite(d)

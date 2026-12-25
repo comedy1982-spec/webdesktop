@@ -13,7 +13,7 @@
       Alm/            ECU ALM (실행에 필요한 파일) · projects/<이름>/ (넣었을 때)
       pcb-viewer/     AllInOneDesign 빌드 결과 dist/ 와 src/
       allinonecode/   AllInOneCode 의 web/ · src/ · samples/
-      diag-threshold/ 진단 임계 툴 (옆에 받아 두었으면)
+      diaginfo/ 진단 임계 툴 (옆에 받아 두었으면)
 
 저장소에 올라간 파일(git ls-files)만 담습니다. 가상환경 · 캐시 · 로그 · API 키(launcher.json, .alm/secrets.json)는 들어가지 않습니다.
 표준 라이브러리만 사용합니다.
@@ -43,7 +43,7 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
     "aod": ("pcb-viewer", ("pcb-viewer", "AllInOneDesign", "AllinOneDesign", "allinonedesign"), suite_sync.REPOS["pcb-viewer"][1]),
     "aic": ("allinonecode", ("allinonecode", "AllInOneCode", "AllinOneCode"), suite_sync.REPOS["allinonecode"][1]),
     "wd": ("webdesktop", (), suite_sync.REPOS["webdesktop"][1]),
-    "diag": ("diag-threshold", ("diag-threshold",), suite_sync.REPOS["diag-threshold"][1]),
+    "diag": ("diaginfo", ("diaginfo",), suite_sync.REPOS["diaginfo"][1]),
     "voice": ("voice-history", ("voice-history",), suite_sync.REPOS["voice-history"][1]),
     "meet": ("meeting-app", ("meeting-app",), suite_sync.REPOS["meeting-app"][1]),
 }
@@ -105,7 +105,7 @@ def find(kind: str, given: str | None) -> Path | None:
     if kind in OPTIONAL and not given:
         return None
     what = {"alm": "ECU ALM (Alm)", "aod": "AllInOneDesign (pcb-viewer, dist/index.html 이 있어야 함 — npm run build)", "aic": "AllInOneCode (allinonecode)",
-            "diag": "진단 임계 툴 (diag-threshold)", "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)"}[kind]
+            "diag": "진단 임계 툴 (diaginfo)", "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)"}[kind]
     raise SystemExit(f"{what} 폴더를 찾지 못했습니다: {', '.join(str(c) for c in cands)}")
 
 
@@ -183,7 +183,7 @@ def add_project(pack: Pack, name: str, src: Path, tmp: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="웹 데스크톱 + ECU ALM + AllInOneDesign + AllInOneCode 배포 묶음(zip) 만들기")
     ap.add_argument("--alm-dir"); ap.add_argument("--aod-dir"); ap.add_argument("--aic-dir")
-    ap.add_argument("--diag-dir", help="진단 임계 툴(diag-threshold) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
+    ap.add_argument("--diag-dir", help="진단 임계 툴(diaginfo) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--out", default=str(HERE / "dist"), help="zip 을 둘 폴더 (기본: dist/)")

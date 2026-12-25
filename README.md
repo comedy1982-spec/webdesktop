@@ -106,8 +106,8 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 
 ## 진단 임계
 
-- **진단 임계** (diag-threshold 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
-- 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diag-threshold` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
+- **진단 임계** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
+- 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
 ## 음성 기록 · 회의
 
