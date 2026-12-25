@@ -58,6 +58,33 @@ class Suite:
 
 
 class SyncTest(unittest.TestCase):
+    def test_a_tool_added_to_the_list_is_got_in_the_same_run(self):
+        """The list of repositories lives in webdesktop itself. When an update brings a longer list, the tool that was
+        added is got right away — read from the new file as two plain tables, without running it."""
+        new_list = ('REPOS = {\n    "webdesktop": ("webdesktop", ("tests/*",)),\n    "extra-tool": ("extra-tool", ("test/*",)),\n'
+                    '    "../evil": ("evil", ()),\n    "bad-skip": ("bad-skip", ("../../x",)),\n}\n'
+                    'PROGRAM = {"webdesktop": "launcher.py", "extra-tool": "run.py", "../evil": "x", "bad-skip": "x"}\nimport os; os.system("echo never")\n')
+        with tempfile.TemporaryDirectory() as td:
+            s = Suite(Path(td))
+            d = s.origin / "extra-tool.git"
+            d.mkdir(); subprocess.run(["git", "init", "-q", "-b", "main", str(d)], check=True, capture_output=True)
+            commit(d, {"run.py": "x\n", "test/t.py": ""}, "first")
+            before = (dict(suite_sync.REPOS), dict(suite_sync.PROGRAM))
+            try:
+                self.assertTrue(s.sync(), s.lines)                                       # the list on this PC does not know the tool yet
+                self.assertFalse((s.root / "extra-tool").exists())
+                commit(s.origin / "webdesktop.git", {"suite_sync.py": new_list}, "a tool is added")
+                self.assertTrue(s.sync(), s.lines)
+                self.assertTrue((s.root / "extra-tool" / "run.py").is_file(), s.lines)
+                self.assertFalse((s.root / "extra-tool" / "test").exists())
+                self.assertEqual(s.lines[-1].split()[0], "extra-tool")                    # after the ones this program already knew
+                self.assertEqual([x for x in suite_sync.REPOS if x not in before[0]], ["extra-tool"])       # the odd entries are not taken
+                self.assertFalse((s.root.parent / "evil").exists())
+            finally:
+                for k in [k for k in suite_sync.REPOS if k not in before[0]]:
+                    del suite_sync.REPOS[k]; suite_sync.PROGRAM.pop(k, None)
+            self.assertEqual(suite_sync.added_since_start(Path(td) / "nowhere"), {})
+
     def test_dfmea_projects_on_this_pc_survive_an_update(self):
         """The SW DFMEA workbench keeps its projects in swdfmea/projects/, which the repository does not hold: an update leaves them alone."""
         with tempfile.TemporaryDirectory() as td:

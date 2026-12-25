@@ -17,6 +17,7 @@ Python 과 라이브러리는 받지 않습니다: PC 의 Python 이나 설치 �
 """
 from __future__ import annotations
 
+import ast
 import io
 import os
 import shutil
@@ -257,6 +258,33 @@ def seed_projects(git: Git, alm: Path, log) -> None:
             log(f"  {'':13s} [!] 프로젝트 {name} 을(를) 받지 못함: {e}")
 
 
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}")
+
+
+def added_since_start(root: Path) -> dict:
+    """방금 받은 webdesktop 의 목록에는 있고 지금 돌고 있는 이 프로그램의 목록에는 없는 툴: {폴더: (저장소, 빼는 것, 프로그램 표시)}.
+    새 파일을 실행하지 않고 REPOS · PROGRAM 두 표만 글자 그대로 읽음. 읽을 수 없거나 모양이 다르면 빈 것."""
+    try:
+        tree = ast.parse((root / "webdesktop" / "suite_sync.py").read_text(encoding="utf-8"))
+        found = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and getattr(node.targets[0], "id", "") in ("REPOS", "PROGRAM"):
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+        repos, program = found["REPOS"], found["PROGRAM"]
+    except (OSError, SyntaxError, ValueError, KeyError):
+        return {}
+    out = {}
+    for folder, entry in repos.items() if isinstance(repos, dict) and isinstance(program, dict) else ():
+        if folder in REPOS:
+            continue
+        ok = (isinstance(folder, str) and _NAME.fullmatch(folder) and isinstance(entry, tuple) and len(entry) == 2 and isinstance(entry[0], str)
+              and _NAME.fullmatch(entry[0]) and isinstance(entry[1], tuple) and all(isinstance(x, str) and ".." not in x and not x.startswith(("/", "\\")) for x in entry[1])
+              and isinstance(program.get(folder), str) and _NAME.fullmatch(program[folder]))
+        if ok:
+            out[folder] = (entry[0], entry[1], program[folder])
+    return out
+
+
 def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
     git = git or Git()
     base = base or os.environ.get("ECUALM_GIT_BASE") or BASE
@@ -268,11 +296,17 @@ def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
         return False
     root.mkdir(parents=True, exist_ok=True)
     ok = True
-    for folder in REPOS:
+    todo = list(REPOS)
+    while todo:
+        folder = todo.pop(0)
         try:
             log(f"  {folder:13s} {sync_one(git, root, folder, base)}")
             if folder == "Alm":
                 seed_projects(git, root / folder, log)
+            if folder == "webdesktop":                   # 방금 받은 목록에 새 툴이 있으면 이번 실행에서 함께 받음 (두 번 돌리지 않아도 되게)
+                for new, (name, skip, prog) in added_since_start(root).items():
+                    REPOS[new], PROGRAM[new] = (name, skip), prog
+                    todo.append(new)
         except Failed as e:
             ok = False
             log(f"  {folder:13s} [!] {e}")
