@@ -36,11 +36,11 @@
     display: flex; flex-direction: column; align-items: center; padding: 0 16px 24px;
   }
   #home .top { align-self: stretch; display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 56px; position: relative; }
-  #home .top button {
+  #home .top > button {
     width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--home-sub); cursor: pointer;
     display: flex; align-items: center; justify-content: center;
   }
-  #home .top button:hover, #home .top button[aria-expanded="true"] { background: var(--home-tile); color: var(--home-fg); }
+  #home .top > button:hover, #home .top > button[aria-expanded="true"] { background: var(--home-tile); color: var(--home-fg); }
   #home .mid { margin-top: max(4vh, 12px); display: flex; flex-direction: column; align-items: center; width: 100%; }
   /* 가운데 글자: AllInOne AI (사용자 시안). 'AllInOne' 은 밝기에 따라 글자 색이 바뀌고, AI 와 고리는 시안 색 그대로 */
   #home .mark { margin: 3vh 0 26px; line-height: 0; }
@@ -581,7 +581,7 @@
   #home .mark .ink { transition: fill .2s; }
   #ask { transition: background-color .2s, border-color .2s, box-shadow .15s; }
   #ask input { transition: color .2s; }
-  #ask button, #home .top button, #home .chip, .tile, .apppanel .tile,
+  #ask button, #home .top > button, #home .chip, .tile, .apppanel .tile,
   .task, #start, #find, #view, #theme, #menu button, #viewmenu button, .tgroup,
   .titlebar button, #snappick button, #finder .row {
     transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s, opacity .12s;
@@ -784,6 +784,102 @@
   body.narrow .titlebar .maxb, body.narrow .titlebar .pop, body.narrow .resize { display: none; }
   body.narrow .titlebar button { width: 44px; height: 44px; }
   body.narrow #snappick, body.narrow #snapghost { display: none !important; }
+
+  /* ---------- 위젯: 첫 화면 위에 얹는 작은 판 (창보다 아래). 넓은 화면은 자유롭게 놓고, 좁으면(1080px 미만) 바로가기 아래에 줄지어 놓음 ---------- */
+  #widgets { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+  #widgets[hidden] { display: none; }
+  #home .mid { padding: 0 var(--wg, 0px); }
+  .widget {
+    position: absolute; width: 264px; display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
+    background: var(--home-box); color: var(--home-fg); border: 1px solid var(--home-line); border-radius: 14px; box-shadow: var(--home-shadow);
+    transition: background-color .2s, border-color .2s, box-shadow .15s;
+  }
+  .widget.drag { box-shadow: 0 10px 28px rgba(0,0,0,.28); opacity: .94; }
+  .widget .wh { display: flex; align-items: center; height: 36px; flex-shrink: 0; padding: 0 6px 0 0; cursor: grab; touch-action: none; }
+  .widget.drag .wh { cursor: grabbing; }
+  .widget .wt {
+    flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--home-sub); cursor: inherit;
+    font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none;
+  }
+  .widget .wh .wi { width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--home-sub); cursor: pointer; font: inherit; font-size: 13px; flex-shrink: 0; opacity: 0; transition: opacity .12s; }
+  .widget:hover .wh .wi, .widget:focus-within .wh .wi { opacity: 1; }
+  @media (hover: none) { .widget .wh .wi { opacity: 1; } }
+  .widget .wh .wi:hover, .widget .wb button.r:hover { background: var(--home-tile); color: var(--home-fg); }
+  .widget button:focus-visible { outline: 2px solid var(--wd-acc); outline-offset: -2px; }
+  .widget .wb { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 12px; font-size: 12.5px; }
+  .widget .wf { flex-shrink: 0; padding: 6px 14px 8px; color: var(--home-sub); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .widget .wf:empty { display: none; }
+  .widget .say { padding: 10px 0; color: var(--home-sub); line-height: 1.6; }
+  .widget .say button { display: block; margin-top: 8px; height: 30px; padding: 0 12px; border: 1px solid var(--home-line); border-radius: 8px; background: transparent; color: var(--home-fg); font: inherit; cursor: pointer; }
+  .widget .say button:hover { background: var(--home-tile); }
+  .widget button.r { display: flex; align-items: flex-start; gap: 8px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .widget .r .m { flex: 1; min-width: 0; }
+  .widget .r .m > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .widget[data-type="notify"] .r .m > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; }
+  .widget .r small { color: var(--home-sub); font-size: 11.5px; margin-top: 1px; }
+  .widget .tag { flex-shrink: 0; min-width: 54px; padding: 1px 5px; border-radius: 5px; background: var(--home-tile); color: var(--home-sub); font-size: 11px; font-weight: 600; text-align: center; line-height: 17px; }
+  .widget .tag.error { background: color-mix(in srgb, var(--wd-danger) 14%, transparent); color: var(--wd-danger); }
+  .widget .tag.warn { background: color-mix(in srgb, var(--wd-warn) 16%, transparent); color: var(--wd-warn); }
+  :root { --wd-warn: #8a5a00; --lift: 0%; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wd-warn: #e3b566; --lift: 28%; } }
+  :root[data-theme="dark"] { --wd-warn: #e3b566; --lift: 28%; }
+  /* 시계 */
+  .widget .big { font-size: 38px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; }
+  .widget .day { color: var(--home-sub); margin-top: 2px; }
+  /* 달력 */
+  .widget .cn { display: flex; align-items: center; gap: 2px; margin: 0 -8px 2px; }
+  .widget .cn b { flex: 1; padding-left: 8px; font-size: 14px; }
+  .widget .cn button { height: 26px; min-width: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--home-sub); font: inherit; font-size: 12px; cursor: pointer; }
+  .widget .cn button:hover { background: var(--home-tile); color: var(--home-fg); }
+  .widget .cg { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 -6px; text-align: center; }
+  .widget .cg i { font-style: normal; font-size: 11px; color: var(--home-sub); line-height: 22px; }
+  .widget .cg button { position: relative; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .widget .cg button:hover { background: var(--home-tile); }
+  .widget .cg .out { opacity: .4; }
+  .widget .cg .sun { color: var(--wd-danger); }
+  .widget .cg .sel { box-shadow: inset 0 0 0 1px var(--wd-acc); }
+  .widget .cg .now { background: #3b6fb6; color: #fff; font-weight: 700; }
+  .widget .cg .has::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--wd-acc); }
+  .widget .cg .has.late::after { background: var(--wd-danger); }
+  .widget .cg .now.has::after { background: #fff; }
+  .widget .cd { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--home-line); line-height: 18px; color: var(--home-sub); }
+  .widget .cd div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .widget .cd b { color: var(--home-fg); font-weight: 600; }
+  /* 메모 */
+  .widget textarea { display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: transparent; color: var(--home-fg); font: inherit; font-size: 13px; line-height: 1.6; user-select: text; -webkit-user-select: text; }
+  .widget textarea::placeholder { color: var(--home-sub); }
+  /* 단계 진행 */
+  .widget button.st { display: grid; grid-template-columns: 8px 46px 1fr auto; align-items: center; gap: 8px; }
+  .widget .st .sw { width: 8px; height: 8px; border-radius: 2px; }
+  .widget .st b { font-size: 12px; }
+  .widget .st .bar { height: 6px; border-radius: 3px; background: var(--home-tile-h); overflow: hidden; }
+  .widget .st .bar span { display: block; height: 100%; border-radius: 3px; }
+  .widget .st .sw, .widget .st .bar span { background: color-mix(in srgb, var(--c), #fff var(--lift)); }      /* 어두운 화면에서는 단계 색을 조금 밝게 */
+  .widget .st .v { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+  .widget .st .sus { grid-column: 3 / -1; color: var(--wd-warn); font-size: 11.5px; margin-top: -5px; }
+  .widget .sum { display: flex; justify-content: space-between; white-space: nowrap; padding: 0 0 6px; color: var(--home-sub); }
+  .widget .sum b { color: var(--home-fg); font-size: 14px; margin-left: 4px; }
+  .widget .sum .late b { color: var(--wd-danger); }
+  /* 좁은 화면 · 작은 창: 바로가기 아래에 줄지어 */
+  #widgets.flow { position: static; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: min(820px, 100%); margin-top: 28px; overflow: visible; }
+  #widgets.flow[hidden] { display: none; }
+  #widgets.flow .widget { position: relative; left: auto !important; top: auto !important; }
+  body.narrow #widgets.flow .widget { width: min(420px, 100%); }
+  body.narrow .widget .wh { height: 44px; }
+  body.narrow .widget .wh .wi { width: 40px; height: 40px; }
+  /* 위젯 넣기 (오른쪽 위) */
+  .apppanel.wpick { width: 340px; }
+  .apppanel.wpick.open { display: block; }
+  .apppanel.wpick h4 { padding: 2px 10px 6px; }
+  .apppanel.wpick .wp { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .apppanel.wpick .wp:hover, .apppanel.wpick .wp:focus-visible { background: var(--home-tile); outline: none; }
+  .apppanel.wpick .wp svg { flex-shrink: 0; color: var(--home-sub); }
+  .apppanel.wpick .wp span { flex: 1; min-width: 0; }
+  .apppanel.wpick .wp b { display: block; font-size: 13px; font-weight: 600; }
+  .apppanel.wpick .wp small { display: block; margin-top: 1px; color: var(--home-sub); font-size: 11.5px; line-height: 1.45; }
+  .apppanel.wpick .wp em { flex-shrink: 0; min-width: 44px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--home-line); font-style: normal; font-size: 12px; text-align: center; }
+  .apppanel.wpick .wp[aria-pressed="true"] em { background: var(--home-tile-h); border-color: transparent; color: var(--home-sub); }
+  .apppanel.wpick p { padding: 8px 10px 2px; color: var(--home-sub); font-size: 11.5px; line-height: 1.55; }
 </style>
 <!-- 네 툴이 함께 쓰는 단계 색 (작업 표시줄의 단계 색 묶음 · 찾기의 ECU ALM 항목 색) -->
 <script src="shared/aio-stages.js"></script>
@@ -791,6 +887,7 @@
 <body>
 <div id="desktop">
   <div id="home"></div>
+  <div id="widgets" hidden></div>
   <div id="snapghost"></div>
   <div id="snappick"></div>
 </div>
@@ -1834,6 +1931,7 @@ const Auth = {
   // 잠금 화면 · 작업 표시줄의 계정 단추
   paint() {
     const m = this.mode, u = this.user;
+    if (typeof Widgets !== "undefined") Widgets.auth();
     this.btn.hidden = !(m === "in" || m === "guest");
     if (m === "in") {
       this.btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="5" r="3"/><path d="M2 14.5c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5z"/></svg><span></span>`;
@@ -5154,6 +5252,7 @@ const DeskMenu = {
       { label: "창 계단식 정렬", disabled: !any, act: () => Arrange.cascade() },
       { label: "모든 창 최소화", key: "Ctrl+Alt+D", disabled: !any, act: () => Arrange.minimizeAll() },
       { sep: true },
+      { label: "위젯 넣기 · 빼기", act: () => Widgets.pickMenu(x, y) },
       { label: "바로가기 추가", disabled: !add || any > 0, act: () => add && add.click() },
       { label: `화면 밝기: ${Theme.LABEL[Theme.get()]}`, key: "바꾸기", act: () => Theme.next() },
       { sep: true },
@@ -5295,6 +5394,7 @@ var Keys = {
       ["Alt+`", "열린 창 고르기 (Shift+` 이전 창)"], ["Ctrl+K", "찾기: 창 · 닫은 창 · 앱 · ECU ALM 항목"],
       ["Alt+[ · Alt+]", "지금 창을 왼쪽 · 오른쪽 절반에 붙이기 (다시 누르면 원래대로)"], ["제목 두 번 클릭", "최대화 · 원래 크기"],
       ["Ctrl+Alt+D", "모든 창 최소화"], ["Shift+F10 · 메뉴 키", "제목 표시줄 · 작업 표시줄 단추의 우클릭 메뉴"],
+      ["← · ↑ · ↓ · →", "위젯 이름에 초점이 있을 때 옮기기 (Shift 크게, Delete 빼기)"],
       ["?", "이 목록 (입력 칸 밖에서)"], ["Esc", "열린 메뉴 · 찾기 · 이 목록 닫기"]];
     this.el.innerHTML = `<div class="box"><button type="button" class="close" aria-label="닫기">✕</button><h2>단축키</h2><table><tbody></tbody></table>
       <div class="foot">툴 창(ECU ALM · AllInOneDesign · AllInOneCode) 안에 입력이 가 있으면 그 툴이 키를 받습니다. 바탕이나 제목 표시줄을 한 번 누른 뒤 쓰세요.</div></div>`;
@@ -5351,6 +5451,8 @@ document.addEventListener("contextmenu", e => {
   if (tb || task) { const w = winOfEl(tb ? tb.parentElement : task); if (w) { e.preventDefault(); WinMenu.open(w, e.clientX, e.clientY, task || null); } return; }
   if (pin) { e.preventDefault(); Pins.menu(pin.dataset.app, pin); return; }
   if (t.closest(".win, #taskbar, .apppanel, #finder, #menu, #viewmenu, #memenu, #lock, #switcher, #keys")) return;
+  const wg = t.closest(".widget");
+  if (wg) { const l = Widgets.live.get(wg.dataset.id); if (l) { e.preventDefault(); Widgets.menu(l.w, e.clientX, e.clientY); } return; }
   if (t.closest("#desktop")) { e.preventDefault(); DeskMenu.open(e.clientX, e.clientY); }
 });
 // 키보드로 여는 우클릭 메뉴 (Shift+F10 · 메뉴 키): 지금 초점이 있는 창 단추 · 고정한 앱 · 제목 표시줄 단추
@@ -5386,6 +5488,450 @@ document.addEventListener("keydown", e => {
   }
 });
 document.addEventListener("keyup", e => { if (e.key === "Alt" && Switcher.held && Switcher.isOpen()) { e.preventDefault(); Switcher.commit(); } });
+
+/* =========================================================
+   9-4. 위젯: 첫 화면 위에 얹는 작은 판
+   - 종류: 시계 · 달력 · 메모 · ECU ALM 챙길 일 · 프로젝트 일정 · 단계별 승인 (WIDGETS 에 항목을 넣으면 늘어남)
+   - 넣기: 오른쪽 위 [위젯] 단추 또는 바탕 우클릭. 옮기기: 위쪽 이름을 끌기 (이름에 초점을 두고 화살표 키도 됨). 빼기: ✕ · Delete
+   - 자리는 localStorage webdesktop.widgets {v, list: [{id, type, side, x, y, note}]}. 가까운 쪽 끝(side)에서 잰 거리라
+     창 크기가 바뀌어도 그 끝에 붙어 있고, 화면 밖으로 나가게 되면 보일 때만 안으로 옮겨 그림(저장한 자리는 그대로)
+   - 바탕 폭이 1080px 보다 좁으면 바로가기 아래에 줄지어 놓음 (끌면 차례가 바뀜)
+   - ECU ALM 내용은 런처의 /alm/widgets 로 웹 데스크톱에 로그인한 계정이 볼 수 있는 것만. 로그인 전 · 로그아웃하면 지우고 숨김.
+     읽을 때마다 ECU ALM 은 '사용 중'으로 치므로, 사람이 화면을 쓰고 있을 때만 새로 읽음 (안 쓰면 로그인이 예전처럼 끝남)
+   - 메모는 메모장 앱과 같은 메모 (Notes). 위젯을 빼도 메모는 남음
+   ========================================================= */
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (tag === "button") e.type = "button"; return e; };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayDiff = (a, b) => Math.round((Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 864e5);
+
+// ECU ALM 에서 읽은 것 (위젯들이 함께 씀)
+var AlmData = {
+  FRESH: 180000, IDLE: 120000,
+  data: null, err: "", off: false, at: 0, seq: 0, busy: false, acted: Date.now(),
+  can() { return IS_LOCAL && location.protocol.startsWith("http") && (Auth.mode === "in" || Auth.mode === "none"); },
+  parts() { return [...new Set(Widgets.list.flatMap(w => WIDGETS[w.type].parts || []))]; },
+  clear() { this.seq++; this.busy = false; this.data = null; this.err = ""; this.off = false; this.at = 0; },
+  async load() {
+    const parts = this.parts();
+    if (!parts.length || !this.can()) return;
+    const my = ++this.seq;
+    this.busy = true;
+    let code = 0, j = null;
+    try { const r = await fetch("/alm/widgets?parts=" + parts.join(","), { cache: "no-store" }); code = r.status; j = await r.json(); } catch {}
+    if (my !== this.seq) return;                       // 그사이 로그아웃했거나 더 새로운 요청이 있음
+    this.busy = false; this.at = Date.now();
+    if (code === 200 && j) { this.data = j; this.err = ""; this.off = false; }
+    else if (code === 401) { this.clear(); this.at = Date.now(); this.err = "로그인하면 나옵니다"; Auth.refresh(); }
+    else { this.off = !!(j && j.off); this.err = (j && j.error) || "런처(시작 스크립트)에 닿지 않습니다"; }
+    Widgets.paint(true);
+  },
+  tick() { if (!document.hidden && !this.busy && Date.now() - this.acted < this.IDLE && Date.now() - this.at >= this.FRESH) this.load(); },
+  stale(ms) { return !this.busy && Date.now() - this.at > ms; },
+  base() { const u = this.data && this.data.url; return /^http:\/\/localhost:\d{1,5}$/.test(u || "") ? u : ALM_URL; },
+  openAlm() { const w = byRecent().find(x => x.app === "alm"); w ? WM.focus(w.pid) : WM.open("alm"); },
+  openStage(id) {
+    if (!BRIDGE_ID.test(id)) return;
+    const s = ((this.data && this.data.stages) || []).find(x => x.id === id), base = this.base();
+    WM.openFrame({ key: "alm:stage_" + id, title: s ? `${s.aspice} ${s.name}` : "ECU ALM", url: `${base}/#stage=${id}`, w: 1280, h: 900, bridge: base });
+  },
+  // 위젯 몸통에 ECU ALM 내용(part)을 그리거나, 왜 없는지와 할 일을 보여 줌
+  show(body, foot, part, draw) {
+    const say = (text, label, act) => {
+      const d = mk("div", "say", text);
+      if (label) { const b = mk("button", "", label); b.onclick = act; d.appendChild(b); }
+      body.replaceChildren(d);
+    };
+    foot.textContent = "";
+    if (!IS_LOCAL || !location.protocol.startsWith("http")) return say("내 PC에서 시작 스크립트로 열면 ECU ALM 내용이 나옵니다.");
+    if (Auth.mode === "guest") return say("로그인하면 ECU ALM 내용이 나옵니다.", "로그인", () => Auth.openMenu());
+    const d = this.data;
+    if (d && d[part]) {
+      const top = body.scrollTop;
+      body.replaceChildren(...draw(d[part]));
+      body.scrollTop = top;
+      const t = new Date(this.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      foot.textContent = foot.title = this.err ? `새로 읽지 못함: ${this.err}` : `${d.project && d.project.name ? d.project.name + " · " : ""}${t} 기준`;
+      return;
+    }
+    if (d && d.errors && d.errors[part]) return say(d.errors[part], "다시 읽기", () => this.load());
+    if (this.err) return this.off ? say(this.err + ".", "ECU ALM 켜기", () => this.openAlm()) : say(this.err, "다시 읽기", () => this.load());
+    say("불러오는 중…");
+  },
+};
+
+const WI = (d, extra = "") => `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/>${extra}</svg>`;
+// 위젯 종류. h 높이 · parts ECU ALM 에서 읽을 것 · many 여러 개 넣을 수 있음 · open 제목 옆 ↗ · mount(위젯, 몸통, 아래 줄) → { paint, close }
+const WIDGETS = {
+  clock: { name: "시계", desc: "시각과 날짜", h: 116, icon: WI("M10 6v4l2.8 1.8", '<circle cx="10" cy="10" r="7"/>'), mount(w, body) {
+    const big = mk("div", "big"), day = mk("div", "day");
+    body.append(big, day);
+    const paint = () => {
+      const n = new Date();
+      big.textContent = n.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      day.textContent = n.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    };
+    const t = setInterval(paint, 1000);
+    return { paint, close: () => clearInterval(t) };
+  } },
+  calendar: { name: "달력", desc: "이번 달과 ECU ALM 일정이 끝나는 날", h: 318, parts: ["plan"], icon: WI("M3.5 8h13M7 2.8v3M13 2.8v3", '<rect x="3.5" y="4.3" width="13" height="12" rx="2"/>'), mount(w, body) {
+    let now = ymd(new Date()), sel = now, view = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const nav = mk("div", "cn"), name = mk("b"), prev = mk("button", "", "‹"), next = mk("button", "", "›"), today = mk("button", "", "오늘"), grid = mk("div", "cg"), info = mk("div", "cd");
+    prev.setAttribute("aria-label", "지난달"); next.setAttribute("aria-label", "다음 달");
+    nav.append(name, today, prev, next); body.append(nav, grid, info);
+    const move = n => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); paint(); };
+    prev.onclick = () => move(-1); next.onclick = () => move(1);
+    today.onclick = () => { sel = ymd(new Date()); view = new Date(new Date().getFullYear(), new Date().getMonth(), 1); paint(); };
+    const paint = () => {
+      const plan = AlmData.can() && AlmData.data && AlmData.data.plan, by = new Map(), t0 = ymd(new Date());
+      if (t0 !== now) { if (sel === now) { sel = t0; view = new Date(new Date().getFullYear(), new Date().getMonth(), 1); } now = t0; }      // 자정을 넘김
+      ((plan && plan.tasks) || []).forEach(t => by.set(t.finish, [...(by.get(t.finish) || []), t]));
+      name.textContent = `${view.getFullYear()}년 ${view.getMonth() + 1}월`;
+      const keep = grid.contains(document.activeElement) ? document.activeElement.dataset.d : "";
+      grid.replaceChildren(..."일월화수목금토".split("").map(x => mk("i", "", x)));
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(view.getFullYear(), view.getMonth(), 1 - view.getDay() + i), k = ymd(d), ts = by.get(k) || [];
+        const b = mk("button", [d.getMonth() !== view.getMonth() && "out", d.getDay() === 0 && "sun", k === now && "now", k === sel && "sel", ts.length && "has", ts.length && k < now && "late"].filter(Boolean).join(" "), d.getDate());
+        b.dataset.d = k;
+        b.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일${ts.length ? ` 일정 ${ts.length}건` : ""}`);
+        if (ts.length) b.title = ts.map(t => t.name).join("\n");
+        b.onclick = () => { sel = k; paint(); };
+        grid.appendChild(b);
+      }
+      if (keep) grid.querySelector(`[data-d="${keep}"]`)?.focus();
+      const ts = by.get(sel) || [], [, m, d] = sel.split("-").map(Number);
+      const head = mk("div"); head.append(mk("b", "", `${m}월 ${d}일`), ts.length ? ` 끝나는 일정 ${ts.length}건` : plan ? " 끝나는 일정 없음" : "");
+      const one = mk("div", "", ts.map(t => (t.milestone ? "◆ " : "") + t.name).join(", ") || "\u00a0"); one.title = ts.map(t => t.name).join("\n");
+      info.replaceChildren(head, one);
+    };
+    const t = setInterval(() => { if (ymd(new Date()) !== now) paint(); }, 30000);
+    return { paint, close: () => clearInterval(t) };
+  } },
+  memo: { name: "메모", desc: "메모장의 메모를 바탕에서 바로 쓰기", h: 208, many: true, icon: WI("M4.5 3.5h11v9l-4 4h-7zM11.5 16.5v-4h4M7 7h6M7 10h4"), open: w => WM.open("memo", { noteId: w.note }), mount(w, body, foot, title) {
+    const ta = mk("textarea"); ta.placeholder = "내용을 입력하세요"; ta.spellcheck = false;
+    let timer = 0;
+    const note = () => Notes.list.find(n => n.id === w.note);
+    const flush = () => { if (!timer) return; clearTimeout(timer); timer = 0; foot.textContent = Notes.save() ? "" : "이 브라우저에는 저장할 수 없습니다"; };
+    ta.oninput = () => { const n = note(); if (!n) return; n.body = ta.value; n.t = Date.now(); clearTimeout(timer); timer = setTimeout(flush, 400); };
+    ta.onblur = flush;
+    addEventListener("pagehide", flush);
+    const paint = () => {
+      const n = note();
+      title(n ? n.title || "(제목 없음)" : "메모");
+      if (!n) {
+        const d = mk("div", "say", "메모장에서 지운 메모입니다."), b = mk("button", "", "새 메모 쓰기");
+        b.onclick = () => { w.note = Notes.add().id; Widgets.save(); paint(); ta.focus(); };
+        d.appendChild(b); body.replaceChildren(d);
+        return;
+      }
+      ta.setAttribute("aria-label", (n.title || "메모") + " 내용");
+      if (ta.parentNode !== body) body.replaceChildren(ta);
+      if (document.activeElement !== ta && ta.value !== n.body) ta.value = n.body;
+    };
+    Notes.listeners.add(paint);
+    return { paint, close: () => { flush(); Notes.listeners.delete(paint); removeEventListener("pagehide", flush); } };
+  } },
+  notify: { name: "ECU ALM 챙길 일", desc: "내 항목의 변경 · 재검토 · 다가온 기한", h: 248, parts: ["notify"], icon: WI("M5 13.5V9a5 5 0 0 1 10 0v4.5l1.3 1.5H3.7zM8.5 17h3"), open: () => AlmData.openAlm(), mount(w, body, foot, title) {
+    const KIND = { changed: "변경", suspect: "재검토", due: "기한", todo: "할 일" };
+    return { paint: () => {
+      const n = AlmData.can() && AlmData.data && AlmData.data.notify;
+      title("ECU ALM 챙길 일" + (n && n.count ? ` ${n.count}` : ""));
+      AlmData.show(body, foot, "notify", v => {
+        if (!v.items.length) return [mk("div", "say", "지금 챙길 일이 없습니다. 내 항목이 바뀌거나 기한이 다가오면 여기에 나옵니다.")];
+        const rows = v.items.map(x => {
+          const b = mk("button", "r"), m = mk("span", "m");
+          m.append(mk("span", "", x.title), mk("small", "", x.detail));
+          b.append(mk("span", "tag " + x.sev, KIND[x.kind] || "알림"), m);
+          b.title = `${x.title}\n${x.detail}`;
+          b.onclick = () => x.type === "item" && x.id ? Bridge.send("alm", { type: "alm.open", id: x.id }) : x.type === "stage" && x.id ? AlmData.openStage(x.id) : AlmData.openAlm();
+          return b;
+        });
+        if (v.count > v.items.length) rows.push(mk("div", "say", `그 밖에 ${v.count - v.items.length}건은 ECU ALM 에 있습니다.`));
+        return rows;
+      });
+    } };
+  } },
+  plan: { name: "프로젝트 일정", desc: "늦은 작업과 곧 끝나는 작업 · 마일스톤", h: 248, parts: ["plan"], icon: WI("M3.5 5h8M6 10h8M9.5 15h7"), open: () => AlmData.openAlm(), mount(w, body, foot) {
+    return { paint: () => AlmData.show(body, foot, "plan", v => {
+      if (!v.total) return [mk("div", "say", "이 프로젝트에는 아직 일정이 없습니다. ECU ALM 의 프로젝트 계획에서 만들 수 있습니다.")];
+      const sum = mk("div", "sum"), n1 = (label, val, cls) => { const x = mk("span", cls, label); x.append(mk("b", "", val)); sum.append(x); };
+      n1("진척", v.progress + "%"); n1("기한 지남", v.late, v.late ? "late" : ""); if (v.late_start) n1("시작 늦음", v.late_start);
+      const today = v.today || ymd(new Date());
+      return [sum, ...v.tasks.slice(0, 20).map(t => {
+        const n = dayDiff(t.finish, today), r = mk("button", "r"), m = mk("span", "m");
+        m.append(mk("span", "", (t.milestone ? "◆ " : "") + t.name), mk("small", "", `${+t.finish.slice(5, 7)}월 ${+t.finish.slice(8)}일${t.milestone ? " 마일스톤" : ` · ${t.late_start ? "시작 늦음" : t.progress + "%"}`}${t.owner ? " · " + t.owner : ""}`));
+        r.append(mk("span", "tag " + (n < 0 ? "error" : n <= 7 ? "warn" : ""), n < 0 ? `${-n}일 지남` : n ? `D-${n}` : "오늘"), m);
+        r.title = `${t.wbs} ${t.name}`;
+        r.onclick = () => AlmData.openAlm();
+        return r;
+      })];
+    }) };
+  } },
+  stages: { name: "단계별 승인", desc: "ASPICE 단계마다 승인된 항목 수와 재검토", h: 248, parts: ["stages"], icon: WI("M4 16V9M8 16V5M12 16v-5M16 16V7"), open: () => AlmData.openAlm(), mount(w, body, foot) {
+    return { paint: () => AlmData.show(body, foot, "stages", v => {
+      if (!v.length) return [mk("div", "say", "이 프로젝트에는 아직 항목이 없습니다.")];
+      return v.map(s => {
+        const r = mk("button", "r st"), bar = mk("span", "bar"), fill = mk("span");
+        r.style.setProperty("--c", (window.AIO_STAGES && AIO_STAGES.color(s.id)) || "#64748b");
+        fill.style.width = Math.round(s.approved * 100 / s.total) + "%"; bar.appendChild(fill);
+        r.append(mk("span", "sw"), mk("b", "", s.aspice), bar, mk("span", "v", `${s.approved}/${s.total}`));
+        if (s.suspect) r.append(mk("span", "sus", `재검토 ${s.suspect}건`));
+        r.title = `${s.aspice} ${s.name}: ${s.total}건 가운데 ${s.approved}건 승인${s.suspect ? `, 상위가 바뀌어 재검토할 링크 ${s.suspect}건` : ""}`;
+        r.onclick = () => AlmData.openStage(s.id);
+        return r;
+      });
+    }) };
+  } },
+};
+
+var Widgets = {
+  KEY: "webdesktop.widgets",
+  DEFAULT: ["calendar", "notify"],
+  W: 264, GAP: 12, EDGE: 16, TOP: 64, GRID: 8, FREE: 1080, MAX: 12,
+  layer: document.getElementById("widgets"),
+  list: [], live: new Map(), key: null, z: 1,
+
+  read() {
+    const v = store.get(this.KEY, null), num = n => Number.isFinite(n) && n >= 0 && n < 10000 ? Math.round(n) : null, seen = new Set();
+    if (!v || !Array.isArray(v.list)) return this.DEFAULT.map(type => ({ id: this.newId(), type, side: "r", x: null, y: null }));
+    return v.list.filter(w => w && Object.hasOwn(WIDGETS, w.type) && typeof w.id === "string" && !seen.has(w.id) && (WIDGETS[w.type].many || !seen.has("type:" + w.type))
+        && seen.add(w.id) && seen.add("type:" + w.type)).slice(0, this.MAX)
+      .map(w => ({ id: w.id, type: w.type, side: w.side === "l" ? "l" : "r", x: num(w.x), y: num(w.y), ...(w.type === "memo" ? { note: w.note } : {}) }));
+  },
+  save() { store.set(this.KEY, { v: 1, list: this.list }); },
+  newId() { return Math.random().toString(36).slice(2, 10); },
+  has(type) { return this.list.some(w => w.type === type); },
+  flow() { return desktopEl.clientWidth < this.FREE; },
+
+  // ---- 넣기 · 빼기
+  add(type) {
+    const T = WIDGETS[type];
+    if (!T || this.list.length >= this.MAX || (!T.many && this.has(type))) return null;
+    const w = { id: this.newId(), type, side: "r", x: null, y: null };
+    if (type === "memo") {
+      const used = this.list.map(x => x.note), n = Notes.list.find(x => !used.includes(x.id)) || Notes.add();
+      w.note = n.id;
+    }
+    this.list.push(w);
+    this.build(w);
+    this.layout();
+    this.save();
+    Motion.enter(this.live.get(w.id).el);
+    if (T.parts && T.parts.some(p => !(AlmData.data && AlmData.data[p]))) AlmData.load();
+    this.paintPanel();
+    return w.id;
+  },
+  remove(id) {
+    const l = this.live.get(id);
+    if (!l) return;
+    if (l.ui.close) l.ui.close();
+    this.live.delete(id);
+    this.list = this.list.filter(w => w.id !== id);
+    this.save();
+    Motion.leave(l.el, () => l.el.remove());
+    this.layout();
+    this.paintPanel();
+  },
+
+  // ---- 그리기
+  build(w) {
+    const T = WIDGETS[w.type], el = mk("section", "widget"), head = mk("div", "wh"), name = mk("button", "wt", T.name), body = mk("div", "wb"), foot = mk("div", "wf");
+    el.dataset.id = w.id; el.dataset.type = w.type; el.style.height = T.h + "px";
+    const title = t => { name.textContent = t; el.setAttribute("aria-label", t + " 위젯"); };
+    title(T.name);
+    name.title = "끌어서 옮기기 (화살표 키로도 옮기고, Delete 로 뺌)";
+    head.appendChild(name);
+    const icon = (label, text, act) => { const b = mk("button", "wi", text); b.title = label; b.setAttribute("aria-label", label); b.onclick = act; head.appendChild(b); };
+    if (T.parts && w.type !== "calendar") icon("새로 읽기", "↻", () => AlmData.load());
+    if (T.open) icon(w.type === "memo" ? "메모장에서 열기" : "ECU ALM 열기", "↗", () => T.open(w));
+    icon("위젯 빼기", "✕", () => this.remove(w.id));
+    el.append(head, body, foot);
+    this.layer.appendChild(el);
+    const ui = T.mount(w, body, foot, title);
+    this.live.set(w.id, { el, ui, w });
+    this.draggable(w, el, head, name);
+    ui.paint();
+  },
+  paint(almOnly) { this.live.forEach(l => { if (!almOnly || WIDGETS[l.w.type].parts) l.ui.paint(); }); },
+
+  // ---- 자리
+  size(w) { return { w: this.W, h: WIDGETS[w.type].h }; },
+  hit(a, b, gap = 0) { return a.l < b.l + b.w + gap && b.l < a.l + a.w + gap && a.t < b.t + b.h + gap && b.t < a.t + a.h + gap; },
+  // 화면 안으로. 오른쪽 위 단추([위젯] · 앱 모음)는 가리지 않게
+  clamp(r, W, H) {
+    const l = Math.max(0, Math.min(r.l, W - r.w));
+    let t = Math.max(0, Math.min(r.t, H - r.h));
+    if (l + r.w > W - 112 && t < 56) t = 56;
+    return { ...r, l, t };
+  },
+  // 빈자리: 오른쪽 끝 줄 → 왼쪽 끝 줄 → 그 안쪽 줄 (안쪽 줄은 가운데 입력창 · 바로가기를 가리지 않을 때만)
+  spot(size, placed, W, H) {
+    for (let c = 0; c < 4; c++) for (const side of ["r", "l"]) {
+      const x = this.EDGE + c * (this.W + this.GAP), l = side === "l" ? x : W - x - size.w;
+      if (c && x + size.w > (W - 820) / 2) continue;
+      for (let t = this.TOP; t + size.h <= H - 8; t += this.GRID) {
+        const r = { l, t, ...size };
+        if (!placed.some(p => this.hit(r, p, this.GAP - 1))) return { side, x, y: t };
+      }
+    }
+    const n = placed.length % 4 + 1;                              // 자리가 없으면 겹치되 아래 위젯의 이름은 보이게
+    return { side: "r", x: this.EDGE + n * 28, y: this.TOP + n * 40 };
+  },
+  layout() {
+    const flow = this.flow(), home = Home.el;
+    this.layer.classList.toggle("flow", flow);
+    const host = flow ? home.querySelector(".mid") : desktopEl;
+    if (host && this.layer.parentNode !== host) flow ? host.appendChild(this.layer) : desktopEl.insertBefore(this.layer, home.nextSibling);
+    let gutter = 0;
+    if (!flow) {
+      const W = desktopEl.clientWidth, H = desktopEl.clientHeight, placed = [];
+      let moved = false;
+      this.list.forEach(w => {
+        const s = this.size(w), el = this.live.get(w.id)?.el;
+        if (!el) return;
+        if (w.x == null || w.y == null) { Object.assign(w, this.spot(s, [...placed, ...this.list.filter(o => o !== w && o.y != null).map(o => this.rect(o, W, H))], W, H)); moved = true; }
+        const want = this.rect(w, W, H);
+        let r = this.clamp(want, W, H);
+        if ((r.l !== want.l || r.t !== want.t) && placed.some(p => this.hit(r, p))) {      // 창이 작아져 밀려났는데 다른 위젯과 겹침: 빈자리에
+          const f = this.spot(s, placed, W, H);
+          r = this.clamp({ ...s, l: f.side === "l" ? f.x : W - f.x - s.w, t: f.y }, W, H);
+        }
+        placed.push(r);
+        el.style.left = r.l + "px"; el.style.top = r.t + "px";
+        const inner = Math.min(r.l, W - r.l - r.w) + r.w;             // 끝에서 위젯 안쪽 모서리까지
+        if (inner <= (W - 480) / 2) gutter = Math.max(gutter, inner);
+      });
+      if (moved) this.save();
+    }
+    home.style.setProperty("--wg", gutter ? gutter + "px" : "0px");      // 가운데 입력창 · 바로가기가 위젯 밑으로 들어가지 않게
+  },
+  rect(w, W) { const s = this.size(w); return { ...s, l: w.side === "l" ? w.x : W - w.x - s.w, t: w.y }; },
+  // 놓은 자리를 가까운 쪽 끝에서 잰 거리로 (8px 칸에 맞춤)
+  put(w, l, t) {
+    const W = desktopEl.clientWidth, H = desktopEl.clientHeight, s = this.size(w), g = n => Math.max(0, Math.round(n / this.GRID) * this.GRID);
+    const r = this.clamp({ ...s, l, t }, W, H);
+    w.side = r.l + s.w / 2 < W / 2 ? "l" : "r";
+    w.x = g(w.side === "l" ? r.l : W - r.l - s.w); w.y = g(r.t);
+    this.layout(); this.save();
+  },
+  draggable(w, el, head, name) {
+    el.addEventListener("pointerdown", () => { el.style.zIndex = ++this.z; });
+    head.addEventListener("pointerdown", e => {
+      if (e.target.closest(".wi") || e.button !== 0) return;
+      const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop, flow = this.flow();
+      let on = false, l = ox, t = oy;
+      head.setPointerCapture(e.pointerId);
+      const move = ev => {
+        if (!on && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 5) return;
+        if (!on) { on = true; Motion.stop(el); el.classList.add("drag"); }
+        if (flow) return this.reorder(el, ev);
+        ({ l, t } = this.clamp({ ...this.size(w), l: ox + ev.clientX - sx, t: oy + ev.clientY - sy }, desktopEl.clientWidth, desktopEl.clientHeight));
+        el.style.left = l + "px"; el.style.top = t + "px";
+      };
+      const end = ev => {
+        ["pointermove", "pointerup", "pointercancel"].forEach((k, i) => head.removeEventListener(k, i ? end : move));
+        el.classList.remove("drag");
+        if (!on) return;
+        if (flow) return this.order();
+        ev.type === "pointerup" ? this.put(w, l, t) : this.layout();
+      };
+      head.addEventListener("pointermove", move); head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
+    });
+    name.addEventListener("keydown", e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "Delete") { e.preventDefault(); this.remove(w.id); return; }
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); const r = el.getBoundingClientRect(); this.menu(w, r.left + 12, r.top + 36, name); return; }
+      if (!d) return;
+      e.preventDefault();
+      if (this.flow()) {
+        const back = d[0] + d[1] < 0, sib = back ? el.previousElementSibling : el.nextElementSibling;
+        if (sib) { back ? sib.before(el) : sib.after(el); this.order(); name.focus(); }
+        return;
+      }
+      const step = this.GRID * (e.shiftKey ? 5 : 1);
+      this.put(w, el.offsetLeft + d[0] * step, el.offsetTop + d[1] * step);
+    });
+  },
+  // 줄지어 놓았을 때: 마우스 밑의 위젯 앞 · 뒤로
+  reorder(el, ev) {
+    const over = [...this.layer.children].find(x => { const r = x.getBoundingClientRect(); return x !== el && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; });
+    if (!over) return;
+    const all = [...this.layer.children];
+    all.indexOf(over) < all.indexOf(el) ? over.before(el) : over.after(el);
+  },
+  order() {
+    const ids = [...this.layer.children].map(x => x.dataset.id);
+    this.list.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    this.save();
+  },
+
+  // ---- 메뉴: 위젯 우클릭 · 바탕 우클릭의 [위젯 넣기 · 빼기] · 오른쪽 위 [위젯]
+  menu(w, x, y, back) {
+    const T = WIDGETS[w.type], items = [{ head: T.name + " 위젯" }];
+    if (T.parts) items.push({ label: "새로 읽기", act: () => AlmData.load() });
+    if (T.open) items.push({ label: w.type === "memo" ? "메모장에서 열기" : "ECU ALM 열기", act: () => T.open(w) });
+    if (w.type === "memo") {
+      const swap = id => { const l = this.live.get(w.id); w.note = id; this.save(); if (l) { const ta = l.el.querySelector("textarea"); if (ta) ta.blur(); l.ui.paint(); } };
+      const rest = Notes.list.filter(n => n.id !== w.note).slice(0, 8);
+      if (rest.length) items.push({ sep: true }, { head: "다른 메모 보여 주기" }, ...rest.map(n => ({ label: n.title || "(제목 없음)", act: () => swap(n.id) })));
+      items.push({ sep: true }, { label: "새 메모 쓰기", act: () => { swap(Notes.add().id); this.live.get(w.id)?.el.querySelector("textarea")?.focus(); } });
+    }
+    items.push({ sep: true }, { label: "위젯 빼기", danger: true, act: () => this.remove(w.id) });
+    Ctx.open(items, x, y, back);
+  },
+  pickMenu(x, y) {
+    Ctx.open([{ head: "위젯 넣기 · 빼기" }, ...Object.entries(WIDGETS).map(([type, T]) => {
+      const on = !T.many && this.has(type);
+      return { label: T.name, key: on ? "빼기" : "넣기", disabled: !on && this.list.length >= this.MAX, act: () => this.toggle(type) };
+    })], x, y);
+  },
+  toggle(type) { const w = !WIDGETS[type].many && this.list.find(x => x.type === type); w ? this.remove(w.id) : this.add(type); },
+  paintPanel() {
+    const p = Home.wpick;
+    if (!p) return;
+    const keep = p.contains(document.activeElement) ? document.activeElement.dataset.type : "", full = this.list.length >= this.MAX;
+    p.replaceChildren(mk("h4", "", "위젯"), ...Object.entries(WIDGETS).map(([type, T]) => {
+      const on = !T.many && this.has(type), n = T.many ? this.list.filter(w => w.type === type).length : 0, b = mk("button", "wp"), s = mk("span");
+      b.dataset.type = type; b.innerHTML = T.icon;
+      s.append(mk("b", "", T.name + (n ? ` (${n}개)` : "")), mk("small", "", T.desc));
+      b.append(s, mk("em", "", on ? "빼기" : "넣기"));
+      if (!T.many) b.setAttribute("aria-pressed", String(on));
+      b.disabled = !on && full;
+      b.onclick = e => { e.stopPropagation(); this.toggle(type); };
+      return b;
+    }), mk("p", "", "위젯의 이름을 끌어 옮기고, 마우스를 올리면 나오는 ✕ 로 뺍니다. 자리는 이 PC 브라우저에 기억합니다."));
+    if (keep) p.querySelector(`[data-type="${keep}"]`)?.focus();
+  },
+
+  // 로그인이 바뀜 (Auth.paint 가 부름): 잠금 화면 뒤에는 보이지 않게, 다른 사람이면 읽어 둔 것을 지우고 새로
+  auth() {
+    if (!this.ready) return;
+    const m = Auth.mode, key = m + ":" + (Auth.user ? Auth.user.username : "");
+    this.layer.hidden = !["in", "guest", "none"].includes(m);
+    if (key === this.key) return;
+    this.key = key;
+    AlmData.clear();
+    this.paint(true);
+    AlmData.load();
+  },
+  init() {
+    this.list = this.read();
+    this.list.forEach(w => this.build(w));
+    this.ready = true;
+    this.layer.hidden = true;                    // 로그인을 확인할 때까지
+    this.layout();
+    this.paintPanel();
+    new ResizeObserver(() => this.layout()).observe(desktopEl);
+    ["pointerdown", "pointermove", "keydown", "wheel"].forEach(k => document.addEventListener(k, () => { AlmData.acted = Date.now(); }, { passive: true, capture: true }));
+    setInterval(() => AlmData.tick(), 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && AlmData.stale(60000)) AlmData.load(); });
+    // ECU ALM 창에서 일하다 닫거나 내리면 바뀐 것을 바로
+    ["close", "minimize"].forEach(k => {
+      const was = WM[k].bind(WM);
+      WM[k] = pid => { const w = WM.wins.get(pid), alm = w && winAppId(w) === "alm", out = was(pid); if (alm && AlmData.stale(10000)) AlmData.load(); return out; };
+    });
+  },
+};
 
 /* =========================================================
    10. 바탕화면 · 시작 메뉴 · 시계
@@ -5474,9 +6020,17 @@ const Home = {
     p.classList.add("open");
     this.appsBtn.setAttribute("aria-expanded", "true");
   },
+  toggleWidgets() {
+    const open = !this.wpick.classList.contains("open");
+    this.closePanels();
+    if (!open) return;
+    Widgets.paintPanel();
+    this.wpick.classList.add("open");
+    this.wgtBtn.setAttribute("aria-expanded", "true");
+  },
   closePanels() {
-    this.apps?.classList.remove("open"); this.pick?.classList.remove("open");
-    this.appsBtn?.setAttribute("aria-expanded", "false");
+    this.apps?.classList.remove("open"); this.pick?.classList.remove("open"); this.wpick?.classList.remove("open");
+    this.appsBtn?.setAttribute("aria-expanded", "false"); this.wgtBtn?.setAttribute("aria-expanded", "false");
   },
   // AI 입력창 → AI 비서 창 (열려 있으면 앞으로 가져와 그 창에, 없으면 새 창에)
   // 붙인 그림이 있으면 함께 보냄. 그림은 AI 비서가 실제로 보냈을 때(sent) 첫 화면에서 지움 (AI 미연결 · 작업 중이면 남겨 둠)
@@ -5604,9 +6158,12 @@ const Home = {
   init() {
     this.el.innerHTML = `
       <div class="top">
+        <button type="button" class="wgtbtn" title="위젯 넣기 · 빼기" aria-label="위젯" aria-expanded="false" aria-haspopup="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/><path d="M14 3v6M11 6h6"/></svg></button>
         <button type="button" class="appsbtn" title="모든 앱" aria-label="모든 앱" aria-expanded="false" aria-haspopup="true">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">${[3, 10, 17].flatMap(y => [3, 10, 17].map(x => `<circle cx="${x}" cy="${y}" r="1.9"/>`)).join("")}</svg></button>
         <div class="apppanel apps" role="menu" aria-label="모든 앱"></div>
+        <div class="apppanel wpick" aria-label="위젯 넣기 · 빼기"></div>
       </div>
       <div class="mid">
         <div class="mark"><svg class="wm" viewBox="0 0 540 232" role="img" aria-label="AllInOne AI"><defs><linearGradient id="wmai" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E2367A"/><stop offset="1" stop-color="#8A48D8"/></linearGradient></defs><g class="ring"><path d="M317.3 54.6A109 109 0 0 1 392.3 4.4L397.2 34.0A79 79 0 0 0 342.8 70.4Z" fill="#E2367A"/><path d="M398.9 3.6A109 109 0 0 1 484.4 32.3L463.9 54.3A79 79 0 0 0 401.9 33.4Z" fill="#D23C93"/><path d="M489.1 37.0A109 109 0 0 1 518.5 122.4L488.6 119.5A79 79 0 0 0 467.4 57.7Z" fill="#BC42AD"/><path d="M517.7 129.0A109 109 0 0 1 468.0 204.3L452.0 178.9A79 79 0 0 0 488.0 124.3Z" fill="#A245C4"/><path d="M462.3 207.7A109 109 0 0 1 372.3 214.3L382.7 186.1A79 79 0 0 0 447.9 181.3Z" fill="#8A48D8"/></g><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><g transform="translate(357.7 33.9)"><path d="M-4 -6L-10 0L-4 6M4 -6L10 0L4 6M2 -8L-2 8"/></g><g transform="translate(440.0 22.9)"><rect x="-6" y="-6" width="12" height="12" rx="2"/><path d="M-3 -6V-10M3 -6V-10M-3 6V10M3 6V10M-6 -3H-10M-6 3H-10M6 -3H10M6 3H10"/></g><g transform="translate(498.9 81.4)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g><g transform="translate(488.5 163.7)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g><g transform="translate(416.9 205.7)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g></g><text x="12" y="146" class="ink" font-size="80" font-style="italic" font-weight="800" textLength="320" lengthAdjust="spacingAndGlyphs">AllInOne</text><text x="350" y="160" fill="url(#wmai)" font-size="116" font-style="italic" font-weight="800" textLength="112" lengthAdjust="spacingAndGlyphs">AI</text></svg></div>
@@ -5640,6 +6197,9 @@ const Home = {
     this.apps = this.el.querySelector(".apppanel.apps");
     this.pick = this.el.querySelector(".apppanel.pick");
     this.appsBtn = this.el.querySelector(".appsbtn");
+    this.wpick = this.el.querySelector(".apppanel.wpick");
+    this.wgtBtn = this.el.querySelector(".wgtbtn");
+    this.wgtBtn.onclick = e => { e.stopPropagation(); this.toggleWidgets(); };
     const askEl = this.el.querySelector("#ask"), picfile = this.el.querySelector(".picfile");
     askEl.onsubmit = e => { e.preventDefault(); this.ask(this.input.value); };
     this.micReady();
@@ -5658,12 +6218,13 @@ const Home = {
     this.appsBtn.onclick = e => { e.stopPropagation(); this.toggleApps(); };
     this.el.querySelector('[data-chip="asst"]').onclick = () => this.ask(this.input.value);
     this.el.querySelector('[data-chip="find"]').onclick = () => this.find(this.input.value);
-    document.addEventListener("pointerdown", e => { if (!e.target.closest(".apppanel, .appsbtn, .tile.add")) this.closePanels(); });
+    document.addEventListener("pointerdown", e => { if (!e.target.closest(".apppanel, .appsbtn, .wgtbtn, .tile.add")) this.closePanels(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape") { this.closePanels(); this.stopMic(true); } });
     this.paintTiles();
   },
 };
 Home.init();
+Widgets.init();
 
 Theme.apply();
 Narrow.apply();
