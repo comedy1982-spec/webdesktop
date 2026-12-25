@@ -779,7 +779,7 @@
                          background: #3b6fb6; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
   body.narrow .nnav .n:empty { display: none; }
   body.narrow .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; border: 0; box-shadow: none; }
-  body.narrow .win:not(.active) { display: none; }
+  body.narrow .win:not(.active):not([inert]) { display: none; }
   body.narrow .titlebar { height: 52px; cursor: default; }
   body.narrow .titlebar .maxb, body.narrow .titlebar .pop, body.narrow .resize { display: none; }
   body.narrow .titlebar button { width: 44px; height: 44px; }
@@ -925,45 +925,79 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 
-/* 부드러운 움직임: 창 열기 · 닫기 · 최소화 · 붙이기(반쪽 · 최대화)를 짧게 움직여 보여 줌.
+/* 부드러운 움직임: 창 열기 · 닫기 · 최소화 · 붙이기(반쪽 · 최대화)를 눈으로 따라갈 수 있게 움직여 보여 줌.
+   - 새 창은 조금 작게 떠올라 제 크기로, 닫는 창은 작아지며 흐려짐. 최소화 · 되돌리기는 작업 표시줄의 그 창 단추로 들어가고 나옴
    - transform · opacity 만 움직여서(Web Animations, 그래픽 카드가 처리) 창 안 화면을 다시 그리지 않음
-   - 창 상태(WM.wins · 작업 표시줄)는 바로 바뀌고, 그림만 0.1~0.17초 따라감. 끌기 · 크기 조절은 그대로 즉시
-   - 운영체제에서 '애니메이션 줄이기'를 켜면 움직이지 않음 */
+   - 창 상태(WM.wins · 작업 표시줄)는 바로 바뀌고, 그림만 따라감. 끌기 · 크기 조절은 그대로 즉시
+   - 움직이는 중에 다시 누르면 처음으로 튀지 않고 지금 보이는 자리에서 이어 감
+   - 사라지는 창은 inert: 그사이의 클릭 · 글자 입력이 닫히는 창으로 들어가지 않음
+   - 운영체제에서 '애니메이션 줄이기'를 켜면 자리 · 크기는 움직이지 않고 짧게 흐려지기만 함 */
 const Motion = {
   rm: matchMedia("(prefers-reduced-motion: reduce)"),
-  ok() { return !this.rm.matches && typeof Element.prototype.animate === "function"; },
-  EASE: "cubic-bezier(.2,.8,.2,1)",
-  stop(el) { if (el._mo) { el._mo.onfinish = null; el._mo.cancel(); el._mo = null; } },
+  EASE: "cubic-bezier(.3,.7,.3,1)",
+  OPEN: 280, CLOSE: 200, BAR: 280, MOVE: 240, FADE: 120,          // 걸리는 시간(ms)
+  // 가려진 탭에서는 움직임이 끝났다는 신호가 늦게 오므로 바로 바꿈
+  ok() { return !document.hidden && typeof Element.prototype.animate === "function"; },
+  stop(el) { if (el._mo) { const m = el._mo; el._mo = null; clearTimeout(m.t); m.a.onfinish = null; m.a.cancel(); } },
   run(el, frames, ms, easing, done) {
     this.stop(el);
-    const a = el.animate(frames, { duration: ms, easing: easing || this.EASE });
-    el._mo = a;
-    a.onfinish = () => { if (el._mo === a) el._mo = null; if (done) done(); };
+    const a = el.animate(frames, { duration: ms, easing: easing || this.EASE }), m = { a, t: 0 };
+    const end = () => { if (el._mo !== m) return; this.stop(el); if (done) done(); };
+    el._mo = m;
+    a.onfinish = end;
+    m.t = setTimeout(end, ms + 400);                                // 움직이는 중에 탭이 가려져도 창이 남지 않게
     return a;
   },
-  // 나타나기 (새 창 · 최소화에서 되돌린 창)
-  enter(el) {
-    if (!this.ok()) return;
-    this.run(el, [{ opacity: 0, transform: "translateY(10px) scale(.97)" }, { opacity: 1, transform: "none" }], 160);
+  // 움직이는 중이면 지금 보이는 사각형과 투명도를 돌려주고 멈춤, 아니면 null
+  now(el) {
+    if (!el._mo) return null;
+    const at = { r: el.getBoundingClientRect(), o: +getComputedStyle(el).opacity };
+    this.stop(el);
+    return at;
   },
-  // 사라지기 (닫기 · 최소화). done 은 움직임이 끝나면 (줄이기 설정이면 바로)
-  leave(el, done, toBar) {
-    if (!this.ok()) return done();
-    el.style.pointerEvents = "none";
-    this.run(el, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: toBar ? "translateY(40px) scale(.9)" : "scale(.96)" }], toBar ? 150 : 110, "ease-in",
-      () => { el.style.pointerEvents = ""; done(); });
+  // 제자리가 b 인 창을 사각형 r 에 있는 것처럼 보이게 하는 transform
+  pose(b, r) { return { transformOrigin: "0 0", transform: `translate(${r.left - b.left}px, ${r.top - b.top}px) scale(${r.width / b.width}, ${r.height / b.height})` }; },
+  // b 를 가운데 기준으로 s 배 (dy 만큼 아래)
+  near(b, s, dy = 0) { return { left: b.left + b.width * (1 - s) / 2, top: b.top + b.height * (1 - s) / 2 + dy, width: b.width * s, height: b.height * s }; },
+  // 작업 표시줄의 창 단추 자리로 줄인 사각형 (가로세로 비율은 그대로). 단추가 안 보이면(좁은 화면 · 접힌 묶음) 아래쪽
+  bar(b, btn) {
+    const t = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : null;
+    if (!t || !t.width || !t.height) return this.near(b, .85, 60);
+    const box = document.getElementById("tasks").getBoundingClientRect(), s = Math.min(.4, t.width / b.width), w = b.width * s, h = b.height * s;
+    const cx = Math.max(box.left, Math.min(box.right, t.left + t.width / 2)), cy = Math.max(box.top, Math.min(box.bottom, t.top + t.height / 2));
+    return { left: cx - w / 2, top: cy - h / 2, width: w, height: h };
+  },
+  // 나타나기: 새 창, btn 을 주면 작업 표시줄의 그 단추에서 되돌아 나옴
+  enter(el, btn) {
+    el.inert = false;
+    const was = this.now(el), b = el.getBoundingClientRect();
+    if (!this.ok() || !b.width || !b.height) return;
+    const o = was ? was.o : 0;
+    if (this.rm.matches) return void this.run(el, [{ opacity: o }, { opacity: 1 }], this.FADE, "ease-out");
+    const r = was ? was.r : btn ? this.bar(b, btn) : this.near(b, .88, 20);
+    this.run(el, [{ ...this.pose(b, r), opacity: o }, { opacity: 1, offset: btn ? .6 : .9 }, { ...this.pose(b, b), opacity: 1 }], btn ? this.BAR : this.OPEN);
+  },
+  // 사라지기: 닫기, btn 을 주면 작업 표시줄의 그 단추로 들어감(최소화). done 은 움직임이 끝나면 (안 움직일 때는 바로)
+  leave(el, done, btn) {
+    const was = this.now(el), b = el.getBoundingClientRect();
+    if (!this.ok() || !b.width || !b.height) return done();
+    const o = was ? was.o : 1, end = () => { el.inert = false; done(); };
+    if (el.contains(document.activeElement)) document.activeElement.blur();   // inert 만으로는 다음 화면을 그릴 때에야 초점이 빠짐
+    el.inert = true;
+    if (this.rm.matches) return void this.run(el, [{ opacity: o }, { opacity: 0 }], this.FADE, "ease-in", end);
+    const from = { ...this.pose(b, was ? was.r : b), opacity: o };
+    if (btn) this.run(el, [from, { opacity: o, offset: .35 }, { ...this.pose(b, this.bar(b, btn)), opacity: 0 }], this.BAR, "cubic-bezier(.4,0,.5,1)", end);
+    else this.run(el, [from, { ...this.pose(b, this.near(b, .9)), opacity: 0 }], this.CLOSE, "cubic-bezier(.4,0,.6,1)", end);
   },
   // 자리 · 크기 바꾸기: 바꾸기 전과 뒤의 사각형으로 transform 만 움직임 (레이아웃 계산은 두 번뿐)
   flip(el, change) {
-    if (!this.ok() || el.classList.contains("hidden")) return change();
-    const a = el.getBoundingClientRect();
+    if (!this.ok() || this.rm.matches || el.classList.contains("hidden")) { if (!el.inert) this.stop(el); return change(); }
+    const was = this.now(el) || { r: el.getBoundingClientRect(), o: 1 };
     const out = change();
-    const b = el.getBoundingClientRect();
+    const a = was.r, b = el.getBoundingClientRect();
     if (!b.width || !b.height) return out;
-    const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return out;
-    this.run(el, [{ transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-                  { transformOrigin: "0 0", transform: "none" }], 170);
+    if (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2) return out;
+    this.run(el, [{ ...this.pose(b, a), opacity: was.o }, { ...this.pose(b, b), opacity: 1 }], this.MOVE);
     return out;
   },
 };
@@ -1144,9 +1178,9 @@ const WM = {
     if (!win) return;
     this.wins.forEach(x => { x.el.classList.remove("active"); x.task.classList.remove("active"); });
     const wasHidden = win.el.classList.contains("hidden") || win.el._min;
-    if (win.el._min) { win.el._min = false; Motion.stop(win.el); win.el.style.pointerEvents = ""; }
+    win.el._min = false;
     win.el.classList.remove("hidden");
-    if (wasHidden) Motion.enter(win.el);
+    if (wasHidden) Motion.enter(win.el, win.task);
     win.el.classList.add("active");
     win.task.classList.add("active");
     win.el.style.zIndex = ++this.z;
@@ -1157,12 +1191,13 @@ const WM = {
   minimize(pid) {
     const win = this.wins.get(pid);
     if (!win) return;
-    win.el.classList.remove("active");
+    if (!win.el.classList.contains("hidden") && !win.el._min) {
+      win.el._min = true;                             // 움직이는 동안 다시 누르면(focus) 지금 자리에서 되돌아 나옴
+      Motion.leave(win.el, () => { if (win.el._min) { win.el._min = false; win.el.classList.add("hidden"); } }, win.task);
+    }
+    win.el.classList.remove("active");                // 좁은 화면은 active 인 창만 보이므로 움직이기 시작한 뒤에 뗌
     win.task.classList.remove("active");
-    if (win.el.classList.contains("hidden") || win.el._min) return;
-    win.el._min = true;                               // 움직이는 동안 다시 누르면(focus) 취소하고 되돌림
     if (typeof Pins !== "undefined") Pins.render();
-    Motion.leave(win.el, () => { if (win.el._min) { win.el._min = false; win.el.classList.add("hidden"); } }, true);
   },
 
   // 창 안의 화면이 알려 준 제목과 색 (ECU ALM: 보고 있는 ASPICE 단계). text 가 비면 처음 제목, color 가 비면 기본 색. 글자로만 넣음
