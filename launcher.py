@@ -16,6 +16,7 @@ AllInOneDesign(pcb-viewer 저장소)도 같은 방식으로 찾아 /aod/ 에서 
   1) --aod-dir 옵션   2) 환경 변수 AOD_DIR   3) launcher.json 의 aod_dir
   4) 이 폴더 옆의 pcb-viewer / AllInOneDesign / AllinOneDesign 폴더
 AllInOne 페이지가 쓰는 /alm/* (ECU-ALM 패키지 주고받기)과 /v1/messages (AI) 도 런처가 대신 처리합니다.
+바탕화면 위젯이 보여 줄 ECU ALM 의 알림 · 일정 · 단계 수는 GET /alm/widgets 로 추려서 줍니다.
 
 AllInOneCode(allinonecode 저장소)도 같은 방식으로 찾아 /aic/ 에서 제공합니다 (web/·src/·samples/ 만).
   1) --aic-dir 옵션   2) 환경 변수 AIC_DIR   3) launcher.json 의 aic_dir
@@ -1271,6 +1272,62 @@ def alm_error(code: int, body: bytes) -> str:
     return m or f"ECU-ALM 오류 {code}"
 
 
+# ---- 바탕화면 위젯 (GET /alm/widgets?parts=notify,plan,stages): 화면이 그릴 만큼만 추려서 줌
+WIDGET_PARTS = ("notify", "plan", "stages")
+WIDGET_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_WIDGET_SINCE = {"token": ""}      # /api/state 의 지난번 items_at: 다음에는 그 뒤에 바뀐 항목만 받음 (항목 전체는 몇 MB)
+
+
+def _short(v, n: int = 120) -> str:
+    return " ".join(str(v or "").split())[:n]
+
+
+def _date(v) -> str:
+    return v if isinstance(v, str) and WIDGET_DATE_RE.match(v) else ""
+
+
+def widget_notify(j: dict) -> dict:
+    """ECU ALM 의 알림(내 항목의 변경 · 재검토 · 기한 · 할 일)."""
+    items = []
+    for x in j.get("items") or []:
+        ref = x.get("ref") if isinstance(x.get("ref"), dict) else {}
+        rid = str(ref.get("id") or "")
+        items.append({"kind": _short(x.get("kind"), 16), "sev": x.get("sev") if x.get("sev") in ("error", "warn") else "info",
+                      "title": _short(x.get("title")), "detail": _short(x.get("detail")),
+                      "type": _short(ref.get("type"), 16), "id": rid if PROJECT_RE.match(rid) else ""})
+    return {"count": int(j.get("count") or len(items)), "urgent": int(j.get("urgent") or 0),
+            "personal": bool(j.get("personal")), "items": items[:30]}
+
+
+def widget_plan(j: dict) -> dict:
+    """프로젝트 일정: 끝나지 않은 작업과 마일스톤 (끝나는 날 차례)."""
+    tasks, flags = [], [f for t in j.get("tasks") or [] for f in t.get("flags") or []]
+    for t in j.get("tasks") or []:
+        day = _date(t.get("finish"))
+        if t.get("summary") or not day or t.get("status") == "done" or float(t.get("progress") or 0) >= 100:
+            continue
+        tasks.append({"wbs": _short(t.get("wbs"), 16), "name": _short(t.get("name"), 80), "finish": day, "start": _date(t.get("start")),
+                      "progress": round(float(t.get("progress") or 0)), "milestone": bool(t.get("milestone")),
+                      "late_start": "late_start" in (t.get("flags") or []), "owner": _short(t.get("owner"), 40)})
+    tasks.sort(key=lambda t: (t["finish"], t["wbs"]))
+    m = j.get("metrics") if isinstance(j.get("metrics"), dict) else {}
+    return {"today": _date(j.get("today")), "progress": round(float(m.get("progress") or 0)), "late": flags.count("late"), "late_start": flags.count("late_start"),
+            "total": sum(1 for t in j.get("tasks") or [] if not t.get("summary")), "tasks": tasks[:200]}
+
+
+def widget_stages(j: dict) -> list:
+    """단계마다 항목 수 · 승인된 수 · 재검토(Suspect) 수. 항목이 없는 단계는 뺌."""
+    counts, out = j.get("stage_counts") or {}, []
+    for s in j.get("stages") or []:
+        sid = str(s.get("id") or "")
+        c = counts.get(sid) or {}
+        if not PROJECT_RE.match(sid) or not c.get("total"):
+            continue
+        out.append({"id": sid, "aspice": _short(s.get("aspice"), 12) or sid, "name": _short(s.get("name"), 40), "total": int(c["total"]),
+                    "approved": int((c.get("status") or {}).get("approved") or 0), "suspect": int(c.get("suspect") or 0)})
+    return out
+
+
 # ---------------------------------------------------------------- 로그인 (웹 데스크톱 · ECU ALM · AllInOne 공통)
 # 계정은 ECU ALM 에만 있습니다(사용자 · 역할 · 비밀번호). 웹 데스크톱의 로그인 화면은 런처의 /api/auth/* 를 거쳐 ECU ALM 에
 # 로그인하고, ECU ALM 이 준 로그인 쿠키(ecualm_sid)를 그대로 브라우저에 넘깁니다. 쿠키는 포트를 가리지 않아서
@@ -1558,12 +1615,49 @@ class Handler(SimpleHTTPRequestHandler):
                                   "rank": 0 if iid.casefold().startswith(words[0]) else 1})
             found.sort(key=lambda x: x.pop("rank"))
             return self._json({"items": found[:30], "more": len(found) > 30})
+        if path == "/alm/widgets":
+            return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
             jid = path[len("/alm/agent/job/"):]
             if not AGENT_JOB_RE.match(jid):
                 return self._json({"error": "작업 ID 형식이 아닙니다"}, 400)
             return self._alm_forward("GET", "/api/agent/job/" + jid, cookie, project)
         return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
+
+    def _alm_widgets(self, parts: list, cookie: str, project: str):
+        """바탕화면 위젯이 보여 줄 것을 한 번에. 로그인한 계정으로만 읽고, 한 부분이 실패해도 나머지는 돌려줌(errors)."""
+        if not self.alm.port_open():
+            return self._json({"error": "ECU ALM 이 꺼져 있습니다", "off": True}, 503)
+        out: dict = {"url": f"http://localhost:{self.alm.port}", "project": {"id": "", "name": ""}, "errors": {}}
+
+        def read(sub: str) -> dict:
+            code, body = alm_call(self._alm_base(), "GET", sub, cookie, project, timeout=20)
+            if code == 401:
+                raise PermissionError
+            if code != 200:
+                raise ValueError(alm_error(code, body))
+            return json.loads(body.decode("utf-8"))
+
+        def stages() -> list:
+            j = read("/api/state" + ("?since=" + quote(_WIDGET_SINCE["token"]) if _WIDGET_SINCE["token"] else ""))
+            _WIDGET_SINCE["token"] = str(j.get("items_at") or "")[:200]
+            return widget_stages(j)
+
+        jobs = {"notify": lambda: widget_notify(read("/api/notify")), "plan": lambda: widget_plan(read("/api/plan")), "stages": stages}
+        try:
+            j = read("/api/projects")
+            cur = project or str(j.get("current") or "")
+            out["project"] = {"id": cur, "name": next((_short(p.get("name"), 80) for p in j.get("projects") or [] if p.get("id") == cur), "") or cur}
+            for k in dict.fromkeys(parts):
+                try:
+                    out[k] = jobs[k]()
+                except (ValueError, TypeError, AttributeError) as e:      # 이 부분만 빼고 계속
+                    out["errors"][k] = _short(e, 200) or "ECU ALM 응답을 읽지 못했습니다"
+        except PermissionError:
+            return self._json({"error": "로그인이 필요합니다", "login": True}, 401)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU ALM 에 닿지 않습니다 ({_short(e, 200)})"}, 502)
+        return self._json(out)
 
     def _alm_forward(self, method: str, upstream: str, cookie: str, project: str = "", body: bytes | None = None, timeout: float = 60):
         try:
