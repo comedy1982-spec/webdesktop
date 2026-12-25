@@ -22,6 +22,7 @@ FILES = {
     "diaginfo": {"dist/index.html": "<html>", "src/diagcal.js": "", "test/t.js": "", ".github/workflows/p.yml": ""},
     "voice-history": {"index.html": "<html>", "recognizer.js": "", "store.js": "", "tests/t.mjs": "", ".github/workflows/p.yml": ""},
     "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
+    "swdfmea": {"swdfmea/__main__.py": "v1\n", "swdfmea/web/index.html": "<html>", "README.md": "", "tests/test_core.py": "", "docs/concept.html": "", ".gitignore": "/projects/\n"},
 }
 
 
@@ -57,6 +58,23 @@ class Suite:
 
 
 class SyncTest(unittest.TestCase):
+    def test_dfmea_projects_on_this_pc_survive_an_update(self):
+        """The SW DFMEA workbench keeps its projects in swdfmea/projects/, which the repository does not hold: an update leaves them alone."""
+        with tempfile.TemporaryDirectory() as td:
+            s = Suite(Path(td))
+            self.assertTrue(s.sync(), s.lines)
+            d = s.root / "swdfmea"
+            self.assertTrue((d / "swdfmea" / "__main__.py").is_file())
+            self.assertFalse((d / "tests").exists()); self.assertFalse((d / "docs").exists())          # not needed to run
+            mine = d / "projects" / "DADU" / "swdfmea.json"
+            mine.parent.mkdir(parents=True); mine.write_text('{"dfmea": {"D-1": {}}}', encoding="utf-8")
+            commit(s.origin / "swdfmea.git", {"swdfmea/__main__.py": "v2\n", "swdfmea/new.py": ""}, "second")
+            self.assertTrue(s.sync(), s.lines)
+            self.assertEqual((d / "swdfmea" / "__main__.py").read_text(), "v2\n")
+            self.assertEqual(mine.read_text(encoding="utf-8"), '{"dfmea": {"D-1": {}}}')
+            self.assertEqual(suite_sync.REPOS["swdfmea"][0], "swdfmea")
+            self.assertNotIn("projects/*", suite_sync.REPOS["swdfmea"][1])                                # nothing of the user's is in the repository to set aside
+
     def test_get_then_update_and_what_is_left_out(self):
         with tempfile.TemporaryDirectory() as td:
             s = Suite(Path(td))
