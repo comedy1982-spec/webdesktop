@@ -21,6 +21,7 @@ AllInOne 페이지가 쓰는 /alm/* (ECU-ALM 패키지 주고받기)과 /v1/mess
 AllInOneCode(allinonecode 저장소)도 같은 방식으로 찾아 /aic/ 에서 제공합니다 (web/·src/·samples/ 만).
   1) --aic-dir 옵션   2) 환경 변수 AIC_DIR   3) launcher.json 의 aic_dir
   4) 이 폴더 옆의 allinonecode / AllInOneCode 폴더
+AI 비서는 SW DFMEA 를 /dfmea/api/* 로 (정해 둔 경로만), 진단 임계 결과를 /alm/diag/import 로 넘깁니다.
 AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같이 처리합니다 (SW 코드 패키지 swpkg).
 
 진단 임계 툴(diaginfo 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
@@ -58,7 +59,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.error
 import urllib.request
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "launcher.json"
@@ -1239,7 +1240,7 @@ def llm_set_config(data: dict) -> dict:
     return {"ok": True, **llm_status()}
 
 
-MAX_CHAT_TURNS = 40
+MAX_CHAT_TURNS = 90                 # AI 비서: 이전 대화 30 + 한 요청의 단계 24 (주고받아 두 배)
 MAX_CHAT_CHARS = 400_000
 # 사용자 말에 붙인 그림 (웹 데스크톱 첫 화면 · AI 비서): [{media_type, data(base64)}]
 MAX_CHAT_IMAGES = 4                 # 한 대화에 실어 보낼 수 있는 그림 수
@@ -1369,6 +1370,9 @@ def llm_chat(data: dict) -> dict:
 
 ALM_COOKIES = ("ecualm_sid", "ecualm_proj")
 MAX_PKG = 64 * 1024 * 1024
+# AI 비서가 SW DFMEA 에 쓸 수 있는 경로. 지우기 · 진행자의 결정(feedback/decide) · 설정은 넣지 않음: 그 창에서 사람이 함
+DFMEA_API = {"GET": {"/api/version", "/api/projects", "/api/dictionary", "/api/state", "/api/history", "/api/apply"},
+             "POST": {"/api/dfmea", "/api/link/confirm", "/api/apply/spec", "/api/apply/alm", "/api/alm/sync", "/api/impact"}}
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
 STAGE_PREFIX_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6]|SUP|MAN)")   # 항목 ID 앞부분의 ASPICE 단계 (단계 색)
@@ -1759,6 +1763,13 @@ class Handler(SimpleHTTPRequestHandler):
                                   "rank": 0 if iid.casefold().startswith(words[0]) else 1})
             found.sort(key=lambda x: x.pop("rank"))
             return self._json({"items": found[:30], "more": len(found) > 30})
+        if path == "/alm/item":      # AI 비서: 항목 하나를 ID 로 (추적한 앞뒤 항목 포함). 읽기만
+            iid = (q.get("id") or [""])[0]
+            if not PROJECT_RE.match(iid):
+                return self._json({"error": "항목 ID 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", "/api/item/" + quote(iid), cookie, project, timeout=30)
+        if path == "/alm/diag":      # AI 비서: ECU ALM 이 받은 진단 임계 결과 (SYS.3 > 진단)
+            return self._alm_forward("GET", "/api/diag", cookie, project, timeout=60)
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -1857,7 +1868,9 @@ class Handler(SimpleHTTPRequestHandler):
         # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
-        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import")}
+        # 진단 임계 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
+        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
+                  "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
         app_header, upstream = routes[path]
@@ -1884,6 +1897,40 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": alm_error(code, out)}, code)
         return self._raw(200, out)
 
+    def _dfmea(self, method: str, path: str, query: str):
+        """AI 비서가 SW DFMEA 서버에 묻고 시키는 길 (/dfmea/api/…). 웹 데스크톱 화면에서 온, 정해 둔 경로만 넘김.
+        누가 하는지는 SW DFMEA 가 ECU ALM 로그인(ecualm_sid)으로 스스로 확인함: 권한이 없으면 거기서 거절."""
+        if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        api = path[len("/dfmea"):]
+        if api not in DFMEA_API[method]:
+            return self._json({"error": "없는 SW DFMEA 경로입니다"}, 404)
+        body = None
+        if method == "POST":
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                return self._json({"error": "JSON 만 받습니다"}, 415)
+            if self._login_needed():
+                return self._need_login()
+            body = self._body(256 * 1024)
+            if body is None:
+                return self._json({"error": "요청이 너무 큽니다"}, 413)
+        q = parse_qs(query)
+        keep = {k: q[k][0] for k in ("project", "id", "target", "reaction") if q.get(k)}
+        if not self.dfmea.ours():
+            return self._json({"error": "SW DFMEA 가 꺼져 있습니다"}, 503)
+        headers = {"Accept": "application/json", "X-SWDFMEA": "1", "Cookie": alm_cookie(self.headers.get("Cookie", ""))}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"http://127.0.0.1:{self.dfmea.port}{api}" + ("?" + urlencode(keep) if keep else ""),
+                                     data=body, headers=headers, method=method)
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=120) as r:
+                return self._raw(200, r.read())
+        except urllib.error.HTTPError as e:
+            return self._raw(e.code, e.read())
+        except (OSError, ValueError) as e:
+            return self._json({"error": f"SW DFMEA 서버에 닿지 않습니다 ({e})"}, 502)
+
     def do_GET(self):
         u = urlparse(self.path)
         path = u.path
@@ -1898,7 +1945,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._raw(200, f.read_bytes(), ctype)
         if path in ("/aic", "/aic/"):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
-        if path.startswith("/aic/alm/agent/"):   # ECU ALM 에이전트는 웹 데스크톱의 AI 비서만 부름
+        if path.startswith("/dfmea/"):
+            return self._dfmea("GET", path, u.query)
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -1962,7 +2011,9 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/alm/"):
             return self._alm_post(u.path, u.query)
-        if u.path.startswith("/aic/alm/agent/"):
+        if u.path.startswith("/dfmea/"):
+            return self._dfmea("POST", u.path, u.query)
+        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)

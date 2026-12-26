@@ -46,6 +46,35 @@ eq("check_bad_id", asstCheck("alm.open", { id: "<img src=x>" }));
 eq("check_extra", asstCheck("alm.status", { x: 1 }));
 eq("check_app", asstCheck("desktop.open", { app: "evil" }, ["alm", "aic"]));
 eq("check_unknown", asstCheck("rm.rf", {}));
+eq("check_kinds", [
+  asstCheck("aod.query", { console: "schematic", command: "erc" }), asstCheck("aod.query", { console: "shell", command: "erc" }), asstCheck("aod.run", { console: "pcb", command: "drc\nreset" }),
+  asstCheck("diag.edit", { id: "vbat.uv", field: "limit", value: 24 }), asstCheck("diag.edit", { id: "vbat.uv", field: "limit", value: "24" }), asstCheck("diag.edit", { id: "vbat.uv", field: "thr", value: "auto" }),
+  asstCheck("dfmea.update", { id: "D-1", fields: { o: 3, swe4: ["SWE4-1"] } }), asstCheck("dfmea.update", { id: "D-1", fields: { status: "x" } }), asstCheck("dfmea.update", { id: "D-1", fields: {} }), asstCheck("dfmea.update", { id: "D-1", fields: { swe4: "SWE4-1" } }),
+  asstCheck("constructor", {}),
+].map(x => x.length));
+eq("changes", ASST_AGENTS.flatMap(a => a.tools).filter(t => t.kind === "change").map(t => t.name));
+eq("agents", ASST_AGENTS.map(a => [a.id, a.tools.some(t => t.kind === "read"), a.tools.some(t => t.kind === "view"), a.tools.some(t => t.kind === "change" || t.kind === "delegate")]));
+eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.name, { id: "X", project: "P", fields: {}, ids: [], what: "zip" }) === t.name).map(t => t.name));
+
+// 근거: 사용자 말과 도구 결과만. 화면이 모델에게 한 말(오류)에 되돌아온 ID 는 근거가 아님
+{
+  const known = asstKnown([
+    { role: "user", content: "DADU 의 저전압 한계를 24 V 로, DFMEA-OPU-014 의 O 는 3, ASIL B" },
+    { role: "assistant", content: '{"tool":"x","args":{"id":"SWE3-9999"}}' },
+    { role: "user", kind: "note", content: "[도구 오류] SWE3-9999 는 없는 ID" },
+    { role: "user", kind: "tool", source: "SW DFMEA OPU · DFMEA-OPU-014", content: '[도구 결과] {"id":"DFMEA-OPU-014","s":8,"ftti_ms":50,"ap_calc":"M","swe3":["SWE3-OPU-011"],"list":["vbat.uv","SWE3-0001-A"],"rows":7,"t":39.62}' },
+  ]);
+  const prove = (t, a) => { const r = asstProve(t, a, known); return [r.bad.length, r.from.map(f => f[1].split(" — ")[0])]; };
+  eq("prove", {
+    id_made_up: prove("alm.item", { id: "SWE3-9999" }), id_part: prove("alm.item", { id: "SWE3-0001" }), id_known: prove("alm.item", { id: "SWE3-OPU-011" }), project: prove("aod.open", { project: "DADU" }),
+    value_user: prove("diag.edit", { id: "vbat.uv", field: "limit", value: 24 }), value_tool: prove("diag.edit", { id: "vbat.uv", field: "ftti", value: 50 }), value_other: prove("diag.edit", { id: "vbat.uv", field: "ftti", value: 7 }), value_none: prove("diag.edit", { id: "vbat.uv", field: "limit", value: 25 }),
+    rating_user: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { o: 3 } }), rating_tool: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { s: 8 } }), ap_tool: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { ap: "M" } }), ap_none: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { ap: "L" } }),
+    asil_none: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { asil: "D" } }), text_ai: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { pc: "리뷰" } }), text_stray: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { pc: "SWE1-7777 을 12 ms 마다" } }),
+    new_id: prove("dfmea.add", { id: "DFMEA-OPU-099", fields: { fm: "x" } }), ask: prove("alm.ask", { request: "SWE3-7777 을 고쳐줘" }), cmd: prove("aod.run", { console: "schematic", command: "value R5 10k" }), cmd_asil: prove("aod.run", { console: "system", command: "safety level D" }), cmd_asil_ok: prove("aod.run", { console: "system", command: "safety level B" }),
+  });
+  eq("stray", asstStray("SWE3-OPU-011 은 39.6 ms, S=8, AP=M 이고 SWE3-0002 는 12 ms, AP=H, ASIL D", known));
+}
+eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 10 }, () => ({ role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }))]).map(m => [m.content.length > 2000, Object.keys(m).join()]));
 eq("check_ids", asstCheck("aod.open", { project: "DADU", blocks: ["HWE2-001", "bad id"] }));
 eq("confirm_read", asstNeedsConfirm("alm.status"));
 eq("confirm_delegate", asstNeedsConfirm("alm.ask"));
@@ -67,7 +96,7 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   ];
   const asked = [], events = [], ran = [], confirms = [];
   const convo = await asstRun({
-    history: [{ role: "user", content: "지금 프로젝트 알려주고 코드 창 열어줘" }],
+    history: [{ role: "user", content: "지금 프로젝트 알려주고 DADU 의 SWE3-0001 코드 창 열어줘" }],
     apps: ["alm", "aic"], isOpen: app => app === "aic",
     ask: async (system, msgs) => { asked.push(msgs.length); return script.shift(); },
     exec: async (tool, args) => { ran.push(tool); return { current: "DADU", _summary: "현재 프로젝트 DADU" }; },
@@ -79,6 +108,25 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   eq("run_events", events.map(e => e.type === "final" ? "final:" + e.text : `${e.tool}:${e.state}`));
   eq("run_feedback", convo.filter(m => m.role === "user").map(m => m.content.slice(0, 8)));
   eq("run_no_summary_to_model", convo.some(m => m.content.includes("_summary")));
+
+  // 여러 툴에 걸친 일: 계획 → 읽기 → 바꾸기(미리 보기 · 승인) → 실패하면 거기서 끊음
+  const chain = async (script, { fail = "", refuse = "", preview = async t => ({ before: "a", after: "b", ctx: { rev: 7 } }) } = {}) => {
+    const ev = [], ran = [], cards = []; const s = [...script];
+    await asstRun({ history: [{ role: "user", content: "DFMEA-1 의 O 를 3 으로, vbat.uv 한계 24 V, P1 에 보내" }], ask: async () => s.shift(), preview,
+      exec: async (t, a, r, ctx) => { ran.push([t, ctx && ctx.rev]); if (t === fail) throw new Error("서버 꺼짐"); return { source: "출처 " + t, ...(t === "alm.ask" ? { _refused: "SYS2-1 수정을 승인하지 않음" } : {}) }; },
+      confirm: async c => { cards.push([c.tool, c.before, c.from.map(f => f[1])]); return c.tool !== refuse; }, on: e => ev.push(e) });
+    const plans = ev.filter(e => e.type === "plan"), fin = ev.at(-1);
+    return { ran, cards, plan: plans.length ? plans.at(-1).items.map(p => p.state) : null, halt: ev.filter(e => e.type === "halt").map(e => e.text), final: fin.text, sources: fin.sources, changes: fin.changes, left: s.length };
+  };
+  const S = (step, tool, args, plan) => JSON.stringify({ step, tool, args, ...(plan ? { plan } : {}) });
+  const P3 = ["읽기", "고치기", "보내기"], three = [S(1, "dfmea.row", { id: "DFMEA-1" }, P3), S(2, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }), S(3, "diag.to_alm", { project: "P1" }), '{"final":"끝"}'];
+  eq("chain_ok", await chain(three));
+  eq("chain_fail", await chain([...three.slice(0, 2), S(3, "diag.to_alm", { project: "P1" }), '{"final":"x"}'], { fail: "dfmea.update" }));
+  eq("chain_refuse", await chain([...three.slice(0, 2), '{"final":"고치지 않았습니다"}'], { refuse: "dfmea.update" }));
+  eq("chain_agent_refused", await chain([S(1, "alm.ask", { request: "고쳐줘" }, P3), '{"final":"멈춤"}']));
+  eq("chain_preview_error", await chain([S(1, "diag.edit", { id: "vbat.uv", field: "limit", value: 24 }), '{"final":"없는 진단"}'], { preview: async () => { throw new Error("없는 진단입니다"); } }));
+  eq("chain_view_asks", [(await chain([S(1, "aod.open", { project: "P1" }), '{"final":"x"}'], { preview: async () => ({ needed: false }) })).cards.length, (await chain([S(1, "aod.open", { project: "P1" }), '{"final":"x"}'], { preview: async () => ({ needed: true }) })).cards.length]);
+  eq("chain_stuck", await chain(Array(9).fill(S(1, "alm.item", { id: "SWE3-4242" }))));
 
   // 중지: 첫 단계 전에 멈춤
   const ev2 = [];
@@ -163,9 +211,61 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["run_ran"], ["alm.status"])                         # 거절된 aic.open 은 실행 안 됨
         self.assertEqual(o["run_confirms"], ["AllInOneCode 에서 DADU 불러오기 · SWE3-0001 고르기"])
         self.assertEqual(o["run_events"], ["alm.delete_all:error", "alm.status:running", "alm.status:done",
-                                           "aic.open:running", "aic.open:refused", "final:현재 프로젝트는 **DADU** 입니다."])
+                                           "aic.open:running", "aic.open:waiting", "aic.open:refused", "undefined:undefined",      # 거절 → 끊김(halt)
+                                           "final:현재 프로젝트는 **DADU** 입니다."])
         self.assertEqual(o["run_feedback"], ["지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])
         self.assertFalse(o["run_no_summary_to_model"])
+
+    def test_every_tool_can_be_read_shown_and_told(self):
+        o = self.o
+        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea"])
+        for name, read, view, act in o["agents"][1:]:
+            self.assertTrue(read and view and act, name)
+        self.assertEqual(o["described"], [])                                    # 도구마다 사람이 읽는 말이 있음
+        self.assertEqual(o["check_kinds"], [0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1])
+        preview = HTML[HTML.index("const ASST_PREVIEW = {"):HTML.index("// ECU ALM 에이전트에게 맡기고")]
+        execs = HTML[HTML.index("const ASST_EXEC = {"):HTML.index("const ASST_PREVIEW = {")]
+        for t in o["changes"]:
+            self.assertIn(f'"{t}": async', preview, t)                          # 바꾸는 일은 모두 승인 카드에 보일 내용을 먼저 계산함
+            self.assertIn(f'"{t}": async', execs, t)
+
+    def test_nothing_is_made_up(self):
+        p = self.o["prove"]
+        ok = lambda k: self.assertEqual(p[k][0], 0, (k, p[k]))
+        no = lambda k: self.assertGreater(p[k][0], 0, (k, p[k]))
+        for k in ("id_known", "project", "value_user", "value_tool", "rating_user", "ap_tool", "text_ai", "cmd_asil_ok"):
+            ok(k)
+        for k in ("id_made_up", "id_part", "value_other", "value_none", "rating_tool", "ap_none", "asil_none", "text_stray", "new_id", "ask", "cmd", "cmd_asil"):
+            no(k)
+        self.assertEqual(p["value_user"][1], ["사용자 말"])
+        self.assertEqual(p["value_tool"][1], ["SW DFMEA OPU · DFMEA-OPU-014"])   # 다른 툴에서 읽은 값은 그 출처가 카드에 보임
+        self.assertEqual(p["text_ai"][1], ["AI 비서가 쓴 글 (확인하세요)"])
+        self.assertEqual(self.o["stray"], ["SWE3-0002", "12 ms", "AP=H", "ASIL D"])       # 39.62 를 39.6 으로 줄인 것은 같은 값
+
+    def test_chain_over_tools(self):
+        o = self.o
+        ok = o["chain_ok"]
+        self.assertEqual(ok["ran"], [["dfmea.row", None], ["dfmea.update", 7], ["diag.to_alm", 7]])         # 미리 본 리비전이 실행에 넘어감
+        self.assertEqual(ok["cards"][0], ["dfmea.update", "a", ["사용자 말"]])
+        self.assertEqual((ok["plan"], ok["halt"], len(ok["changes"])), (["done"] * 3, [], 2))
+        self.assertEqual(ok["sources"], ["출처 dfmea.row"])
+        bad = o["chain_fail"]
+        self.assertEqual([r[0] for r in bad["ran"]], ["dfmea.row", "dfmea.update"])                          # 실패한 뒤의 보내기는 실행 안 함
+        self.assertEqual((bad["plan"], bad["changes"]), (["done", "error", "skipped"], []))
+        self.assertIn("서버 꺼짐", bad["halt"][0]); self.assertIn("남은 1단계", bad["halt"][0]); self.assertIn("멈췄습니다", bad["final"])
+        no = o["chain_refuse"]
+        self.assertEqual((no["plan"], no["final"], len(no["ran"])), (["done", "refused", "skipped"], "고치지 않았습니다", 1))
+        self.assertEqual(o["chain_agent_refused"]["plan"], ["refused", "skipped", "skipped"])                # ECU ALM 에이전트 안에서 거절해도 끊김
+        self.assertEqual((o["chain_preview_error"]["cards"], o["chain_preview_error"]["ran"]), ([], []))     # 미리 보기가 실패하면 묻지도 실행하지도 않음
+        self.assertEqual(o["chain_view_asks"], [0, 1])
+        stuck = o["chain_stuck"]
+        self.assertEqual((stuck["ran"], stuck["left"]), ([], 5)); self.assertIn("거듭 막혀", stuck["final"])
+
+    def test_long_runs_fit_the_llm(self):
+        w = self.o["wire"]
+        self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 8)
+        self.assertEqual({x[1] for x in w}, {"role,content"})
+        self.assertGreaterEqual(launcher.MAX_CHAT_TURNS, 30 + 2 * 24 + 1)
 
     def test_stop_limit_and_errors(self):
         o = self.o
