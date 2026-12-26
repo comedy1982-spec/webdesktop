@@ -5,7 +5,8 @@
 
 묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, diaginfo 진단 임계, voice-history 음성 기록, meeting-app 회의)를 하나씩:
   - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서는 받지 않음)
-  - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 한 번 꺼내 놓음 (있으면 건드리지 않음)
+  - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 꺼내 놓음. 있는데 저장소의 것이 바뀌었으면 알리고 물은 뒤
+    바꿈 (이 PC 의 것은 Alm/projects_old 로 옮겨 둠; ECUALM_PROJECT_UPDATE=1 이면 묻지 않고 바꿈, 0 이면 그대로)
   - 이렇게 받은 것이면  최신으로 (직접 고친 파일이 원격에서도 바뀌었으면 그 저장소는 그대로 두고 알림)
   - 설치 파일(Setup.exe · zip)로 푼 폴더면  git 으로 받는 폴더로 바꿈 (프로그램 파일만 새로, 프로젝트 · 계정 · 설정은 그대로)
   - 개발용으로 직접 clone 한 폴더면  main 이고 고친 것이 없을 때만 git pull, 아니면 건드리지 않음
@@ -19,11 +20,13 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import os
 import shutil
 import re
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -234,28 +237,115 @@ def sync_one(git: Git, root: Path, folder: str, base: str) -> str:
 SEED = "projects/seed.txt"      # Alm 저장소: 처음 받는 사람에게 함께 줄 프로젝트 이름 (한 줄에 하나)
 
 
-def seed_projects(git: Git, alm: Path, log) -> None:
-    """Alm 저장소가 나눠 주는 프로젝트(projects/seed.txt 에 적힌 것) 가운데 이 PC 에 없는 것만 꺼내 놓음.
-    이미 있는 프로젝트 폴더는 내용이 달라도 절대 건드리지 않음 (그 뒤로는 이 PC 의 것)."""
+SEED_MARK = "ecualm-seed.json"   # .git 안: 프로젝트마다 이 PC 가 받은 판(have)과 받지 않겠다고 한 판(declined). 판 = 저장소의 그 폴더 tree 해시
+OLD_PROJECTS = "projects_old"    # 새 판으로 바꿀 때 이 PC 의 것을 옮겨 두는 곳 (지우지 않음)
+
+
+def ask_on_console(name: str):
+    """새 판으로 바꿀지: ECUALM_PROJECT_UPDATE=1/0 이면 그대로, 아니면 창에서 물음. 물을 수 없으면 None (알리기만 함)."""
+    forced = os.environ.get("ECUALM_PROJECT_UPDATE", "")
+    if forced in ("0", "1"):
+        return forced == "1"
+    try:
+        if not sys.stdin or not sys.stdin.isatty():
+            return None
+        print(f"\n  저장소의 프로젝트 {name} 이(가) 이 PC 의 것과 다릅니다 (저장소 쪽이 바뀜).")
+        print(f"  바꾸면 이 PC 의 {name} 은(는) Alm\\{OLD_PROJECTS}\\ 로 옮겨 두고(지우지 않음) 저장소의 것을 받습니다.")
+        print("  ECU ALM 에서 이 프로젝트를 직접 고쳤다면 바꾸지 마세요: 고친 내용은 새 것에 들어 있지 않습니다.")
+        return input(f"  {name} 을(를) 저장소의 것으로 바꿀까요? [y/N] ").strip().lower() in ("y", "yes", "ㅛ")
+    except (EOFError, OSError):
+        return None
+
+
+def _same_as_repo(git: Git, alm: Path, name: str) -> bool:
+    """이 PC 의 프로젝트 폴더에 저장소의 파일이 모두 같은 내용으로 있는가."""
+    rows = [r.split(None, 3) for r in git.out("ls-tree", "-r", "HEAD", f"projects/{name}", cwd=alm).splitlines()]
+    files = [(r[2], r[3]) for r in rows if len(r) == 4 and r[1] == "blob"]
+    if not files or any(not (alm / rel).is_file() for _, rel in files):
+        return False
+    r = git.run("hash-object", "--no-filters", "--", *[rel for _, rel in files], cwd=alm)
+    return r.returncode == 0 and r.stdout.split() == [h for h, _ in files]
+
+
+def _extract_project(git: Git, alm: Path, name: str) -> None:
+    r = subprocess.run([git.exe, "archive", "--format=zip", "HEAD", f"projects/{name}"], cwd=alm, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        raise Failed(r.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if r.stderr.strip() else "git archive")
+    with zipfile.ZipFile(io.BytesIO(r.stdout)) as z:
+        files = [n for n in z.namelist() if not n.endswith("/")]
+        bad = [n for n in files if not n.startswith(f"projects/{name}/") or ".." in n.split("/")]
+        if bad or not files:
+            raise Failed(f"받아들일 수 없는 경로: {bad[0]}" if bad else "저장소에 그 프로젝트가 없습니다")
+        z.extractall(alm, members=files)
+
+
+def seed_projects(git: Git, alm: Path, log, ask=ask_on_console) -> None:
+    """Alm 저장소가 나눠 주는 프로젝트(projects/seed.txt 에 적힌 것).
+    이 PC 에 없으면 꺼내 놓음. 있으면 그대로 두되, 저장소의 것이 이 PC 가 받은 뒤로 바뀌었으면 알리고 바꿀지 물음:
+    바꾸면 이 PC 의 것은 지우지 않고 projects_old 로 옮김. 묻지 못하면(창이 없음) 알리기만 함. 같은 판은 한 번만 물음."""
     if git.out("rev-parse", "--is-shallow-repository", cwd=alm) != "true":
         return                                                # 개발용 clone: 저장소의 projects 가 그대로 있음
+    mark_file = alm / ".git" / SEED_MARK
+    try:
+        marks = json.loads(mark_file.read_text(encoding="utf-8"))
+        marks = marks if isinstance(marks, dict) else {}
+    except (OSError, ValueError):
+        marks = {}
+    before = json.dumps(marks, sort_keys=True)
+    pad = f"  {'':13s} "
     for name in git.out("show", "HEAD:" + SEED, cwd=alm).splitlines():
         name = name.strip()
-        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}", name) or (alm / "projects" / name).exists():
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}", name):
             continue
-        r = subprocess.run([git.exe, "archive", "--format=zip", "HEAD", f"projects/{name}"], cwd=alm, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        here, tree = alm / "projects" / name, git.out("rev-parse", "-q", "--verify", f"HEAD:projects/{name}", cwd=alm)
+        rec = marks.get(name) if isinstance(marks.get(name), dict) else {}
         try:
-            if r.returncode != 0:
-                raise Failed(r.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if r.stderr.strip() else "git archive")
-            with zipfile.ZipFile(io.BytesIO(r.stdout)) as z:
-                files = [n for n in z.namelist() if not n.endswith("/")]
-                bad = [n for n in files if not n.startswith(f"projects/{name}/") or ".." in n.split("/")]
-                if bad or not files:
-                    raise Failed(f"받아들일 수 없는 경로: {bad[0]}" if bad else "저장소에 그 프로젝트가 없습니다")
-                z.extractall(alm, members=files)
-            log(f"  {'':13s} 프로젝트 받음: {name}")
+            if not here.exists():
+                _extract_project(git, alm, name)
+                marks[name] = {"have": tree}
+                log(f"{pad}프로젝트 받음: {name}")
+                continue
+            if not tree or rec.get("have") == tree:
+                continue
+            if not rec.get("have") and _same_as_repo(git, alm, name):
+                marks[name] = {"have": tree}
+                continue
+            how = "받으려면 Update 창에서 y, 또는 set ECUALM_PROJECT_UPDATE=1 뒤에 Update.bat"
+            forced = os.environ.get("ECUALM_PROJECT_UPDATE", "") == "1"
+            if rec.get("declined") == tree and not forced:
+                log(f"{pad}저장소의 프로젝트 {name} 이(가) 바뀌어 있음 (이 PC 의 것을 그대로 씀. 받으려면 set ECUALM_PROJECT_UPDATE=1 뒤에 Update.bat)")
+                continue
+            yes = ask(name)
+            if yes is None:
+                log(f"{pad}저장소의 프로젝트 {name} 이(가) 바뀌어 있음 (이 PC 의 것을 그대로 씀. {how})")
+                continue
+            if not yes:
+                marks[name] = {**rec, "declined": tree}
+                log(f"{pad}프로젝트 {name}: 이 PC 의 것을 그대로 씀")
+                continue
+            old = alm / OLD_PROJECTS
+            old.mkdir(exist_ok=True)
+            kept = old / f"{name}_{time.strftime('%Y%m%d-%H%M%S')}"
+            try:
+                here.rename(kept)
+            except OSError:
+                raise Failed("폴더가 사용 중입니다. Web Desktop(ECU ALM)을 닫고 Update.bat 을 다시 실행해 주세요")
+            try:
+                _extract_project(git, alm, name)
+            except (Failed, zipfile.BadZipFile, OSError):
+                if here.exists():
+                    shutil.rmtree(here, ignore_errors=True)
+                kept.rename(here)                             # 받지 못했으면 이 PC 의 것을 제자리에
+                raise
+            marks[name] = {"have": tree}
+            log(f"{pad}프로젝트 새로 받음: {name} (이 PC 에 있던 것은 Alm\\{OLD_PROJECTS}\\{kept.name} 에 그대로 있음)")
         except (Failed, zipfile.BadZipFile, OSError) as e:
-            log(f"  {'':13s} [!] 프로젝트 {name} 을(를) 받지 못함: {e}")
+            log(f"{pad}[!] 프로젝트 {name} 을(를) 받지 못함: {e}")
+    if json.dumps(marks, sort_keys=True) != before:
+        try:
+            mark_file.write_text(json.dumps(marks, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
 
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}")
@@ -285,7 +375,7 @@ def added_since_start(root: Path) -> dict:
     return out
 
 
-def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
+def sync(root: Path, base: str = "", git: Git | None = None, log=print, ask=ask_on_console) -> bool:
     git = git or Git()
     base = base or os.environ.get("ECUALM_GIT_BASE") or BASE
     try:
@@ -302,7 +392,7 @@ def sync(root: Path, base: str = "", git: Git | None = None, log=print) -> bool:
         try:
             log(f"  {folder:13s} {sync_one(git, root, folder, base)}")
             if folder == "Alm":
-                seed_projects(git, root / folder, log)
+                seed_projects(git, root / folder, log, ask)
             if folder == "webdesktop":                   # 방금 받은 목록에 새 툴이 있으면 이번 실행에서 함께 받음 (두 번 돌리지 않아도 되게)
                 for new, (name, skip, prog) in added_since_start(root).items():
                     REPOS[new], PROGRAM[new] = (name, skip), prog

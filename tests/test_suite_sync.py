@@ -4,6 +4,7 @@ python -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -49,9 +50,9 @@ class Suite:
             commit(d, files, "first")
         self.base = self.origin.as_uri()
 
-    def sync(self) -> bool:
+    def sync(self, ask=lambda name: None) -> bool:
         self.lines = []
-        return suite_sync.sync(self.root, base=self.base, log=self.lines.append)
+        return suite_sync.sync(self.root, base=self.base, log=self.lines.append, ask=ask)
 
     def line(self, folder: str) -> str:
         return next(x for x in self.lines if x.split()[0] == folder)
@@ -249,6 +250,74 @@ class SyncTest(unittest.TestCase):
             (t.root / "Alm/projects/DADU/alm.json").write_text("{mine}")
             self.assertTrue(t.sync(), t.lines)
             self.assertEqual((t.root / "Alm/projects/DADU/alm.json").read_text(), "{mine}")
+
+    def test_a_handed_out_project_that_changed_upstream_is_offered_and_the_old_one_kept(self):
+        """The repository's copy changed after this PC took it: said every time, asked once per version, replaced only on yes, nothing deleted."""
+        with tempfile.TemporaryDirectory() as td:
+            s = Suite(Path(td))
+            commit(s.origin / "Alm.git", {"projects/seed.txt": "DADU\n", "projects/DADU/alm.json": "{v1}", "projects/DADU/.alm/alm.db": "db1"}, "a project to hand out")
+            asked = []
+            answer = lambda v: (lambda name: (asked.append(name), v)[1])      # noqa: E731
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            p = s.root / "Alm/projects"
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual(asked, [])                                        # the same version: nothing to ask
+            (p / "DADU/.alm/alm.db").write_text("my work")
+            commit(s.origin / "Alm.git", {"projects/DADU/.alm/alm.db": "db2", "projects/DADU/alm.json": "{v2}", "projects/seed.txt": "DADU\n"}, "the project changed upstream")
+            self.assertTrue(s.sync(), s.lines)                                 # nobody to ask (no window): told, nothing changed, asked again next time
+            self.assertTrue(any("DADU" in x and "바뀌어 있음" in x for x in s.lines))
+            self.assertEqual((p / "DADU/.alm/alm.db").read_text(), "my work")
+            self.assertTrue(s.sync(answer(False)), s.lines)
+            self.assertEqual((asked, (p / "DADU/.alm/alm.db").read_text()), (["DADU"], "my work"))
+            self.assertTrue(s.sync(answer(True)), s.lines)                     # said no to this version: not asked again, still told
+            self.assertEqual(asked, ["DADU"])
+            self.assertTrue(any("바뀌어 있음" in x for x in s.lines))
+            commit(s.origin / "Alm.git", {"projects/DADU/.alm/alm.db": "db3", "projects/DADU/gone_later.txt": "x", "projects/seed.txt": "DADU\n"}, "changed again")
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual(asked, ["DADU", "DADU"])
+            self.assertEqual(((p / "DADU/.alm/alm.db").read_text(), (p / "DADU/alm.json").read_text()), ("db3", "{v2}"))
+            old = list((s.root / "Alm" / suite_sync.OLD_PROJECTS).iterdir())
+            self.assertEqual([(o.name.startswith("DADU_"), (o / ".alm/alm.db").read_text()) for o in old], [(True, "my work")])
+            self.assertTrue(any("프로젝트 새로 받음: DADU" in x and old[0].name in x for x in s.lines))
+            self.assertEqual(sorted(x.name for x in p.iterdir()), ["DADU"])   # the kept copy is not among the projects ECU ALM lists
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual(len(asked), 2)
+            commit(s.origin / "Alm.git", {"ecualm/__main__.py": "v3\n"}, "only the program changed")
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual((len(asked), (s.root / "Alm/ecualm/__main__.py").read_text()), (2, "v3\n"))
+            # a PC that took its project before this was recorded: the same files -> nothing asked; different -> asked
+            (s.root / "Alm/.git" / suite_sync.SEED_MARK).unlink()
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual(len(asked), 2)
+            (s.root / "Alm/.git" / suite_sync.SEED_MARK).unlink()
+            (p / "DADU/alm.json").write_text("{older}")
+            self.assertTrue(s.sync(answer(True)), s.lines)
+            self.assertEqual((len(asked), (p / "DADU/alm.json").read_text()), (3, "{v2}"))
+            # the environment decides without a window; a folder that cannot be moved stays, and is said
+            (p / "DADU/alm.json").write_text("{mine}")
+            commit(s.origin / "Alm.git", {"projects/DADU/alm.json": "{v4}", "projects/seed.txt": "DADU\n"}, "v4")
+            os.environ["ECUALM_PROJECT_UPDATE"] = "0"
+            try:
+                self.assertTrue(suite_sync.sync(s.root, base=s.base, log=s.lines.append), s.lines)
+                self.assertEqual((p / "DADU/alm.json").read_text(), "{mine}")
+                os.environ["ECUALM_PROJECT_UPDATE"] = "1"
+                real = Path.rename
+                def busy(self_, target):                                        # noqa: E306
+                    if self_.name == "DADU" and self_.parent.name == "projects":
+                        raise PermissionError("in use")
+                    return real(self_, target)
+                Path.rename = busy
+                try:
+                    s.lines = []
+                    suite_sync.sync(s.root, base=s.base, log=s.lines.append)
+                finally:
+                    Path.rename = real
+                self.assertTrue(any("[!]" in x and "닫고" in x for x in s.lines), s.lines)
+                self.assertEqual((p / "DADU/alm.json").read_text(), "{mine}")
+                self.assertTrue(suite_sync.sync(s.root, base=s.base, log=s.lines.append), s.lines)
+                self.assertEqual((p / "DADU/alm.json").read_text(), "{v4}")
+            finally:
+                del os.environ["ECUALM_PROJECT_UPDATE"]
 
     def test_prepare_installs_what_the_programs_need(self):
         """After getting: ECU ALM's libraries, Node.js (winget, only when auto) and the meeting app's npm packages."""
