@@ -315,99 +315,59 @@
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .game .mute { position: absolute; right: 8px; top: 8px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; padding: 4px 8px; cursor: pointer; }
 
-  /* ---------- ASPICE 총괄 대시보드 ---------- */
-  .asp { display: flex; flex-direction: column; height: 100%; background: #0b1220; color: #e2e8f0; font-size: 13px; position: relative; container-type: inline-size; }
-  .asp [hidden] { display: none !important; }
-  .asp .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0f172a; border-bottom: 1px solid #1e293b; flex-wrap: wrap; }
-  .asp .top b { font-size: 14px; }
-  .asp .chip { font-size: 11.5px; padding: 2px 8px; border-radius: 10px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
-  .asp .chip.ai { cursor: pointer; margin-left: auto; }
-  .asp .chip.on { background: #052e16; border-color: #16a34a; color: #86efac; }
-  .asp .chip.off { background: #422006; border-color: #d97706; color: #fcd34d; }
-  .asp .tabs { display: flex; gap: 2px; padding: 0 8px; background: #0f172a; overflow-x: auto; flex-shrink: 0; }
-  .asp .tabs button { border: 0; background: transparent; color: #94a3b8; padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 2px solid transparent; white-space: nowrap; }
-  .asp .tabs button.on { color: #fff; border-bottom-color: #818cf8; }
-  .asp .view { flex: 1; overflow: auto; padding: 12px; user-select: text; -webkit-user-select: text; }
-  .asp h4 { font-size: 13px; margin: 16px 0 6px; color: #c7d2fe; }
-  .asp p { line-height: 1.6; margin: 4px 0; }
-  .asp .banner { background: #1e1b4b; border: 1px solid #4338ca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; color: #c7d2fe; font-size: 12.5px; line-height: 1.5; }
-  .asp .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .asp .kpi { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; }
-  .asp .kpi b { display: block; font-size: 20px; }
-  .asp .kpi span { font-size: 11.5px; color: #94a3b8; }
-  .asp .cols { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 14px; }
-  .asp textarea, .asp input, .asp select { width: 100%; background: #020617; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; padding: 8px; font: inherit; outline: none; user-select: text; }
-  .asp textarea:focus, .asp input:focus, .asp select:focus { border-color: #818cf8; }
-  .asp textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
-  .asp label { display: block; font-size: 12px; color: #94a3b8; margin: 8px 0 4px; }
-  .asp .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
-  .asp button.b { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
-  .asp button.b:hover { background: #475569; }
-  .asp button.b.pri { background: #4f46e5; color: #fff; font-weight: 600; }
-  .asp button.b.sm { padding: 2px 8px; font-size: 11.5px; margin-left: 4px; }
-  .asp button.b:disabled { opacity: .45; cursor: default; }
-  .asp .hint { font-size: 11.5px; color: #94a3b8; margin-top: 6px; line-height: 1.55; }
-  .asp .vgrid { display: grid; grid-template-columns: 1fr 22px 1fr; gap: 6px 0; align-content: start; }
-  .asp .vhead { font-size: 11.5px; color: #94a3b8; text-align: center; padding-bottom: 2px; }
-  .asp .mid { display: flex; align-items: center; justify-content: center; color: #475569; font-size: 12px; }
-  .asp .card { text-align: left; border: 1px solid #1e293b; border-left: 4px solid #475569; border-radius: 8px; background: #111a2e; color: #e2e8f0; padding: 7px 9px; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .asp .card.orch { cursor: default; border-left-color: #818cf8; background: #1e1b4b; }
-  .asp .card b { font-size: 12.5px; color: #a5b4fc; }
-  .asp .card span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .asp .card i { font-style: normal; font-size: 11.5px; color: #94a3b8; }
-  .asp .st-run { border-left-color: #3b82f6; animation: asp-pulse 1s ease-in-out infinite; }
-  .asp .st-run i { color: #93c5fd; }
-  .asp .st-review { border-left-color: #f59e0b; } .asp .st-review i { color: #fcd34d; }
-  .asp .st-ok { border-left-color: #22c55e; } .asp .st-ok i { color: #86efac; }
-  .asp .st-err { border-left-color: #ef4444; } .asp .st-err i { color: #fca5a5; }
-  .asp .st-stale { border-left-color: #a855f7; } .asp .st-stale i { color: #d8b4fe; }
-  @keyframes asp-pulse { 50% { background: #172554; } }
-  .asp .stsel { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
-  .asp .stsel button { border: 1px solid #334155; background: #111a2e; color: #cbd5e1; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
-  .asp .stsel button.on { background: #4f46e5; border-color: #818cf8; color: #fff; }
-  .asp .shead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .asp .shead b { font-size: 15px; }
-  .asp .item { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
-  .asp code.id { font: 600 11.5px ui-monospace, Menlo, Consolas, monospace; color: #fde68a; background: #1e293b; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
-  .asp .lnk { font-size: 11.5px; color: #94a3b8; }
-  .asp .warn { color: #fca5a5; }
-  .asp .cov { display: grid; grid-template-columns: 110px 54px 1fr; gap: 4px 10px; align-items: center; font-size: 12.5px; }
-  .asp .bar { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
-  .asp .bar > div { height: 100%; background: #22c55e; }
-  .asp .miss { grid-column: 1 / -1; font-size: 11.5px; color: #fca5a5; margin-bottom: 4px; }
-  .asp details { margin: 3px 0 3px 14px; }
-  .asp summary { cursor: pointer; line-height: 1.9; }
-  .asp .leaf { margin: 3px 0 3px 28px; line-height: 1.7; }
-  .asp .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-  .asp .tool { background: #111a2e; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; }
-  .asp .tool b { display: block; }
-  .asp .tool .tag { display: inline-block; margin-top: 6px; }
-  .asp .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid #475569; color: #cbd5e1; white-space: nowrap; }
-  .asp .tag.done { border-color: #16a34a; color: #86efac; }
-  .asp .tag.next { border-color: #d97706; color: #fcd34d; }
-  .asp table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  .asp th, .asp td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e293b; vertical-align: top; }
-  .asp th { color: #94a3b8; font-weight: 500; font-size: 11.5px; }
-  .asp .scroll { overflow-x: auto; }
-  .asp .log { background: #020617; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #94a3b8; max-height: 130px; overflow: auto; white-space: pre-wrap; }
-  .asp .form { max-width: 520px; }
-  .asp .arch { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 4px; }
-  .asp .abox { border: 1px solid #334155; background: #111a2e; border-radius: 8px; padding: 8px 12px; text-align: center; line-height: 1.5; }
-  .asp .abox b { display: block; color: #c7d2fe; }
-  .asp .abox.orch { border-color: #818cf8; background: #1e1b4b; width: min(560px, 100%); }
-  .asp .arow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; width: min(700px, 100%); }
-  .asp .arr { color: #64748b; font-size: 11.5px; }
-  .asp .modal { position: absolute; inset: 0; background: rgba(2, 6, 23, .78); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 5; }
-  .asp .mbox { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-  .asp .mh { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; }
-  .asp .mbox pre { flex: 1; overflow: auto; margin: 0; padding: 12px; background: #020617; color: #a7f3d0; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; min-height: 120px; }
-  .asp .mf { display: flex; gap: 6px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
-  .asp .mf .hint { flex: 1; margin: 0; min-width: 160px; }
-  @container (max-width: 680px) {
-    .asp .cols { grid-template-columns: 1fr; }
-    .asp .kpis { grid-template-columns: repeat(2, 1fr); }
-    .asp .cov { grid-template-columns: 96px 44px 1fr; }
-  }
+  /* ---------- 총괄: AI 비서가 다섯 툴을 움직이는 모습 (지휘도). 색은 [화면] 밝기를 따름 ---------- */
+  .cond, .aiset { --c-bg: var(--home-bg); --c-card: var(--wd-win); --c-line: var(--wd-line); --c-line2: var(--wd-line-a); --c-fg: var(--wd-fg); --c-sub: var(--wd-sub); --c-mute: var(--wd-mute);
+    --c-acc: var(--wd-acc); --c-warn: var(--wd-warn); --c-warn-bg: color-mix(in srgb, var(--wd-warn) 14%, var(--wd-win)); --c-ok: #2f7d4f; --c-ok-bg: color-mix(in srgb, var(--c-ok) 14%, var(--wd-win));
+    --c-err: var(--wd-danger); --c-err-bg: color-mix(in srgb, var(--wd-danger) 12%, var(--wd-win)); --c-ai1: #c42d69; --c-ai2: #7b3fc6; --c-ai-bg: color-mix(in srgb, #a63796 9%, var(--wd-win)); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.cond, .aiset) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; } }
+  :root[data-theme="dark"] :is(.cond, .aiset) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; }
+  .cond { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--c-bg); color: var(--c-fg); font-size: 13px; }
+  .cond [hidden], .aiset [hidden] { display: none !important; }
+  .cond button, .aiset button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-card); color: var(--c-fg); padding: 5px 12px; white-space: nowrap; }
+  .cond button:hover, .aiset button:hover { background: var(--wd-hover); }
+  .cond button:focus-visible, .aiset :is(button, input, select):focus-visible, .cond .tool:focus-visible .box { outline: 2px solid var(--c-acc); outline-offset: 1px; }
+  .cond .chead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 14px 20px 6px; }
+  .cond .badge { flex: none; margin-top: 2px; padding: 2px 11px; border-radius: 11px; background: var(--home-tile); color: var(--c-sub); font-size: 12px; font-weight: 600; line-height: 18px; }
+  .cond .badge.live { background: var(--c-ai-bg); color: var(--c-ai1); }
+  .cond .ctext { flex: 1 1 320px; min-width: 0; }
+  .cond .creq { font-size: 15.5px; font-weight: 600; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; user-select: text; -webkit-user-select: text; }
+  .cond .cst { margin-top: 2px; color: var(--c-mute); font-size: 12.5px; line-height: 1.5; word-break: break-word; }
+  .cond .cst.wait { color: var(--c-warn); font-weight: 600; } .cond .cst.err { color: var(--c-err); font-weight: 600; }
+  .cond .cbtn { flex: 0 0 auto; max-width: 100%; display: flex; gap: 6px; justify-content: flex-end; margin-left: auto; }
+  .cond .cbtn .go { border-color: var(--c-warn); color: var(--c-warn); font-weight: 600; }
+  @media (max-width: 480px) { .cond .cbtn { flex-wrap: wrap; } }
+  .cond .cstage { flex: 1; min-height: 0; overflow: auto; }
+  .cond .cstage svg { display: block; width: 100%; min-width: 720px; max-width: 1500px; height: auto; margin: 0 auto; font-family: inherit; }
+  .cond .tool { cursor: pointer; outline: none; } .cond .tool:hover .box { stroke: var(--c-acc); }
+  .cond .flow-now { stroke-dasharray: 7 7; animation: cond-flow 1s linear infinite; } @keyframes cond-flow { to { stroke-dashoffset: -14; } }
+  @media (prefers-reduced-motion: reduce) { .cond .flow-now { animation: none; } }
+  .cond .cfoot { padding: 6px 20px 12px; color: var(--c-mute); font-size: 12px; line-height: 1.5; }
+  /* 좁은 창: 같은 내용을 세로로 */
+  .cond .clist { padding: 6px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .cond .clist h4 { margin: 8px 0 0; font-size: 12.5px; color: var(--c-sub); }
+  .cond .clist .r { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; white-space: normal; padding: 9px 11px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card); line-height: 1.45; }
+  .cond .clist .r b { display: block; } .cond .clist .r small { color: var(--c-mute); font-size: 12px; } .cond .clist .r > span:last-child { min-width: 0; word-break: break-word; }
+  .cond .clist .wait { border-color: var(--c-warn); background: var(--c-warn-bg); } .cond .clist .run { border-color: var(--c-acc); } .cond .clist .err { border-color: var(--c-err); }
+  .cond .clist .i { flex: none; width: 18px; text-align: center; font-weight: 700; } .cond .clist .done .i { color: var(--c-ok); } .cond .clist .wait .i { color: var(--c-warn); } .cond .clist .run .i { color: var(--c-acc); } .cond .clist .err .i { color: var(--c-err); }
+  /* 예전 총괄 내용 */
+  .cond .cold { position: absolute; inset: 0; z-index: 2; overflow: auto; background: var(--c-bg); padding: 16px 20px; user-select: text; -webkit-user-select: text; }
+  .cond .cold .oh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: sticky; top: -16px; padding: 8px 0; background: var(--c-bg); } .cond .cold .oh b { font-size: 15.5px; flex: 1; min-width: 160px; }
+  .cond .cold p { margin: 4px 0 10px; color: var(--c-sub); line-height: 1.6; white-space: pre-wrap; } .cond .cold h4 { margin: 18px 0 6px; font-size: 13.5px; } .cond .cold h4 small { color: var(--c-mute); font-weight: 400; margin-left: 6px; }
+  .cond .cold .it { border: 1px solid var(--c-line); background: var(--c-card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; line-height: 1.55; word-break: break-word; } .cond .cold .it code { font: 600 11.5px ui-monospace, Menlo, Consolas, monospace; color: var(--c-acc); margin-right: 6px; }
+  .cond .cold .it small { display: block; color: var(--c-mute); font-size: 12px; } .cond .cold pre { margin: 6px 0; padding: 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--home-tile); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+
+  /* ---------- AI 연결 (비서와 툴이 쓸 LLM 설정) ---------- */
+  .aiset { height: 100%; overflow: auto; background: var(--c-bg); color: var(--c-fg); font-size: 13.5px; line-height: 1.55; padding: 20px 24px; }
+  .aiset .in { max-width: 560px; margin: 0 auto; }
+  .aiset .now { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-card); word-break: break-word; }
+  .aiset .now::before { content: ""; flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--c-warn); } .aiset .now.on::before { background: var(--c-ok); }
+  .aiset .now b { display: block; }
+  .aiset .now small, .aiset .h { color: var(--c-mute); font-size: 12.5px; }
+  .aiset label { display: block; margin: 14px 0 4px; font-weight: 600; } .aiset .h { margin: 4px 0 0; }
+  .aiset input, .aiset select { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--c-line2); border-radius: 8px; background: var(--c-card); color: var(--c-fg); font: inherit; user-select: text; -webkit-user-select: text; }
+  .aiset .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 18px 0 0; } .aiset .btns .pri { background: #3b6fb6; border-color: #3b6fb6; color: #fff; font-weight: 600; } .aiset .btns .pri:hover { background: #335f9c; }
+  .aiset .msg { min-height: 21px; margin: 10px 0 0; color: var(--c-sub); word-break: break-word; } .aiset .msg.ok { color: var(--c-ok); } .aiset .msg.err { color: var(--c-err); }
+  .aiset .notes { margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--c-line); color: var(--c-sub); font-size: 12.5px; } .aiset .notes p { margin: 0 0 8px; } .aiset .notes button { padding: 2px 9px; font-size: 12px; }
 
   @media (max-width: 640px) {
     .memo .list { width: 120px; }
@@ -416,9 +376,11 @@
   /* ---------- AI 비서 ---------- */
   .asst { display: flex; flex-direction: column; height: 100%; background: #0b1220; font-size: 13px; user-select: text; -webkit-user-select: text; }
   .asst .ahead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
-  .asst .ahead .llm { flex: 1; color: #94a3b8; font-size: 12px; }
+  .asst .ahead > b { white-space: nowrap; } .asst .ahead .llmw { flex: 1; min-width: 0; display: flex; }
   .asst button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; padding: 4px 10px; }
   .asst button:hover { background: #334155; }
+  .asst .ahead .llm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-color: transparent; background: transparent; color: #94a3b8; font-size: 12px; }
+  .asst .ahead .llm:hover { background: #1e293b; color: #e2e8f0; } .asst .ahead > button { white-space: nowrap; padding: 4px 9px; }
   .asst .log { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
   .asst .hello { color: #cbd5e1; line-height: 1.6; }
   .asst .ex { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; align-items: flex-start; }
@@ -1077,8 +1039,12 @@ const APPS = {
   // icon: 첫 화면 바로가기 · 앱 모음 · 시작 메뉴에 쓰는 그림 (icons/). 없으면 glyph 를 씀
   assistant: { name: "AI 비서", color: "#7c3aed", w: 560, h: 680, mount: mountAssistant, icon: "icons/assistant.svg",
                glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l1.3 3.4 3.4 1.3-3.4 1.3L8 11.2 6.7 7.8 3.3 6.5l3.4-1.3z" fill="#fde047" stroke="#fde047"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="#fff"/><path d="M3 11.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z" fill="#fff"/></svg>` },
-  aspice:   { name: "ASPICE 총괄", color: "#4f46e5", w: 1040, h: 700, mount: mountAspice, icon: "icons/aspice.png",
+  // 총괄: AI 비서가 다섯 툴을 움직이는 모습 (앱 ID 는 예전 'ASPICE 총괄' 그대로라 바로가기와 작업 표시줄 고정이 이어짐)
+  aspice:   { name: "총괄", color: "#4f46e5", w: 1180, h: 800, mount: mountConductor, icon: "icons/aspice.png",
               glyph: `<svg width="66%" height="66%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5L8 12.5l5.5-9"/><circle cx="2.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="13.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="8" cy="12.5" r="1.3" fill="#fde047" stroke="#fde047"/><path d="M5.6 8h4.8" stroke-dasharray="1.2 1.6"/></svg>` },
+  // AI 연결: AI 비서와 툴이 쓸 LLM 설정
+  aiset:    { name: "AI 연결", color: "#475569", w: 620, h: 760, mount: mountAiSetup,
+              glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 1.8v3M10.5 1.8v3M3.6 4.8h8.8v2.4a4.4 4.4 0 0 1-8.8 0zM8 11.6v2.6"/></svg>` },
   calc:     { name: "계산기", glyph: "=",  color: "#2563eb", w: 300, h: 430, mount: mountCalc },
   memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
   sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
@@ -4109,482 +4075,357 @@ const LLM = {
 };
 
 /* =========================================================
-   앱: ASPICE 총괄 대시보드 — 단계별 에이전트를 총괄(오케스트레이션)
-   - 전개: SYS.1 → SYS.2 → SYS.3 → SWE.1 → SWE.2 → SWE.3  (요구사항 → 설계)
-   - 검증: SWE.4 · SWE.5 · SWE.6 · SYS.4 · SYS.5           (V 모델에서 짝이 되는 단계의 테스트)
-   - 각 에이전트는 상위 산출물을 입력으로 받아 LLM 으로 자기 산출물을 만들고, 상위 ID 에 연결(추적성)
-   - 툴 연결(TRACE32·CANoe·CANape 등)은 아직 컨셉 단계: 테스트 스크립트 초안까지만 만듦
+   앱: 총괄 — AI 비서가 다섯 툴을 움직이는 모습 (지휘도)
+   - 위: 비서가 하는 일(계획 → 맡기기 → 승인 → 답)과 이번 요청에서 어느 툴에 몇 번째로 맡겼는지
+   - 아래: 툴끼리 오가는 데이터. 구조는 늘 같고, 이번 요청에서 실제로 오간 것만 색이 들어옴
+   - 상태는 AI 비서가 실행하며 알리는 것(asstRun 의 on, 승인 카드)과 열린 창만 씀. 지어낸 진행은 없고, 예시는 '예시'라고 적음
+   - 예전의 ASPICE 총괄(단계별 작성 · 추적성 · 승인)은 ECU ALM 이 맡음. 그때 만든 내용은 지우지 않고 [예전 총괄 내용]에서 보고 내려받음
    ========================================================= */
-const ASP_STAGES = [
-  { id: "SYS.1", name: "요구사항 수집", out: "이해관계자 요구사항", pre: "STK", from: null },
-  { id: "SYS.2", name: "시스템 요구사항 분석", out: "시스템 요구사항", pre: "SYS", from: "SYS.1" },
-  { id: "SYS.3", name: "시스템 아키텍처 설계", out: "시스템 아키텍처 요소", pre: "SAE", from: "SYS.2" },
-  { id: "SWE.1", name: "SW 요구사항 분석", out: "SW 요구사항", pre: "SWR", from: "SYS.3", ctx: "SYS.2" },
-  { id: "SWE.2", name: "SW 아키텍처 설계", out: "SW 컴포넌트", pre: "SWC", from: "SWE.1" },
-  { id: "SWE.3", name: "SW 상세 설계·유닛 구현", out: "SW 유닛", pre: "SWU", from: "SWE.2" },
-  { id: "SWE.4", name: "SW 유닛 검증", out: "유닛 테스트", pre: "UT", from: "SWE.3", tools: ["유닛 테스트", "TRACE32"] },
-  { id: "SWE.5", name: "SW 컴포넌트·통합 검증", out: "SW 통합 테스트", pre: "IT", from: "SWE.2", tools: ["TRACE32", "CANoe"] },
-  { id: "SWE.6", name: "SW 검증", out: "SW 검증 테스트", pre: "ST", from: "SWE.1", tools: ["CANoe", "TRACE32"] },
-  { id: "SYS.4", name: "시스템 통합·통합 검증", out: "시스템 통합 테스트", pre: "SIT", from: "SYS.3", tools: ["CANoe", "CANape"] },
-  { id: "SYS.5", name: "시스템 검증", out: "시스템 검증 테스트", pre: "SVT", from: "SYS.2", tools: ["CANoe", "CANape", "RS232"] },
+/* CONDUCTOR-CORE-BEGIN — DOM 을 쓰지 않는 부분 (tests/test_conductor.py 가 Node 로 따로 돌려 봄) */
+const COND_TOOLS = [
+  { id: "aod", does: "회로 · PCB 설계" }, { id: "diag", does: "임계값 · 횟수 계산" }, { id: "alm", does: "요구 · 설계 · 시험의 기준" },
+  { id: "aic", does: "C 코드 · 유닛 시험" }, { id: "dfmea", does: "고장 분석 · 검증 연결" },
 ];
-// V 모델의 짝: [전개 단계, 그 산출물을 검증하는 단계]
-const ASP_ROWS = [["SYS.1", null], ["SYS.2", "SYS.5"], ["SYS.3", "SYS.4"], ["SWE.1", "SWE.6"], ["SWE.2", "SWE.5"], ["SWE.3", "SWE.4"]];
-const ASP_TOOLS = [
-  { id: "TRACE32", desc: "디버거 — 유닛·통합 테스트 실행, 변수·메모리 확인", via: "Remote API (Python)" },
-  { id: "CANoe", desc: "버스 시뮬레이션 — SW·시스템 검증 테스트 실행", via: "COM 자동화 (Python)" },
-  { id: "CANape", desc: "측정·캘리브레이션 — 신호 기록, 파라미터 변경", via: "COM/API (Python)" },
-  { id: "RS232", desc: "시리얼 — 로그 수집, 명령 전송", via: "Web Serial / pyserial" },
-  { id: "Ethernet", desc: "DoIP 진단, 리프로그래밍", via: "런처 소켓" },
-  { id: "유닛 테스트", desc: "PC에서 도는 유닛 테스트 프레임워크", via: "런처가 빌드·실행" },
+// 툴끼리 오가는 데이터. by: 이 도구가 끝나면 이번 요청에서 실제로 오간 것 (when: 한 일의 글이 맞을 때만)
+const COND_FLOWS = [
+  { a: "aod", b: "alm", deep: true, two: true, da: -34, db: -14, label: "설계 결과 · 회로 진단 ↔ 요구사항 · 블록 · 핀", by: ["aod.send", "aod.open"], when: { "aod.open": /변경 반영|새로 시작/ } },
+  { a: "alm", b: "dfmea", deep: true, two: true, da: 14, db: 34, label: "SWE.1~6 ↔ 안전 메커니즘 초안", by: ["dfmea.sync", "dfmea.to_alm"] },
+  { a: "aod", b: "diag", da: 18, db: -18, label: "부품값 · 공차", by: ["diag.load"] },
+  { a: "diag", b: "alm", da: 18, db: -46, label: "임계값 · DTC", by: ["diag.to_alm"] },
+  { a: "alm", b: "aic", two: true, da: 46, db: 0, label: "SW 설계 ↔ 코드", by: ["aic.open", "aic.summary", "aic.send"] },
 ];
-const ASP_SAMPLE_NEED = "문을 열면 실내등이 켜지고, 문을 닫으면 부드럽게 꺼졌으면 좋겠다.\n시동을 끈 채 문을 오래 열어 둬도 배터리가 방전되면 안 된다.";
-// [단계, 이름, 내용, 상위 ID, 도구, 기대 결과]
-const ASP_SAMPLE = [
-  ["SYS.1", "도어 연동 점등", "문이 열리면 실내등이 켜지고, 닫히면 부드럽게 꺼져야 한다.", []],
-  ["SYS.1", "배터리 보호", "시동이 꺼진 채 문이 오래 열려 있어도 배터리가 방전되지 않아야 한다.", []],
-  ["SYS.2", "점등 응답 시간", "도어 열림 신호를 받은 뒤 200ms 이내에 실내등을 켠다.", ["STK-001"]],
-  ["SYS.2", "서서히 소등", "모든 도어가 닫히면 실내등 밝기를 2초에 걸쳐 0%까지 줄인다.", ["STK-001"]],
-  ["SYS.2", "자동 소등", "IGN OFF 상태에서 도어 열림이 10분 이어지면 실내등을 끈다.", ["STK-002"]],
-  ["SYS.3", "도어·IGN 상태 입력부", "CAN으로 BCM의 도어 상태와 IGN 상태를 받는다.", ["SYS-001", "SYS-003"]],
-  ["SYS.3", "램프 제어 SW", "점등·소등·자동 소등을 판단하는 제어 로직.", ["SYS-001", "SYS-002", "SYS-003"]],
-  ["SYS.3", "램프 구동부", "PWM 출력으로 실내등 밝기를 조절하는 드라이버.", ["SYS-001", "SYS-002"]],
-  ["SWE.1", "도어 상태 수신", "DoorStatus CAN 메시지(10ms 주기)로 도어 상태를 갱신하고, 100ms 동안 수신이 없으면 타임아웃으로 처리한다.", ["SAE-001"]],
-  ["SWE.1", "점등 요구 판단", "도어가 하나라도 열려 있으면 램프 요구 상태를 ON으로 둔다.", ["SAE-002"]],
-  ["SWE.1", "페이드 아웃", "소등할 때 PWM 듀티를 100%에서 0%까지 2초 동안 선형으로 줄인다.", ["SAE-002", "SAE-003"]],
-  ["SWE.1", "배터리 세이버", "IGN OFF이고 도어 열림이 600초 지나면 램프 요구 상태를 OFF로 바꾼다.", ["SAE-002"]],
-  ["SWE.2", "ComIf", "CAN 신호 수신과 타임아웃 감시를 맡는 컴포넌트.", ["SWR-001"]],
-  ["SWE.2", "LampCtrl", "점등 요구와 배터리 세이버를 처리하는 상태 머신 컴포넌트.", ["SWR-002", "SWR-004"]],
-  ["SWE.2", "PwmDrv", "듀티를 단계적으로 바꿔 출력하는 컴포넌트.", ["SWR-003"]],
-  ["SWE.3", "ComIf_RxDoorStatus()", "수신 콜백에서 도어 상태를 저장하고 타임아웃 카운터를 초기화한다.", ["SWC-001"]],
-  ["SWE.3", "LampCtrl_MainFunction()", "10ms마다 도어 상태를 읽어 램프 요구 상태를 결정한다.", ["SWC-002"]],
-  ["SWE.3", "LampCtrl_BatterySaver()", "IGN OFF에서 도어 열림 시간을 세고 600초에 OFF를 요구한다.", ["SWC-002"]],
-  ["SWE.3", "PwmDrv_FadeOut()", "호출될 때마다 듀티를 0.5%p씩 줄인다(10ms 주기).", ["SWC-003"]],
-  ["SWE.4", "수신 타임아웃 경계값", "미수신 시간을 90·100·110ms로 바꿔 가며 타임아웃 플래그를 확인한다.", ["SWU-001"], "유닛 테스트", "100ms 이상에서만 타임아웃 플래그가 선다."],
-  ["SWE.4", "상태 전이 커버리지", "도어 열림/닫힘 조합을 모두 넣어 요구 상태를 확인한다.", ["SWU-002"], "유닛 테스트", "모든 전이를 지나고 요구 상태가 설계와 같다."],
-  ["SWE.4", "600초 경계", "타깃에서 타이머 변수를 599·600초로 바꿔 요구 상태를 읽는다.", ["SWU-003"], "TRACE32", "600초에서 요구 상태가 OFF로 바뀐다."],
-  ["SWE.4", "듀티 선형 감소", "FadeOut을 200번 호출하며 듀티를 기록한다.", ["SWU-004"], "유닛 테스트", "호출마다 0.5%p씩 줄어 200번째에 0%가 된다."],
-  ["SWE.5", "ComIf–LampCtrl 연동", "DoorStatus 메시지를 보내고 LampCtrl의 요구 상태 변화를 본다.", ["SWC-001", "SWC-002"], "CANoe", "도어 열림 메시지 뒤 한 주기 안에 요구 상태가 ON이 된다."],
-  ["SWE.5", "LampCtrl–PwmDrv 연동", "요구 상태를 OFF로 바꾼 뒤 PwmDrv 듀티 변수를 추적한다.", ["SWC-002", "SWC-003"], "TRACE32", "듀티가 2초 동안 끊김 없이 0%까지 내려간다."],
-  ["SWE.6", "메시지 중단 처리", "DoorStatus 송신을 멈추고 SW의 반응을 본다.", ["SWR-001"], "CANoe", "100ms 뒤 타임아웃 처리되고 마지막 상태를 유지하지 않는다."],
-  ["SWE.6", "도어 조합 점등", "4개 도어의 열림 조합 15가지를 차례로 보낸다.", ["SWR-002"], "CANoe", "하나라도 열려 있으면 요구 상태가 ON이다."],
-  ["SWE.6", "페이드 아웃 시간", "소등 구간의 듀티 변수를 기록해 시간을 잰다.", ["SWR-003"], "TRACE32", "100%에서 0%까지 2초 ±5%."],
-  ["SWE.6", "배터리 세이버 동작", "IGN OFF와 도어 열림을 600초 유지한다(시간 가속).", ["SWR-004"], "CANoe", "600초에 요구 상태가 OFF가 된다."],
-  ["SYS.4", "입력부–제어 SW 통합", "BCM 시뮬레이션 노드를 ECU에 연결하고 도어·IGN 신호를 보낸다.", ["SAE-001", "SAE-002"], "CANoe", "ECU가 신호를 받아 내부 상태에 반영한다."],
-  ["SYS.4", "제어 SW–구동부 통합", "점등·소등을 반복하며 PWM 출력을 측정한다.", ["SAE-002", "SAE-003"], "CANape", "출력 듀티가 제어 SW의 요구와 일치한다."],
-  ["SYS.5", "점등 지연 측정", "도어 열림 신호와 램프 출력을 함께 기록해 지연을 잰다.", ["SYS-001"], "CANape", "지연이 200ms 이내."],
-  ["SYS.5", "소등 시간 측정", "도어 닫힘부터 밝기 0%까지의 시간을 잰다.", ["SYS-002"], "CANape", "2초 ±10%."],
-  ["SYS.5", "10분 자동 소등", "IGN OFF에서 도어를 연 채 10분을 기다린다.", ["SYS-003"], "CANoe", "10분에 실내등이 꺼진다."],
-];
-
-function aspSystemPrompt(st) {
-  const test = !!st.tools;
-  return `당신은 Automotive SPICE(PAM 4.0) ${st.id} "${st.name}" 프로세스를 맡은 엔지니어링 에이전트입니다.
-${st.from ? `입력으로 받은 상위 산출물에서 "${st.out}"을(를) 도출합니다.` : `사용자가 자유롭게 적은 요구를 "${st.out}"(으)로 정리합니다.`}
-규칙:
-- 항목은 3~5개. 각 항목은 검증할 수 있고 모호하지 않게, 한국어로 씁니다.
-${st.from ? `- 상위 항목마다 최소 1개의 항목이 연결되어야 합니다(추적성).
-- links 에는 "상위 산출물"에 있는 id 만 씁니다.` : `- links 는 빈 배열로 둡니다.`}
-${test ? `- 각 항목은 테스트 케이스입니다. text 에 절차를, expected 에 합격 기준을 씁니다.
-- tool 은 다음 중 하나만 씁니다: ${st.tools.join(", ")}` : ""}
-출력은 설명이나 코드 블록 표시 없이 JSON 배열만 씁니다:
-[{"title": "짧은 이름", "text": "내용", "links": ["상위 id"]${test ? ', "expected": "합격 기준", "tool": "도구"' : ""}}]`;
+const condStart = text => ({ request: String(text), busy: true, plan: null, steps: [], asked: 0, wait: null, halt: "", final: false });
+// 비서가 알린 것을 상태에 더함 (새 상태를 돌려줌)
+function condReduce(s, ev) {
+  s = { ...s, steps: s.steps.map(x => ({ ...x })), plan: s.plan && s.plan.map(p => ({ ...p, agents: [...p.agents] })) };
+  if (ev.type === "plan") s.plan = ev.items.map((p, i) => ({ text: String(p.text), state: p.state, agents: s.plan?.[i]?.agents || [], out: s.plan?.[i]?.out || "" }));
+  else if (ev.type === "step") {
+    let x = s.steps.find(y => y.n === ev.n);
+    if (!x) { x = { n: ev.n, at: s.plan ? s.plan.findIndex(p => p.state === "running") : -1 }; s.steps.push(x); }
+    if (ev.state === "waiting" && x.state !== "waiting") s.asked++;
+    Object.assign(x, { tool: ev.tool, agent: ev.agent || "", what: String(ev.what || ""), state: ev.state, summary: String(ev.summary || "") });
+    const p = s.plan && s.plan[x.at];
+    if (p) { if (x.agent && !p.agents.includes(x.agent)) p.agents.push(x.agent); if (x.state === "done" && x.summary) p.out = x.summary; }
+  }
+  else if (ev.type === "wait") s.wait = ev.what ? { agent: String(ev.agent || ""), what: String(ev.what) } : null;
+  else if (ev.type === "halt") s.halt = String(ev.text);
+  else if (ev.type === "final") { s.final = true; if (ev.resume && !s.halt) s.halt = "끝까지 하지 못하고 멈췄습니다"; }
+  else if (ev.type === "end") { s.busy = false; s.wait = null; s.steps.forEach(x => { if (x.state === "running" || x.state === "waiting") x.state = "refused"; }); }
+  return s;
 }
-function aspParse(text) {
-  const a = text.indexOf("["), b = text.lastIndexOf("]");
-  if (a < 0 || b <= a) throw new Error("AI 응답에서 JSON 배열을 찾지 못했습니다");
-  let arr;
-  try { arr = JSON.parse(text.slice(a, b + 1)); } catch { throw new Error("AI 응답의 JSON 형식이 올바르지 않습니다"); }
-  if (!Array.isArray(arr) || !arr.length) throw new Error("AI 응답이 비어 있습니다");
-  return arr.filter(x => x && typeof x === "object");
-}
-
-function mountAspice(root) {
-  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const stg = id => ASP_STAGES.find(s => s.id === id);
-  const STATUS = { idle: "대기", run: "실행 중…", review: "검토 대기", ok: "승인됨", err: "오류", stale: "재실행 필요" };
-  const TABS = [["over", "개요"], ["art", "산출물"], ["trace", "추적성"], ["test", "테스트 자동화"], ["ai", "AI 연결"], ["concept", "컨셉"]];
-  const blank = () => ({ need: "", data: {}, status: {}, err: {}, scripts: {}, log: [], sample: false });
-  function sampleState() {
-    const S = blank();
-    for (const [sid, title, text, links, tool, expected] of ASP_SAMPLE) {
-      const st = stg(sid), list = (S.data[sid] ??= []);
-      list.push({ id: `${st.pre}-${String(list.length + 1).padStart(3, "0")}`, title, text, links, ...(st.tools ? { tool, expected } : {}) });
-    }
-    ASP_STAGES.forEach(s => { S.status[s.id] = "review"; });
-    S.need = ASP_SAMPLE_NEED; S.sample = true;
-    return S;
+const COND_NORM = { pending: "todo", running: "run", waiting: "wait", done: "done", error: "err", refused: "off", skipped: "off" };
+// 화면에 그릴 것으로 바꿈. names: {툴 ID: 이름}, open: {툴 ID: 창이 열렸는지}
+function condView(s, names = {}, open = {}) {
+  const v = { idle: !s, busy: !!(s && s.busy), request: s ? s.request : "", halt: s ? s.halt : "", cards: [], tools: {}, flows: [], status: "", tone: "" };
+  const live = s ? s.steps.filter(x => x.state === "running" || x.state === "waiting").pop() : null;
+  const waiting = !!(s && (s.wait || live && live.state === "waiting"));
+  const cardOf = (text, state, agents, out, i) => {
+    let k = COND_NORM[state] || "todo";
+    if (k === "run" && waiting) k = "wait";
+    const nm = agents.map(a => names[a]).filter(Boolean).join(" · ");
+    const sub = { wait: "승인을 기다리는 중", run: agents.length ? `${names[agents[agents.length - 1]] || "비서"}에서 하는 중` : "하는 중", err: "실패", off: state === "skipped" ? "하지 않음" : "실행하지 않음", todo: "아직" }[k] || [nm, out].filter(Boolean).join(" · ") || "끝남";
+    return { n: i + 1, text, k, agents, sub };
+  };
+  if (s) v.cards = s.plan ? s.plan.map((p, i) => cardOf(p.text, p.state, p.agents, p.out, i)) : s.steps.map((x, i) => cardOf(x.what, x.state, x.agent ? [x.agent] : [], x.summary, i));
+  for (const t of COND_TOOLS) {
+    const mine = s ? s.steps.filter(x => x.agent === t.id) : [], x = mine[mine.length - 1], now = !!(live && live.agent === t.id);
+    const k = !x ? "todo" : now && waiting ? "wait" : COND_NORM[x.state];
+    const own = w => { const n = names[t.id] || ""; return n && w.startsWith(n) ? w.slice(n.length).replace(/^ ?(에서|에|의|가)? /, "") || w : w; };       // 카드에 툴 이름이 이미 있으니 되풀이하지 않음
+    const say = { wait: "승인: ", run: "지금: ", err: "실패: ", off: "실행하지 않음: " }[k];
+    const line = !s ? (open[t.id] ? "창이 열려 있음" : "창이 닫혀 있음") : !x ? (s.busy ? "아직 쓰지 않음" : "이번 요청에는 쓰지 않음") : say ? say + own(k === "wait" && s.wait ? s.wait.what : x.what) : x.summary || own(x.what);
+    v.tools[t.id] = { k, now, line, open: !!open[t.id], used: !!x, nums: v.cards.filter(c => c.agents.includes(t.id)).map(c => ({ n: c.n, k: c.k })) };
   }
-
-  let S = store.get("webdesktop.aspice", null);
-  if (!S || typeof S.data !== "object" || !S.data) S = sampleState();
-  S.status ??= {}; S.err ??= {}; S.scripts ??= {}; S.log ??= [];
-  for (const k in S.status) if (S.status[k] === "run") S.status[k] = "idle";      // 실행 중에 닫혔던 경우
-  let tab = "over", selStage = "SYS.2", busy = false, alive = true, aiMsg = "", modal = null;
-
-  root.innerHTML = `
-    <div class="asp">
-      <div class="top"><b>ASPICE 총괄 대시보드</b><span class="chip">PAM 4.0 · SYS.1–5 · SWE.1–6</span><span class="chip ai" data-act="tab" data-tab="ai"></span></div>
-      <div class="tabs">${TABS.map(([k, n]) => `<button data-act="tab" data-tab="${k}">${n}</button>`).join("")}</div>
-      <div class="view"></div>
-      <div class="modal" hidden></div>
-    </div>`;
-  const view = root.querySelector(".view"), aiChip = root.querySelector(".chip.ai"), modalEl = root.querySelector(".modal");
-
-  const save = () => store.set("webdesktop.aspice", S);
-  function log(m) {
-    S.log.push({ t: new Date().toLocaleTimeString("ko-KR", { hour12: false }), m });
-    if (S.log.length > 80) S.log.splice(0, S.log.length - 80);
-  }
-  const allItems = () => ASP_STAGES.flatMap(s => (S.data[s.id] || []).map(it => ({ ...it, st: s.id })));
-  function coverage() {
-    return ASP_STAGES.filter(s => s.from).map(s => {
-      const ups = S.data[s.from] || [], downs = S.data[s.id] || [];
-      const linked = new Set(downs.flatMap(d => d.links || []));
-      const miss = ups.filter(u => !linked.has(u.id));
-      return { from: s.from, to: s.id, total: ups.length, covered: ups.length - miss.length, miss, has: downs.length > 0 };
-    });
-  }
-
-  // ---------- 화면
-  function viewOver() {
-    const cov = coverage().filter(c => c.has), tot = cov.reduce((a, c) => a + c.total, 0), cv = cov.reduce((a, c) => a + c.covered, 0);
-    const count = test => ASP_STAGES.filter(s => !!s.tools === test).reduce((a, s) => a + (S.data[s.id]?.length || 0), 0);
-    const nOk = ASP_STAGES.filter(s => S.status[s.id] === "ok").length;
-    const card = (id, i, right) => {
-      if (!id) return `<div class="card orch ${busy ? "st-run" : ""}"><b>총괄</b><span>오케스트레이터</span><i>${busy ? "에이전트 실행 중…" : "대기"}</i></div>`;
-      const s = stg(id), st = S.status[id] || "idle", n = S.data[id]?.length || 0;
-      return `<button class="card st-${st}" data-act="open" data-id="${id}" style="margin-${right ? "right" : "left"}:${i * 5}px"><b>${id}</b><span>${s.name}</span><i>${STATUS[st]}${n ? ` · ${n}건` : ""}</i></button>`;
-    };
-    return `
-      ${S.sample ? `<div class="banner">지금 보이는 내용은 <b>예시 데이터</b>(실내등 제어 ECU)입니다. ${LLM.ready
-        ? "요구를 적고 ‘전체 전개 실행’을 누르면 AI 에이전트들이 실제로 전개합니다."
-        : "AI가 연결되지 않아 ‘전체 전개 실행’은 이 예시로 흐름만 보여 줍니다. ‘AI 연결’ 탭을 확인하세요."}</div>` : ""}
-      <div class="kpis">
-        <div class="kpi"><b>${count(false)}</b><span>요구사항·설계 산출물</span></div>
-        <div class="kpi"><b>${count(true)}</b><span>테스트 케이스</span></div>
-        <div class="kpi"><b>${tot ? Math.round(cv / tot * 100) + "%" : "–"}</b><span>추적성 커버리지</span></div>
-        <div class="kpi"><b>${nOk} / ${ASP_STAGES.length}</b><span>검토·승인된 단계</span></div>
-      </div>
-      <div class="cols">
-        <div>
-          <label>이해관계자 요구 (자유롭게 적으세요)</label>
-          <textarea class="needin" ${busy ? "disabled" : ""} placeholder="예: 문을 열면 실내등이 켜져야 한다…">${esc(S.need)}</textarea>
-          <div class="btns">
-            <button class="b pri" data-act="run" ${busy ? "disabled" : ""}>▶ 전체 전개 실행</button>
-            <button class="b" data-act="sample" ${busy ? "disabled" : ""}>예시 불러오기</button>
-            <button class="b" data-act="clear" ${busy ? "disabled" : ""}>비우기</button>
-          </div>
-          <div class="hint">총괄 오케스트레이터가 SYS.1부터 SWE.3까지 차례로 전개하고, 각 단계가 끝나면 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트를 만듭니다. 결과는 사람이 검토하고 승인합니다.</div>
-        </div>
-        <div class="vgrid">
-          <div class="vhead">전개 (요구사항 → 설계)</div><div></div><div class="vhead">검증 (테스트)</div>
-          ${ASP_ROWS.map(([l, r], i) => `${card(l, i, false)}<div class="mid">${r ? "↔" : ""}</div>${card(r, i, true)}`).join("")}
-        </div>
-      </div>
-      <h4>오케스트레이터 로그</h4>
-      <div class="log">${S.log.length ? esc(S.log.map(l => `${l.t}  ${l.m}`).join("\n")) : "아직 실행 기록이 없습니다."}</div>`;
-  }
-
-  function itemHtml(it, st) {
-    const links = it.links?.length ? "↑ " + it.links.map(l => `<code class="id">${esc(l)}</code>`).join(" ") : (st.from ? `<span class="warn">⚠ 상위 연결 없음</span>` : "");
-    return `<div class="item"><code class="id">${esc(it.id)}</code> <b>${esc(it.title)}</b><p>${esc(it.text)}</p>
-      ${it.expected ? `<p><span class="lnk">합격 기준:</span> ${esc(it.expected)}</p>` : ""}
-      <div class="lnk">${links}${it.tool ? ` · 도구: ${esc(it.tool)} <button class="b sm" data-act="script" data-id="${esc(it.id)}">자동화 스크립트</button>` : ""}</div></div>`;
-  }
-  function viewArt() {
-    const s = stg(selStage), st = S.status[s.id] || "idle", items = S.data[s.id] || [];
-    return `
-      <div class="stsel">${ASP_STAGES.map(x => `<button data-act="open" data-id="${x.id}" class="${x.id === s.id ? "on" : ""}">${x.id}</button>`).join("")}</div>
-      <div class="shead">
-        <div><b>${s.id} ${s.name}</b>
-          <div class="hint">산출물: ${s.out} · 상태: ${STATUS[st]}${st === "err" && S.err[s.id] ? " — " + esc(S.err[s.id]) : ""}${s.from ? ` · 입력: ${s.from}` : ""}${s.tools ? ` · 도구: ${s.tools.join(", ")}` : ""}</div></div>
-        <div class="btns">
-          <button class="b" data-act="rerun" data-id="${s.id}" ${busy || !LLM.ready ? "disabled" : ""}>이 단계 다시 실행</button>
-          <button class="b pri" data-act="approve" data-id="${s.id}" ${items.length && st === "review" ? "" : "disabled"}>검토 완료 · 승인</button>
-        </div>
-      </div>
-      ${items.length ? items.map(it => itemHtml(it, s)).join("") : `<div class="hint">아직 산출물이 없습니다. ‘개요’ 탭에서 전체 전개를 실행하거나, 상위 단계를 먼저 실행하세요.</div>`}`;
-  }
-
-  function viewTrace() {
-    const cov = coverage(), all = allItems();
-    let budget = 1500;                                           // 화면이 지나치게 길어지지 않게
-    const node = (it, d) => {
-      if (--budget < 0) return "";
-      const kids = d < 8 ? all.filter(x => (x.links || []).includes(it.id)) : [];
-      const head = `<code class="id">${esc(it.id)}</code> ${esc(it.title)} <span class="lnk">${it.st}</span>`;
-      return kids.length ? `<details ${d < 1 ? "open" : ""}><summary>${head}</summary>${kids.map(k => node(k, d + 1)).join("")}</details>` : `<div class="leaf">${head}</div>`;
-    };
-    const roots = all.filter(x => x.st === "SYS.1");
-    return `
-      <h4 style="margin-top:0">단계 간 추적성 커버리지</h4>
-      <div class="hint" style="margin:0 0 8px">상위 항목 가운데 하위 단계의 항목과 하나 이상 연결된 비율입니다. 연결이 없는 항목은 아래에 표시됩니다.</div>
-      <div class="cov">${cov.map(c => `
-        <span><code class="id">${c.from}</code> → <code class="id">${c.to}</code></span>
-        <span>${c.has ? `${c.covered}/${c.total}` : "–"}</span>
-        <div class="bar"><div style="width:${c.has && c.total ? c.covered / c.total * 100 : 0}%"></div></div>
-        ${c.has && c.miss.length ? `<div class="miss">⚠ ${c.to}에 연결되지 않음: ${c.miss.map(m => esc(m.id)).join(", ")}</div>` : ""}`).join("")}
-      </div>
-      <h4>요구사항에서 테스트까지 (펼쳐 보기)</h4>
-      ${roots.length ? roots.map(r => node(r, 0)).join("") : `<div class="hint">아직 산출물이 없습니다.</div>`}`;
-  }
-
-  function viewTest() {
-    const tests = allItems().filter(x => x.tool);
-    return `
-      <h4 style="margin-top:0">테스트 자동화 툴셋</h4>
-      <div class="hint" style="margin:0 0 8px">툴 연결은 아직 컨셉 단계입니다. 지금은 테스트 케이스와 자동화 스크립트 초안까지 만들고, 실행과 결과 수집은 다음 단계에서 런처(launcher.py)를 거쳐 연결합니다.</div>
-      <div class="tools">${ASP_TOOLS.map(t => `<div class="tool"><b>${t.id}</b><span class="lnk">${t.desc}</span><div class="lnk">연결 방식: ${t.via}</div>
-        <span class="tag next">미연결 · 다음 단계</span> <span class="tag">테스트 ${tests.filter(x => x.tool === t.id).length}건</span></div>`).join("")}</div>
-      <h4>테스트 케이스 (${tests.length}건)</h4>
-      ${tests.length ? `<div class="scroll"><table><tr><th>ID</th><th>단계</th><th>테스트</th><th>도구</th><th>검증 대상</th><th>실행</th><th></th></tr>
-        ${tests.map(t => `<tr><td><code class="id">${esc(t.id)}</code></td><td>${t.st}</td><td>${esc(t.title)}</td><td>${esc(t.tool)}</td>
-          <td>${(t.links || []).map(l => `<code class="id">${esc(l)}</code>`).join(" ")}</td><td><span class="lnk">툴 연결 필요</span></td>
-          <td><button class="b sm" data-act="script" data-id="${esc(t.id)}">${S.scripts[t.id] ? "스크립트 보기" : "스크립트 생성"}</button></td></tr>`).join("")}
-        </table></div>` : `<div class="hint">아직 테스트 케이스가 없습니다.</div>`}`;
-  }
-
-  function viewAI() {
-    const c = LLM.cfg;
-    const state = LLM.mode === "launcher" ? `연결됨 — ${c.provider === "anthropic" ? "Claude API" : "OpenAI 호환 서버"} · 모델 ${esc(c.model)}`
-      : LLM.mode === "claude" ? "연결됨 — claude.ai의 Claude"
-      : LLM.mode === "setup" ? "런처는 실행 중이지만 LLM 설정이 아직 없습니다. 아래에 입력하세요."
-      : IS_LOCAL ? "런처(launcher.py)가 응답하지 않습니다. start_web_desktop 으로 웹 데스크톱을 실행하세요."
-      : "연결되지 않음 — 예시 모드로 동작합니다.";
-    const form = c ? `
-      <h4>LLM 설정 (이 PC의 launcher.json 에 저장)</h4>
-      <div class="form">
-        <label>제공자</label>
-        <select name="provider">
-          <option value="anthropic" ${c.provider === "anthropic" ? "selected" : ""}>Claude (Anthropic API)</option>
-          <option value="openai" ${c.provider === "openai" ? "selected" : ""}>OpenAI 호환 (사내 LLM, Ollama 등)</option>
-        </select>
-        <label>서버 주소 (비우면 기본값: Claude는 https://api.anthropic.com, OpenAI 호환은 http://localhost:11434/v1)</label>
-        <input name="base_url" value="${esc(c.base_url)}" spellcheck="false" autocomplete="off">
-        <label>모델 (Claude 기본값: claude-sonnet-5-5 · OpenAI 호환은 반드시 입력)</label>
-        <input name="model" value="${esc(c.model)}" spellcheck="false" autocomplete="off">
-        <label>API 키 ${c.has_key ? `(저장됨${c.key_source === "env" ? " · 환경 변수" : ""} — 바꿀 때만 입력)` : "(로컬 LLM은 비워도 됨)"}</label>
-        <input name="api_key" type="password" autocomplete="off" placeholder="${c.has_key ? "••••••••" : ""}">
-        <div class="btns"><button class="b pri" data-act="savecfg">저장</button><button class="b" data-act="testllm">연결 테스트</button></div>
-      </div>` : `<div class="btns"><button class="b" data-act="testllm" ${LLM.ready ? "" : "disabled"}>연결 테스트</button><button class="b" data-act="redetect">다시 확인</button></div>`;
-    return `
-      <h4 style="margin-top:0">AI(LLM) 연결 상태</h4>
-      <p>${state}</p>
-      ${aiMsg ? `<p class="lnk">${esc(aiMsg)}</p>` : ""}
-      ${form}
-      <h4>어디서 열었는지에 따라 이렇게 연결됩니다</h4>
-      <p><b>내 PC (start_web_desktop)</b> — 런처가 LLM 서버를 대신 호출합니다. API 키는 브라우저가 아니라 PC의 launcher.json(평문)에 저장되고, 환경 변수 ANTHROPIC_API_KEY / OPENAI_API_KEY 로 줄 수도 있습니다.</p>
-      <p><b>claude.ai 안</b> — 페이지가 Claude를 직접 호출합니다. 처음 실행할 때 허용 여부를 묻습니다.</p>
-      <p><b>둘 다 아니면</b> — 예시 데이터로 화면 흐름만 볼 수 있습니다.</p>
-      <div class="banner" style="margin-top:10px">요구사항과 설계 내용이 선택한 LLM 서버로 전송됩니다. 회사 자료를 넣기 전에 보안 정책을 확인하세요. 외부 전송이 안 되는 환경이면 ‘OpenAI 호환’으로 사내·로컬 LLM을 지정할 수 있습니다.</div>`;
-  }
-
-  function viewConcept() {
-    const row = (name, what, done) => `<tr><td>${name}</td><td>${what}</td><td><span class="tag ${done ? "done" : "next"}">${done ? "이 화면에서 동작" : "다음 단계"}</span></td></tr>`;
-    return `
-      <h4 style="margin-top:0">무엇을 하려는가</h4>
-      <p>이해관계자 요구 하나에서 출발해, ASPICE 단계마다 맡은 에이전트가 산출물을 전개하고, 짝이 되는 검증 단계의 테스트까지 만든 뒤, 테스트 자동화 툴로 실행해 결과를 다시 요구사항에 연결합니다. 이 화면은 그 전체를 한 곳에서 지휘하고 지켜보는 총괄 대시보드입니다.</p>
-      <h4>구조</h4>
-      <div class="arch">
-        <div class="abox"><b>사람 (엔지니어)</b>요구 입력 · 단계별 검토와 승인</div>
-        <div class="arr">↓ 요구 · 승인　　↑ 진행 상황 · 빠진 연결 알림</div>
-        <div class="abox orch"><b>총괄 오케스트레이터</b>실행 순서 결정 · 상위 산출물 전달 · 병렬 실행 · 오류 처리 · 추적성 점검</div>
-        <div class="arr">↓ 작업 지시　　↑ 산출물</div>
-        <div class="arow">
-          <div class="abox"><b>전개 에이전트 6</b>SYS.1 · SYS.2 · SYS.3<br>SWE.1 · SWE.2 · SWE.3</div>
-          <div class="abox"><b>검증 에이전트 5</b>SWE.4 · SWE.5 · SWE.6<br>SYS.4 · SYS.5</div>
-        </div>
-        <div class="arr">↓ 에이전트들이 함께 쓰는 것</div>
-        <div class="arow">
-          <div class="abox"><b>LLM</b>Claude 또는 사내 LLM<br>산출물·테스트 작성</div>
-          <div class="abox"><b>ECU ALM</b>산출물 저장 · 버전<br>추적 매트릭스</div>
-          <div class="abox"><b>테스트 자동화 툴셋</b>TRACE32 · CANoe · CANape<br>RS232 · Ethernet</div>
-        </div>
-        <div class="arr">브라우저가 직접 못 하는 일(LLM 키 보관, 툴 제어)은 PC의 런처(launcher.py)가 대신합니다</div>
-      </div>
-      <h4>에이전트가 하는 일</h4>
-      <div class="scroll"><table><tr><th>단계</th><th>에이전트</th><th>입력</th><th>산출물</th><th>도구</th></tr>
-        ${ASP_STAGES.map(s => `<tr><td><code class="id">${s.id}</code></td><td>${s.name}</td><td>${s.from || "사용자 요구"}</td><td>${s.out}</td><td>${s.tools ? s.tools.join(", ") : "–"}</td></tr>`).join("")}
-      </table></div>
-      <h4>원칙</h4>
-      <p>① 모든 산출물은 상위 항목의 ID에 연결하고, 빠진 연결은 대시보드가 바로 표시합니다. ② AI가 만든 결과는 ‘검토 대기’로 두고 사람이 승인해야 다음으로 넘어간 것으로 봅니다. ③ 상위 단계를 다시 만들면 하위 단계는 ‘재실행 필요’로 표시합니다. ④ 실시간성이 필요한 실행은 각 툴이 맡고, 대시보드는 지시와 결과 정리를 맡습니다.</p>
-      <h4>단계별 구현 계획</h4>
-      <div class="scroll"><table><tr><th>기능</th><th>내용</th><th>상태</th></tr>
-        ${row("LLM 전개", "요구 → 11개 단계 산출물·테스트 케이스 생성, 검증 단계는 병렬 실행", true)}
-        ${row("추적성 점검", "단계 간 커버리지 계산, 연결 없는 항목 표시, 요구→테스트 펼쳐 보기", true)}
-        ${row("검토 게이트", "단계별 승인, 재실행 시 하위 단계 표시", true)}
-        ${row("테스트 스크립트 초안", "도구별 형식(CAPL, PRACTICE, Python, C)으로 초안 생성", true)}
-        ${row("ECU ALM 연동", "산출물을 ALM에 저장하고 ALM의 요구사항을 불러와 전개", false)}
-        ${row("툴 연결·자동 실행", "런처가 TRACE32·CANoe·CANape를 제어해 테스트 실행, 결과·로그 수집", false)}
-        ${row("결과 반영", "합격·불합격을 테스트와 요구사항에 연결, 검증 커버리지 표시", false)}
-        ${row("변경 영향 분석", "요구가 바뀌면 영향받는 설계·테스트를 찾아 다시 전개", false)}
-      </table></div>`;
-  }
-  const VIEWS = { over: viewOver, art: viewArt, trace: viewTrace, test: viewTest, ai: viewAI, concept: viewConcept };
-
-  function paint() {
-    if (!alive) return;
-    aiChip.textContent = LLM.ready ? `AI 연결됨 · ${LLM.label}` : "AI 미연결 · 예시 모드";
-    aiChip.className = "chip ai " + (LLM.ready ? "on" : "off");
-    root.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-    const y = view.scrollTop;
-    view.innerHTML = VIEWS[tab]();
-    view.scrollTop = y;
-    const lg = view.querySelector(".log"); if (lg) lg.scrollTop = lg.scrollHeight;
-    root.firstElementChild.dataset.state = `${busy ? "busy" : "idle"} ${ASP_STAGES.map(s => S.status[s.id] || "idle").join(",")}`;   // 상태 확인용
-  }
-
-  // ---------- 에이전트 실행
-  async function runStage(id) {
-    const st = stg(id), t0 = performance.now();
-    S.status[id] = "run"; delete S.err[id]; log(`${id} 에이전트 시작 — ${st.name}`); paint();
-    try {
-      let prompt;
-      if (!st.from) prompt = `사용자가 적은 요구:\n${S.need}`;
-      else {
-        const ups = S.data[st.from] || [];
-        if (!ups.length) throw new Error(`${st.from} 산출물이 없어 실행할 수 없습니다`);
-        const slim = list => JSON.stringify(list.map(({ id, title, text }) => ({ id, title, text })), null, 1);
-        prompt = `상위 산출물 (${st.from} ${stg(st.from).out}):\n${slim(ups)}`;
-        if (st.ctx && S.data[st.ctx]?.length) prompt += `\n\n참고 자료 (${st.ctx} ${stg(st.ctx).out} — links 에는 쓰지 않음):\n${slim(S.data[st.ctx])}`;
-      }
-      const arr = aspParse(await LLM.ask(aspSystemPrompt(st), prompt, 2500));
-      const valid = new Set((S.data[st.from] || []).map(u => u.id));
-      S.data[id] = arr.slice(0, 8).map((x, i) => ({
-        id: `${st.pre}-${String(i + 1).padStart(3, "0")}`,
-        title: String(x.title || "(이름 없음)").slice(0, 80), text: String(x.text || ""),
-        links: [...new Set((Array.isArray(x.links) ? x.links : []).map(String).filter(l => valid.has(l)))],
-        ...(st.tools ? { expected: String(x.expected || ""), tool: st.tools.includes(x.tool) ? x.tool : st.tools[0] } : {}),
-      }));
-      for (const it of S.data[id]) delete S.scripts[it.id];
-      S.status[id] = "review";
-      log(`${id} 완료 — ${S.data[id].length}건 (${((performance.now() - t0) / 1000).toFixed(1)}초)`);
-    } catch (e) {
-      S.status[id] = "err"; S.err[id] = e.message; log(`${id} 오류 — ${e.message}`);
-      throw e;
-    } finally { save(); paint(); }
-  }
-  function markStale(id) {
-    for (const s of ASP_STAGES) if (s.from === id && S.data[s.id]?.length) { S.status[s.id] = "stale"; markStale(s.id); }
-  }
-  async function playSample() {                                   // AI 미연결: 예시 데이터로 흐름만 재생
-    const full = sampleState(), need = S.need;
-    S = blank(); S.need = need; S.sample = true;
-    log("오케스트레이터: AI가 연결되지 않아 예시 데이터로 전개 흐름만 보여 줍니다 (입력한 요구는 반영되지 않음)");
-    const show = async id => {
-      S.status[id] = "run"; paint();
-      await new Promise(r => setTimeout(r, 350));
-      S.data[id] = full.data[id]; S.status[id] = "review"; log(`${id} 예시 산출물 ${S.data[id].length}건`); paint();
-    };
-    for (const [l, r] of ASP_ROWS) { await show(l); if (r) await show(r); }
-    log("오케스트레이터: 예시 전개 끝");
-  }
-  async function runAll() {
-    if (busy) return;
-    if (!S.need.trim()) { log("요구를 먼저 입력하세요"); paint(); return; }
-    busy = true;
-    try {
-      if (!LLM.ready) { await playSample(); return; }
-      const need = S.need, logs = S.log;
-      S = blank(); S.need = need; S.log = logs;
-      log(`오케스트레이터: 전개 시작 (AI: ${LLM.label})`);
-      // 런처에서는 검증 에이전트를 옆에서 병렬로, claude.ai 에서는 요청 제한을 피하려고 차례로 실행
-      const side = [], parallel = LLM.mode === "launcher";
-      const verify = async id => { const p = runStage(id).catch(() => {}); if (parallel) side.push(p); else await p; };
-      try {
-        for (const [l, r] of ASP_ROWS) { await runStage(l); if (r) await verify(r); }
-      } catch { log("오케스트레이터: 오류로 전개를 멈췄습니다. ‘산출물’ 탭에서 해당 단계를 다시 실행하세요"); }
-      await Promise.all(side);
-      const bad = ASP_STAGES.filter(s => S.status[s.id] === "err").length;
-      log(bad ? `오케스트레이터: 끝 — 오류 ${bad}개 단계` : "오케스트레이터: 전개 끝 — 각 단계를 검토하고 승인하세요");
-    } finally { busy = false; save(); paint(); }
-  }
-
-  // ---------- 테스트 자동화 스크립트 초안
-  function paintModal() {
-    if (!modal) { modalEl.hidden = true; modalEl.innerHTML = ""; return; }
-    modalEl.hidden = false;
-    modalEl.innerHTML = `<div class="mbox"><div class="mh"><b></b><button class="b" data-act="mclose">✕</button></div><pre></pre>
-      <div class="mf"><span class="hint">AI가 만든 초안입니다. 신호·심볼 이름을 확인하고 실제 툴에서 검증한 뒤 쓰세요.</span>
-      <button class="b" data-act="mcopy" ${modal.loading ? "disabled" : ""}>복사</button><button class="b" data-act="mregen" ${modal.loading || !LLM.ready ? "disabled" : ""}>다시 생성</button></div></div>`;
-    modalEl.querySelector("b").textContent = modal.title;
-    modalEl.querySelector("pre").textContent = modal.text;
-  }
-  async function genScript(tid, force) {
-    const t = allItems().find(x => x.id === tid && x.tool);
-    if (!t) return;
-    modal = { id: tid, title: `${t.id} · ${t.tool} 자동화 스크립트`, text: S.scripts[tid] || "", loading: false };
-    if (modal.text && !force) return paintModal();
-    if (!LLM.ready) { modal.text = "AI가 연결되어 있어야 스크립트를 만들 수 있습니다. ‘AI 연결’ 탭을 확인하세요."; return paintModal(); }
-    modal.loading = true; modal.text = "스크립트를 만드는 중…"; paintModal();
-    const targets = allItems().filter(x => (t.links || []).includes(x.id)).map(({ id, title, text }) => ({ id, title, text }));
-    const sys = `당신은 차량 ECU 테스트 자동화 엔지니어입니다. 주어진 테스트 케이스를 ${t.tool}에서 자동으로 실행할 스크립트 초안을 씁니다.
-형식: TRACE32 → PRACTICE 스크립트(.cmm), CANoe → CAPL 테스트 모듈, CANape → Python(COM 자동화), RS232 → Python(pyserial), 유닛 테스트 → C 유닛 테스트 코드.
-실제 신호·메시지·심볼 이름을 모르면 <이름> 꼴의 자리표시자로 두고 주석으로 알립니다. 합격 기준을 코드에서 판정하고 결과를 남깁니다.
-맨 위 주석에 테스트 ID와 검증 대상 ID를 적습니다. 설명 없이 코드만 씁니다. 주석은 한국어로 씁니다.`;
-    try {
-      const out = await LLM.ask(sys, `테스트 케이스:\n${JSON.stringify({ id: t.id, title: t.title, 절차: t.text, 합격기준: t.expected, 도구: t.tool }, null, 1)}\n\n검증 대상:\n${JSON.stringify(targets, null, 1)}`, 3000);
-      const code = out.trim().replace(/^```[\w+-]*\n?/, "").replace(/\n?```\s*$/, "");
-      S.scripts[tid] = code; save();
-      if (modal && modal.id === tid) { modal.text = code; modal.loading = false; }
-    } catch (e) {
-      if (modal && modal.id === tid) { modal.text = "만들지 못했습니다: " + e.message; modal.loading = false; }
-    }
-    if (alive) { paintModal(); if (tab === "test") paint(); }
-  }
-
-  // ---------- 입력 처리
-  root.addEventListener("click", async e => {
-    const el = e.target.closest("[data-act]");
-    if (!el || !root.contains(el) || el.disabled) return;
-    const a = el.dataset.act, id = el.dataset.id;
-    if (a === "tab") { tab = el.dataset.tab; view.scrollTop = 0; paint(); }
-    else if (a === "open") { selStage = id; tab = "art"; paint(); }
-    else if (a === "run") runAll();
-    else if (a === "sample") { S = sampleState(); save(); paint(); }
-    else if (a === "clear") { S = blank(); save(); paint(); }
-    else if (a === "approve") { S.status[id] = "ok"; log(`${id} 검토 완료 — 승인`); save(); paint(); }
-    else if (a === "rerun") {
-      if (busy) return;
-      busy = true;
-      try { await runStage(id); markStale(id); } catch { /* 상태와 로그에 이미 기록됨 */ }
-      busy = false; save(); paint();
-    }
-    else if (a === "script") genScript(id, false);
-    else if (a === "mregen") genScript(modal.id, true);
-    else if (a === "mclose") { modal = null; paintModal(); }
-    else if (a === "mcopy") {
-      try { await navigator.clipboard.writeText(modal.text); el.textContent = "복사됨"; }
-      catch { el.textContent = "직접 선택해 복사하세요"; }
-    }
-    else if (a === "redetect") { aiMsg = "확인 중…"; paint(); await LLM.detect(); aiMsg = ""; paint(); }
-    else if (a === "savecfg") {
-      const f = k => view.querySelector(`[name=${k}]`).value.trim();
-      try {
-        const r = await fetch("/api/llm/config", {
-          method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
-          body: JSON.stringify({ provider: f("provider"), base_url: f("base_url"), model: f("model"), api_key: f("api_key") }),
-        });
-        const j = await r.json();
-        aiMsg = j.ok ? "저장했습니다." : "저장 실패: " + j.error;
-      } catch { aiMsg = "런처에 연결할 수 없습니다."; }
-      await LLM.detect(); paint();
-    }
-    else if (a === "testllm") {
-      aiMsg = "테스트 중…"; paint();
-      const t0 = performance.now();
-      try { const t = await LLM.ask("짧게 답하는 도우미입니다.", "‘연결됨’이라고만 답하세요.", 50); aiMsg = `응답: ${t.trim().slice(0, 80)} (${Math.round(performance.now() - t0)}ms)`; }
-      catch (err) { aiMsg = "실패: " + err.message; }
-      paint();
-    }
+  v.flows = COND_FLOWS.map(f => {
+    const xs = s ? s.steps.filter(x => f.by.includes(x.tool) && (!f.when || !f.when[x.tool] || f.when[x.tool].test(x.what))) : [];
+    return xs.some(x => x === live) ? "now" : xs.some(x => x.state === "done") ? "done" : "";
   });
-  view.addEventListener("input", e => { if (e.target.classList.contains("needin")) S.need = e.target.value; });
-  view.addEventListener("change", e => { if (e.target.classList.contains("needin")) save(); });
+  const total = v.cards.length, done = v.cards.filter(c => c.k === "done").length, handed = v.cards.filter(c => c.k !== "todo" && c.k !== "off").length;
+  const over = !!s && !s.busy;
+  v.stations = [
+    ["계획 세우기", !s ? "" : s.plan ? `${total}단계` : s.steps.length ? "한 번에 처리" : "생각하는 중", !s ? "todo" : s.plan || s.steps.length ? "done" : s.busy ? "run" : "off"],
+    ["툴에 맡기기", !s || !total ? "" : `${handed} / ${total}`, !s || !s.steps.length ? "todo" : live && !waiting ? "run" : "done"],
+    ["승인 받기", waiting ? "기다리는 중" : !s ? "바꿀 때만" : s.asked ? `${s.asked}번 물음` : "바꿀 때만", waiting ? "wait" : s && s.asked ? "done" : "todo"],
+    ["정리해서 답하기", s && s.halt ? "중간에 멈춤" : "", s && s.halt ? "err" : s && s.final ? "done" : "todo"],
+  ];
+  if (!s) v.status = "아직 요청이 없습니다. AI 비서에게 요청하면 맡긴 일과 진행이 여기에 보입니다.";
+  else if (waiting) { v.tone = "wait"; v.status = `승인을 기다리는 중: ${s.wait ? s.wait.what : live.what}`; }
+  else if (s.halt) { v.tone = "err"; v.status = s.halt; }
+  else if (s.busy) v.status = live ? `${names[live.agent] || "AI 비서"} · ${live.what}` : "AI 비서가 다음 할 일을 정하는 중";
+  else v.status = over && s.final ? `끝났습니다. ${total ? `${total}단계 가운데 ${done}단계를 했습니다.` : ""}`.trim() : "끝나지 않고 멈췄습니다";
+  return v;
+}
+const condEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// 글자 폭 어림 (글꼴마다 조금씩 달라 넉넉하게)
+const condW = (t, z) => [...t].reduce((n, c) => n + (/[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(c) ? .95 : /[A-Z@%~]/.test(c) ? .7 : /[ .,:;'|il·]/.test(c) ? .32 : .58), 0) * z;
+function condFit(t, w, z) {
+  t = String(t).replace(/\s+/g, " ").trim();
+  if (condW(t, z) <= w) return t;
+  const a = [...t]; let cut = a.length;
+  while (cut > 1 && condW(a.slice(0, cut).join(""), z) + z * .9 > w) cut--;
+  return a.slice(0, cut).join("").trimEnd() + "…";
+}
+// 단계가 많으면 지금 하는 것을 가운데 두고 max 개만
+function condSlice(cards, max = 5) {
+  if (cards.length <= max) return { from: 0, list: cards };
+  let at = cards.findIndex(c => c.k === "wait" || c.k === "run");
+  if (at < 0) at = cards.reduce((a, c, i) => (c.k !== "todo" ? i : a), 0);
+  const from = Math.max(0, Math.min(at - (max >> 1), cards.length - max));
+  return { from, list: cards.slice(from, from + max) };
+}
+// art: {툴 ID: (x, y, 크기) => SVG}, kinds: {툴 ID: "조회 2 · …"}
+function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
+  const W = 1180, H = 626, cw = 196, gap = (W - 56 - cw * 5) / 4, X = i => 28 + i * (cw + gap), C = i => X(i) + cw / 2, by = 12, bh = 74, ty = 170, th = 132, base = ty + th;
+  const V = k => `var(--c-${k})`, KC = { done: "ok", wait: "warn", run: "acc", err: "err", off: "mute", todo: "line2" }, idx = Object.fromEntries(COND_TOOLS.map((t, i) => [t.id, i]));
+  const T = (x, y, s, { z = 13, w = 400, f = "fg", a = "start" } = {}) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:${z}px;font-weight:${w};fill:${V(f)}">${condEsc(s)}</text>`;
+  const L = (d, col, w = 1.5, more = "") => `<path d="${d}" style="fill:none;stroke:${V(col)};stroke-width:${w};stroke-linecap:round;stroke-linejoin:round" ${more}/>`;
+  const tip = (x, y, dir, col, w = 1.5) => { const a = w > 2 ? 6 : 5; return L({ down: `M${x - a} ${y - a}L${x} ${y}L${x + a} ${y - a}`, up: `M${x - a} ${y + a}L${x} ${y}L${x + a} ${y + a}`, right: `M${x - a} ${y - a}L${x} ${y}L${x - a} ${y + a}` }[dir], col, w); };
+  const box = (x, y, w, h, r, fill, line, sw = 1, cls = "") => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" style="fill:${V(fill)};stroke:${V(line)};stroke-width:${sw}"/>`;
+  const dot = (x, y, r, fill, line) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${fill ? V(fill) : "none"};stroke:${line ? V(line) : "none"};stroke-width:1.5"/>`;
+  const mark = (k, x, y) => k === "done" ? dot(x, y, 9, "ok-bg") + L(`M${x - 4} ${y}l3 3 5-6`, "ok", 2) : k === "wait" ? dot(x, y, 9, "warn") + L(`M${x - 2.6} ${y - 3.4}v6.8M${x + 2.6} ${y - 3.4}v6.8`, "card", 2)
+    : k === "run" ? dot(x, y, 8, "", "acc") + dot(x, y, 3.6, "acc") : k === "err" ? dot(x, y, 9, "err-bg") + L(`M${x - 3.2} ${y - 3.2}l6.4 6.4M${x + 3.2} ${y - 3.2}l-6.4 6.4`, "err", 2) : k === "off" ? dot(x, y, 8, "", "line2") + L(`M${x - 3.5} ${y}h7`, "mute", 2) : dot(x, y, 8, "", "line2");
+  let s = `<defs><linearGradient id="${uid}-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:${V("ai1")}"/><stop offset="1" style="stop-color:${V("ai2")}"/></linearGradient><linearGradient id="${uid}-h"><stop offset="0" style="stop-color:${V("ai1")}"/><stop offset="1" style="stop-color:${V("ai2")}"/></linearGradient></defs>`;
+  // 비서
+  s += `<rect x="28" y="${by}" width="${W - 56}" height="${bh}" rx="16" stroke="url(#${uid}-h)" style="fill:${V("ai-bg")};stroke-width:1.5"/><circle cx="66" cy="${by + bh / 2}" r="14" fill="none" stroke="url(#${uid}-a)" stroke-width="4.8" stroke-dasharray="72.8 15.2" stroke-linecap="round" transform="rotate(-60 66 ${by + bh / 2})"/>`
+    + T(94, by + 33, "AI 비서", { z: 16, w: 700 }) + T(94, by + 53, "요청을 나누어 맡기고 모읍니다", { z: 12.5, f: "mute" });
+  v.stations.forEach(([a, b, k], i) => {
+    const x = [372, 560, 756, 944][i], y = by + bh / 2, dim = k === "todo" || k === "off";
+    if (i) s += L(`M${x - 58} ${y}h30`, "line2") + tip(x - 28, y, "right", "line2");
+    s += mark(k, x, y) + T(x + 17, b ? y - 3 : y + 5, a, { z: 13.5, w: 600, f: dim ? "mute" : "fg" }) + (b ? T(x + 17, y + 14, b, { z: 12, w: k === "wait" || k === "err" ? 600 : 400, f: k === "wait" ? "warn" : k === "err" ? "err" : "mute" }) : "");
+  });
+  // 비서 → 툴
+  COND_TOOLS.forEach((t, i) => {
+    const q = v.tools[t.id], x = C(i), y0 = by + bh, cy = (y0 + ty) / 2 - 2, col = q.now ? KC[q.k] : q.used ? "line2" : "line";
+    s += L(`M${x} ${y0 + 2}V${ty - 8}`, col, q.now ? 2.5 : 1.5, q.now && q.k === "run" ? 'class="flow-now"' : q.used || v.idle ? "" : 'stroke-dasharray="2 5"') + (q.used ? tip(x, ty - 7, "down", col, q.now ? 2.5 : 1.5) : "");
+    const cut = q.nums.length > 4, list = cut ? q.nums.slice(-3) : q.nums;
+    [...(cut ? [{ n: "…", k: "todo" }] : []), ...list].forEach((m, k, a) => {
+      const cx = x + (k - (a.length - 1) / 2) * 30, c = KC[m.k], solid = m.k === "wait" || m.k === "run";
+      s += dot(cx, cy, 12.5, solid ? c : m.k === "done" ? "ok-bg" : m.k === "err" ? "err-bg" : "bg", c) + T(cx, cy + 4.6, m.n, { z: 13, w: 700, a: "middle", f: solid ? "card" : m.k === "todo" || m.k === "off" ? "mute" : c });
+    });
+  });
+  // 툴 (누르면 그 창이 열림)
+  COND_TOOLS.forEach((t, i) => {
+    const q = v.tools[t.id], x = X(i), nm = names[t.id] || t.id, f = q.now || q.k === "err" ? KC[q.k] : q.k === "done" ? "ok" : v.idle && q.open ? "sub" : "mute";
+    s += `<g class="tool" role="button" tabindex="0" data-app="${t.id}" aria-label="${condEsc(`${nm} 열기. ${q.line}`)}"><title>${condEsc(`${nm}: ${q.line}`)}</title>` + box(x, ty, cw, th, 14, "card", q.now ? KC[q.k] : "line", q.now ? 2 : 1, "box")
+      + (art[t.id] ? art[t.id](x + 14, ty + 14, 30) : "") + T(x + 54, ty + 27, condFit(nm, cw - 74, 14.5), { z: 14.5, w: 700 }) + T(x + 54, ty + 44, t.does, { z: 12, f: "mute" }) + (q.open ? dot(x + cw - 13, ty + 13, 4, "ok") : "")
+      + L(`M${x + 14} ${ty + 62}h${cw - 28}`, "line") + T(x + 14, ty + 84, condFit(q.line, cw - 26, 12.5), { z: 12.5, w: q.used ? 600 : 400, f }) + T(x + 14, ty + 110, kinds[t.id] || "", { z: 11.5, f: "mute" }) + "</g>";
+  });
+  // 툴 ↔ 툴
+  COND_FLOWS.forEach((f, i) => {
+    const st = v.flows[i], col = st === "now" ? "acc" : st === "done" ? "ok" : "line2", w = st ? 2.5 : 1.5, x1 = C(idx[f.a]) + f.da, x2 = C(idx[f.b]) + f.db, y = base + 10, yy = y + (f.deep ? 116 : 54), m = (x1 + x2) / 2, r = 16, lw = condW(f.label, 12.5) + 22;
+    s += L(`M${x1} ${y}V${yy - r}Q${x1} ${yy} ${x1 + r} ${yy}H${x2 - r}Q${x2} ${yy} ${x2} ${yy - r}V${y}`, col, w, st === "now" ? 'class="flow-now"' : "") + tip(x2, y, "up", col, w) + (f.two ? tip(x1, y, "up", col, w) : "")
+      + `<rect x="${m - lw / 2}" y="${yy - 14}" width="${lw}" height="28" rx="9" style="fill:${V("bg")};stroke:${st ? V(col) : "none"}"/>` + T(m, yy + 4.5, f.label, { z: 12.5, w: st ? 600 : 400, f: st ? col : "sub", a: "middle" });
+  });
+  // 이번 요청의 단계
+  const y = H - 90, { from, list } = condSlice(v.cards), w = (W - 56 - 40) / 5;
+  s += T(28, y - 14, v.idle ? "요청의 단계" : v.cards.length > list.length ? `이번 요청의 단계 ${v.cards.length}개 가운데 ${from + 1}~${from + list.length}` : "이번 요청의 단계", { z: 13, w: 600, f: "sub" });
+  if (!list.length) s += `<rect x="28" y="${y}" width="${W - 56}" height="64" rx="12" stroke-dasharray="5 6" style="fill:none;stroke:${V("line2")}"/>` + T(W / 2, y + 37, v.idle ? "요청하면 단계가 여기에 차례로 나옵니다" : v.busy ? "할 일을 나누는 중입니다" : "맡긴 일이 없습니다", { z: 13, f: "mute", a: "middle" });
+  list.forEach((c, i) => {
+    const x = 28 + i * (w + 10), hot = c.k === "wait" || c.k === "err", col = hot || c.k === "run" ? KC[c.k] : "line";
+    s += `<g><title>${condEsc(`${c.n}. ${c.text} — ${c.sub}`)}</title>` + box(x, y, w, 64, 12, c.k === "wait" ? "warn-bg" : "card", col, hot || c.k === "run" ? 1.5 : 1) + mark(c.k, x + 22, y + 24)
+      + T(x + 40, y + 28.5, condFit(`${c.n}. ${c.text}`, w - 50, 13), { z: 13, w: 600, f: c.k === "todo" || c.k === "off" ? "mute" : "fg" }) + T(x + 40, y + 48, condFit(c.sub, w - 50, 12), { z: 12, w: hot ? 600 : 400, f: hot ? KC[c.k] : "mute" }) + "</g>";
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="AI 비서와 다섯 툴의 구조">${s}</svg>`;
+}
+// 좁은 창: 같은 내용을 세로 목록으로
+function condList(v, { names = {} } = {}) {
+  const I = { done: "✓", wait: "?", run: "…", err: "✕", off: "–", todo: "○" }, h = condEsc;
+  return `<div class="clist"><h4>요청의 단계</h4>${v.cards.length ? v.cards.map(c => `<div class="r ${c.k}"><span class="i">${I[c.k]}</span><span><b>${c.n}. ${h(c.text)}</b><small>${h(c.sub)}</small></span></div>`).join("") : `<div class="r"><span>${v.idle ? "요청하면 단계가 여기에 차례로 나옵니다" : "맡긴 일이 없습니다"}</span></div>`}
+    <h4>툴</h4>${COND_TOOLS.map(t => { const q = v.tools[t.id]; return `<button type="button" class="r tool ${q.now ? q.k : ""}" data-app="${t.id}"><span class="i">${q.nums.length ? q.nums[q.nums.length - 1].n : "·"}</span><span><b>${h(names[t.id] || t.id)}</b><small>${h(t.does)} · ${h(q.line)}</small></span></button>`; }).join("")}
+    <h4>툴끼리 오가는 데이터</h4>${COND_FLOWS.map((f, i) => `<div class="r ${{ now: "run", done: "done" }[v.flows[i]] || ""}"><span class="i">${{ now: "…", done: "✓" }[v.flows[i]] || "·"}</span><span><b>${h(names[f.a] || f.a)} ${f.two ? "↔" : "→"} ${h(names[f.b] || f.b)}</b><small>${h(f.label)}</small></span></div>`).join("")}</div>`;
+}
+// 예시: 비서가 알리는 것과 같은 꼴로 만들어, 실제 화면과 같은 길로 그림
+function condSample() {
+  const plan = ["열린 설계 확인", "회로로 진단 만들기", "FTTI를 80 ms로 고치기", "진단 결과를 ECU ALM에", "영향받는 DFMEA 행 보기"], at = (...st) => ({ type: "plan", items: plan.map((text, i) => ({ text, state: st[i] || "pending" })) });
+  return [at("running"), { type: "step", n: 1, tool: "aod.state", agent: "aod", what: "열린 설계 확인", state: "done", summary: "DADU 회로" },
+    at("done", "running"), { type: "step", n: 2, tool: "diag.load", agent: "diag", what: "AllInOneDesign 의 열린 회로로 진단 만들기", state: "waiting" }, { type: "step", n: 2, tool: "diag.load", agent: "diag", what: "AllInOneDesign 의 열린 회로로 진단 만들기", state: "done", summary: "진단 13개" },
+    at("done", "done", "running"), { type: "step", n: 3, tool: "diag.edit", agent: "diag", what: "FTTI 100 → 80 ms", state: "waiting" }, { type: "wait", agent: "진단 임계", what: "FTTI 100 → 80 ms" },
+  ].reduce(condReduce, condStart("DADU 회로로 진단 임계를 다시 계산하고, CAN 타임아웃 FTTI를 80 ms로 고쳐서 ECU ALM에 보내줘"));
+}
 
+// ---- 예전 ASPICE 총괄에서 만든 내용 (이 브라우저의 webdesktop.aspice). 읽기만 하고 고치거나 지우지 않음
+const ASP_OLD = [["SYS.1", "요구사항 수집"], ["SYS.2", "시스템 요구사항 분석"], ["SYS.3", "시스템 아키텍처 설계"], ["SWE.1", "SW 요구사항 분석"], ["SWE.2", "SW 아키텍처 설계"], ["SWE.3", "SW 상세 설계·유닛 구현"], ["SWE.4", "SW 유닛 검증"], ["SWE.5", "SW 컴포넌트·통합 검증"], ["SWE.6", "SW 검증"], ["SYS.4", "시스템 통합·통합 검증"], ["SYS.5", "시스템 검증"]];
+const ASP_OLD_SAMPLE = "문을 열면 실내등이 켜지고, 문을 닫으면 부드럽게 꺼졌으면 좋겠다.\n시동을 끈 채 문을 오래 열어 둬도 배터리가 방전되면 안 된다.";
+const ASP_OLD_ST = { ok: "승인됨", review: "검토 대기", err: "오류", stale: "재실행 필요" };
+// 사용자가 만든 것이 있을 때만 돌려줌 (프로그램에 들어 있던 실내등 예시만 있으면 null)
+function aspOld(S) {
+  if (!S || typeof S !== "object" || !S.data || typeof S.data !== "object") return null;
+  const list = id => (Array.isArray(S.data[id]) ? S.data[id] : []).filter(x => x && typeof x === "object"), scripts = S.scripts && typeof S.scripts === "object" ? S.scripts : {}, need = String(S.need || "").trim();
+  const n = ASP_OLD.reduce((a, [id]) => a + list(id).length, 0), ns = Object.values(scripts).filter(Boolean).length;
+  const own = (!S.sample && n > 0) || ns > 0 || (need && need !== ASP_OLD_SAMPLE);
+  if (!own) return null;
+  return { need, n, ns, sample: !!S.sample, stages: ASP_OLD.map(([id, name]) => ({ id, name, state: ASP_OLD_ST[S.status && S.status[id]] || "", items: list(id).map(x => ({ id: String(x.id || ""), title: String(x.title || ""), text: String(x.text || ""), links: (Array.isArray(x.links) ? x.links : []).map(String), expected: String(x.expected || ""), tool: String(x.tool || ""), script: String(scripts[x.id] || "") })) })).filter(s => s.items.length) };
+}
+// 엑셀에서 여는 CSV. = + - @ 로 시작하는 글은 수식으로 읽히지 않게 앞에 ' 를 붙임
+function aspOldCsv(o) {
+  const q = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
+  const rows = [["단계", "단계 이름", "단계 상태", "ID", "이름", "내용", "상위 ID", "합격 기준", "도구", "시험 스크립트"], ["", "처음 적은 요구", "", "", "", o.need, "", "", "", ""]];
+  for (const s of o.stages) for (const x of s.items) rows.push([s.id, s.name, s.state, x.id, x.title, x.text, x.links.join(", "), x.expected, x.tool, x.script]);
+  return "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+}
+/* CONDUCTOR-CORE-END */
+
+// AI 비서가 지금 하는 일을 총괄에 알리는 곳. 가장 나중에 요청을 시작한 비서 창의 것만 보임. 저장하지 않음 (새로 고치면 비워짐)
+const COND = {
+  s: null, owner: null, watch: new Set(),
+  start(owner, text) { this.owner = owner; this.s = condStart(text); this.tell(); },
+  on(owner, ev) { if (this.owner !== owner || !this.s) return; this.s = condReduce(this.s, ev); this.tell(); },
+  tell() { this.watch.forEach(f => { try { f(); } catch (e) { console.error(e); } }); },
+};
+const COND_ART = {
+  pic: src => (x, y, z) => `<image href="${src}" x="${x}" y="${y}" width="${z}" height="${z}"/>`,
+  // 그림이 없는 앱은 앱 목록의 도형을 그 색 바탕에
+  glyph: a => (x, y, z) => `<rect x="${x}" y="${y}" width="${z}" height="${z}" rx="7" fill="${a.color}"/>` + a.glyph.replace(/^<svg width="[^"]*" height="[^"]*"/, `<svg x="${x + z * .19}" y="${y + z * .19}" width="${z * .62}" height="${z * .62}"`),
+};
+function mountConductor(root, opts = {}) {
+  root.innerHTML = `
+    <div class="cond">
+      <div class="chead"><span class="badge"></span><div class="ctext"><div class="creq"></div><div class="cst" role="status" aria-live="polite"></div></div>
+        <div class="cbtn"><button type="button" class="go" data-act="asst" hidden>승인하러 가기</button><button type="button" data-act="asst" class="toasst">AI 비서</button><button type="button" data-act="sample" aria-pressed="false">예시 보기</button><button type="button" data-act="old" hidden>예전 총괄 내용</button></div></div>
+      <div class="cstage"></div>
+      <div class="cfoot">번호는 요청의 단계, 아래 선은 툴끼리 오가는 데이터입니다. 이번 요청에서 실제로 오간 선만 색이 들어옵니다. 초록 점은 창이 열려 있다는 뜻이고, 툴을 누르면 그 창이 열립니다.</div>
+      <div class="cold" hidden></div>
+    </div>`;
+  const $ = s => root.querySelector(s), stage = $(".cstage"), old = $(".cold");
+  const names = Object.fromEntries(COND_TOOLS.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(COND_TOOLS.map(t => { const a = APPS[t.id]; return [t.id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
+  const K = [["read", "조회"], ["view", "화면"], ["delegate", "맡기기"], ["change", "변경"]];
+  const kinds = Object.fromEntries(ASST_AGENTS.map(a => [a.id, K.map(([k, n]) => [n, a.tools.filter(t => t.kind === k).length]).filter(([, c]) => c).map(([n, c]) => `${n} ${c}`).join(" · ")]));
+  let sample = false, last = "";
+  const paint = () => {
+    const s = sample ? condSample() : COND.s, open = Object.fromEntries(COND_TOOLS.map(t => [t.id, Bridge.isOpen(t.id)])), v = condView(s, names, open), narrow = stage.clientWidth > 0 && stage.clientWidth < 700;
+    const html = narrow ? condList(v, { names }) : condSvg(v, { names, art, kinds, uid: "cond" + (opts.pid ?? "") });
+    const key = JSON.stringify([html, v.status, v.request, sample, v.busy]);
+    if (key === last) return;
+    last = key;
+    const badge = $(".badge"); badge.textContent = sample ? "예시" : v.idle ? "대기" : v.busy ? "지금" : "지난 요청"; badge.className = "badge" + (!sample && v.busy ? " live" : "");
+    $(".creq").textContent = $(".creq").title = v.idle ? "AI 비서가 다섯 툴을 움직이는 방법" : v.request;
+    const st = $(".cst"); st.className = "cst " + (sample ? "" : v.tone); st.textContent = sample ? "보여 드리기 위한 예시입니다. 실제로 한 일이 아닙니다." : v.status;
+    $(".go").hidden = sample || v.tone !== "wait"; $(".toasst").hidden = !$(".go").hidden;
+    const b = $('[data-act="sample"]'); b.textContent = sample ? "예시 닫기" : "예시 보기"; b.setAttribute("aria-pressed", String(sample)); b.hidden = !sample && v.busy;
+    const at = document.activeElement && stage.contains(document.activeElement) ? document.activeElement.dataset.app : "", y = stage.scrollTop, x = stage.scrollLeft;
+    stage.innerHTML = html; stage.scrollTop = y; stage.scrollLeft = x;
+    if (at) stage.querySelector(`[data-app="${at}"]`)?.focus();
+  };
+  const live = () => { if (COND.s && COND.s.busy) sample = false; paint(); };         // 실제 요청이 시작되면 예시는 접음
+  COND.watch.add(live);
+  const showApp = app => { const had = [...WM.wins.values()].filter(w => w.app === app).pop(); had ? WM.focus(had.pid) : WM.open(app); };
+  const has = () => aspOld(store.get("webdesktop.aspice", null));
+  $('[data-act="old"]').hidden = !has();
+  const drawOld = o => {
+    const e = condEsc;
+    old.innerHTML = `<div class="oh"><b>예전 총괄 내용</b><button type="button" data-act="oldsave">파일로 내려받기 (CSV)</button><button type="button" data-act="oldclose">닫기</button></div>
+      <p>ASPICE 총괄에서 만든 내용입니다. 이 브라우저에 그대로 있고, 여기서는 보기만 합니다. 실제 과제의 산출물은 ECU ALM에서 관리하세요.${o.sample ? "\n항목은 프로그램에 들어 있던 실내등 예시이고, 적으신 요구나 만든 스크립트가 함께 남아 있습니다." : ""}</p>
+      ${o.need ? `<h4>처음 적은 요구</h4><div class="it" style="white-space:pre-wrap">${e(o.need)}</div>` : ""}
+      ${o.stages.map(s => `<h4>${e(s.id)} ${e(s.name)}<small>${s.items.length}건${s.state ? " · " + e(s.state) : ""}</small></h4>` + s.items.map(x => `<div class="it"><code>${e(x.id)}</code><b>${e(x.title)}</b><div>${e(x.text)}</div>${x.expected ? `<small>합격 기준: ${e(x.expected)}</small>` : ""}<small>${[x.links.length ? "상위 " + e(x.links.join(", ")) : "", x.tool ? "도구 " + e(x.tool) : ""].filter(Boolean).join(" · ")}</small>${x.script ? `<details><summary>시험 스크립트 초안</summary><pre>${e(x.script)}</pre></details>` : ""}</div>`).join("")).join("")}`;
+  };
+  const act = a => {
+    if (a === "asst") showApp("assistant");
+    else if (a === "sample") { sample = !sample; paint(); }
+    else if (a === "old") { const o = has(); if (o) { drawOld(o); old.hidden = false; old.scrollTop = 0; old.querySelector("[data-act=oldclose]").focus(); } }
+    else if (a === "oldclose") { old.hidden = true; $('[data-act="old"]').focus(); }
+    else if (a === "oldsave") {
+      const o = has(); if (!o) return;
+      const u = URL.createObjectURL(new Blob([aspOldCsv(o)], { type: "text/csv;charset=utf-8" })), l = document.createElement("a");
+      l.href = u; l.download = "ASPICE_총괄_내용.csv"; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    }
+  };
+  root.addEventListener("click", e => { const t = e.target.closest("[data-app]"), b = e.target.closest("[data-act]"); if (t) showApp(t.dataset.app); else if (b) act(b.dataset.act); });
+  root.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !old.hidden) { e.stopPropagation(); return act("oldclose"); }
+    const t = e.target.closest && e.target.closest("g.tool"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showApp(t.dataset.app); }
+  });
   paint();
-  LLM.detect().then(paint);
-  return () => { alive = false; };
+  const poll = setInterval(paint, 1500);           // 열린 창이 바뀐 것을 따라감 (바뀐 것이 없으면 다시 그리지 않음)
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(paint) : null; ro?.observe(stage);
+  return () => { COND.watch.delete(live); clearInterval(poll); ro?.disconnect(); };
+}
+
+/* =========================================================
+   앱: AI 연결 — AI 비서와 툴이 쓸 LLM 을 정하는 화면
+   저장하는 곳은 예전 ASPICE 총괄의 AI 연결 탭과 같은 런처의 launcher.json "llm" 이라, 저장해 둔 연결은 그대로 이어서 씀
+   ========================================================= */
+function mountAiSetup(root) {
+  const esc = condEsc;
+  root.innerHTML = `
+    <div class="aiset"><div class="in">
+      <div class="now" role="status"><div><b></b><small></small></div></div>
+      <form autocomplete="off" hidden>
+        <label for="ais-p">제공자</label>
+        <select id="ais-p" name="provider"><option value="anthropic">Claude (Anthropic API)</option><option value="openai">OpenAI 호환 (사내 LLM, Ollama 등)</option></select>
+        <label for="ais-u">서버 주소</label><input id="ais-u" name="base_url" spellcheck="false" autocomplete="off"><p class="h" data-h="base_url"></p>
+        <label for="ais-m">모델</label><input id="ais-m" name="model" spellcheck="false" autocomplete="off"><p class="h" data-h="model"></p>
+        <label for="ais-k">API 키</label><input id="ais-k" name="api_key" type="password" autocomplete="new-password"><p class="h" data-h="api_key"></p>
+        <div class="btns"><button type="submit" class="pri">저장</button><button type="button" data-act="test">연결 테스트</button></div>
+      </form>
+      <div class="btns alt"><button type="button" data-act="test">연결 테스트</button><button type="button" data-act="again">다시 확인</button></div>
+      <p class="msg" role="status" aria-live="polite"></p>
+      <div class="notes">
+        <p><b>어디에 쓰나요</b> — AI 비서, 그리고 AllInOneDesign 의 AI가 이 연결을 씁니다(AllInOneDesign 안의 AI 창은 Claude API 일 때만).</p>
+        <p><b>ECU ALM 은 따로</b> — ECU ALM 안의 AI(단계별 작성, 시험 스크립트 초안)는 ECU ALM 의 AI 설정을 씁니다. AI 명령 창의 ⚙ 에서 관리자 계정으로 연결하세요. <button type="button" data-act="alm">ECU ALM 열기</button></p>
+        <p><b>저장되는 곳</b> — 이 PC 의 launcher.json 에 API 키와 함께 그대로(평문) 저장됩니다. 키는 환경 변수 ANTHROPIC_API_KEY / OPENAI_API_KEY 로 줄 수도 있습니다.</p>
+        <p><b>보내는 내용</b> — 요청과 툴에서 읽은 내용이 고른 LLM 서버로 갑니다. 회사 자료를 넣기 전에 보안 정책을 확인하고, 밖으로 보낼 수 없으면 'OpenAI 호환'으로 사내 LLM 을 연결하세요.</p>
+      </div>
+    </div></div>`;
+  const $ = s => root.querySelector(s), form = $("form"), F = n => form.elements[n], msg = $(".msg");
+  let alive = true, filled = "", busy = false;
+  const say = (t, k = "") => { msg.textContent = t; msg.className = "msg " + k; };
+  const D = { anthropic: ["https://api.anthropic.com", "비우면 https://api.anthropic.com 을 씁니다.", "비우면 claude-sonnet-5-5 를 씁니다."], openai: ["http://localhost:11434/v1", "비우면 http://localhost:11434/v1 (Ollama)을 씁니다. 사내 서버는 그 주소를 넣으세요.", "꼭 넣어야 합니다. 서버에 있는 모델 이름 그대로 넣으세요."] };
+  const values = () => ["provider", "base_url", "model", "api_key"].reduce((o, k) => ({ ...o, [k]: F(k).value.trim() }), {});
+  const hints = () => {
+    const c = LLM.cfg || {}, d = D[F("provider").value], same = F("provider").value === c.provider;
+    $('[data-h="base_url"]').textContent = d[1]; $('[data-h="model"]').textContent = d[2];
+    $('[data-h="api_key"]').textContent = same && c.has_key ? `저장되어 있습니다${c.key_source === "env" ? " (환경 변수)" : ""}. 바꿀 때만 넣으세요. 제공자나 서버 주소를 바꾸면 다시 넣어야 합니다.` : F("provider").value === "openai" ? "키가 필요 없는 서버(Ollama 등)는 비워 두세요." : "Claude API 키를 넣으세요.";
+    F("api_key").placeholder = same && c.has_key ? "••••••••" : "";
+  };
+  const paint = () => {
+    if (!alive) return;
+    const c = LLM.cfg, on = LLM.ready, now = $(".now");
+    now.classList.toggle("on", on);
+    now.querySelector("b").textContent = on ? "연결됨" : LLM.mode === "setup" ? "아직 연결되지 않았습니다" : IS_LOCAL ? "런처가 응답하지 않습니다" : "연결되지 않았습니다";
+    now.querySelector("small").textContent = LLM.mode === "launcher" ? `${c.provider === "anthropic" ? "Claude API" : "OpenAI 호환 서버"} · ${c.model} · 잘 되는지는 연결 테스트로 확인하세요` : LLM.mode === "claude" ? "claude.ai 의 Claude 를 씁니다"
+      : LLM.mode === "setup" ? "아래를 채우고 저장한 뒤 연결 테스트를 누르세요. 한 번만 하면 됩니다." : IS_LOCAL ? "start_web_desktop 으로 웹 데스크톱을 다시 실행해 주세요." : "start_web_desktop 으로 연 웹 데스크톱에서 설정할 수 있습니다.";
+    form.hidden = !c; $(".alt").hidden = !!c; $('.alt [data-act="test"]').hidden = !on;
+    if (c) {                                       // 고치던 글이 있으면 그대로 두고, 아니면 저장된 값을 넣음
+      const saved = JSON.stringify([c.provider, c.base_url, c.model]);
+      if (saved !== filled) { F("provider").value = c.provider; F("base_url").value = c.base_url; F("model").value = c.model; filled = saved; }
+      hints();
+    }
+  };
+  const unsaved = () => { const v = values(); return JSON.stringify([v.provider, v.base_url.replace(/\/+$/, ""), v.model]) !== filled || !!v.api_key; };
+  F("provider").onchange = () => { const c = LLM.cfg, same = F("provider").value === c?.provider; F("base_url").value = same ? c.base_url : ""; F("model").value = same ? c.model : ""; hints(); };   // 다른 제공자의 주소와 모델이 섞이지 않게
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (busy) return;
+    const v = values();
+    if (v.provider === "openai" && !v.model) { say("모델 이름을 넣어 주세요.", "err"); F("model").focus(); return; }
+    busy = true; say("저장하는 중…");
+    try {
+      const r = await fetch("/api/llm/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(v) }), j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || `오류 ${r.status}`);
+      F("api_key").value = ""; filled = "";
+      await LLM.detect();
+      say(LLM.ready ? "저장했습니다. 연결 테스트로 확인해 보세요." : "저장했지만 아직 연결할 수 없습니다. API 키를 넣어 주세요.", LLM.ready ? "ok" : "err");
+    } catch (err) { say("저장하지 못했습니다: " + (err.message === "Failed to fetch" ? "런처에 연결할 수 없습니다" : err.message), "err"); }
+    finally { busy = false; }
+  };
+  const test = async () => {
+    if (busy) return;
+    if (LLM.cfg && unsaved()) return say("저장하지 않은 내용이 있습니다. 먼저 저장해 주세요.", "err");
+    if (!LLM.ready) return say("먼저 위를 채우고 저장해 주세요.", "err");
+    busy = true; say("테스트하는 중…");
+    const t0 = performance.now();
+    try { const t = await LLM.ask("짧게 답하는 도우미입니다.", "‘연결됨’이라고만 답하세요.", 50); say(`응답: ${t.trim().slice(0, 80)} (${((performance.now() - t0) / 1000).toFixed(1)}초)`, "ok"); }
+    catch (err) { say("응답을 받지 못했습니다: " + err.message, "err"); }
+    finally { busy = false; }
+  };
+  root.addEventListener("click", async e => {
+    const a = e.target.closest("[data-act]")?.dataset.act;
+    if (a === "test") test();
+    else if (a === "again") { say("확인하는 중…"); await LLM.detect(); say(LLM.ready ? "연결되어 있습니다." : "아직 연결되지 않았습니다.", LLM.ready ? "ok" : "err"); }
+    else if (a === "alm") { const w = [...WM.wins.values()].find(x => x.app === "alm"); w ? WM.focus(w.pid) : WM.open("alm"); }
+  });
+  LLM.watch.add(paint);
+  paint(); LLM.detect();
+  return () => { alive = false; LLM.watch.delete(paint); };
 }
 
 function mountBrowser(root, opts) {
@@ -5282,7 +5123,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "ASPICE"],
+  diag: ["진단 임계값", "진단 임계"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
@@ -5562,11 +5403,10 @@ async function asstJSON(url, body) {
 const asstApps = () => Object.entries(APPS).filter(([id, a]) => !a.hidden && id !== "assistant").map(([id]) => id);
 const asstIsOpen = app => Bridge.isOpen(app);
 const asstAppNames = () => Object.fromEntries(asstApps().map(id => [id, APPS[id].name]));
-// 'AI 연결' 화면(ASPICE 총괄의 탭)을 바로 엶. 이미 열린 창이 있으면 그 창에서
+// 'AI 연결' 창을 엶. 이미 열려 있으면 그 창을 앞으로
 function openAiSetup() {
-  const had = [...WM.wins.values()].find(w => w.app === "aspice"), pid = had ? had.pid : WM.open("aspice");
-  WM.focus(pid);
-  WM.wins.get(pid)?.el.querySelector('.tabs button[data-tab="ai"]')?.click();
+  const had = [...WM.wins.values()].find(w => w.app === "aiset");
+  had ? WM.focus(had.pid) : WM.open("aiset");
 }
 const asstQ = o => { const q = new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString(); return q ? "?" + q : ""; };
 
@@ -6049,7 +5889,8 @@ const ASST_EXAMPLES = [
 function mountAssistant(root, opts = {}) {
   root.innerHTML = `
     <div class="asst">
-      <div class="ahead"><b>AI 비서</b><span class="llm">AI 연결 확인 중…</span>
+      <div class="ahead"><b>AI 비서</b><span class="llmw"><button class="llm" type="button" data-aiset title="AI 연결 설정 열기">AI 연결 확인 중…</button></span>
+        <button class="cond-open" type="button" title="비서가 다섯 툴을 어떻게 움직이는지 한눈에 보기">총괄</button>
         <button class="cmds" type="button" title="툴마다 시킬 수 있는 일">할 수 있는 일</button>
         <button class="hist" type="button" title="승인한 변경을 보고 되돌리기">변경 기록</button>
         <button class="clear" type="button" title="대화를 비우고 새로 시작">새 대화</button></div>
@@ -6173,9 +6014,10 @@ function mountAssistant(root, opts = {}) {
   const confirmCard = ({ agent, what, before, after, preview, lines, from, items, skippable }) => new Promise(resolve => {
     const slim = ({ what, before, after, preview, lines, from }) => ({ what, before, after, preview: preview ? asstClip(preview, 1200) : undefined, lines, from });
     const data = { agent, ...slim({ what, before, after, preview, lines, from }), items: items ? items.map(slim) : undefined, skippable }, c = put("card", data), was = waitT.textContent;
-    const done = ok => { pendingCards.delete(fin); put("card", { ...data, ok }, c); if (busy) phase(run?.stopped ? "멈추는 중" : was); keep(); resolve(ok); };
+    const done = ok => { pendingCards.delete(fin); if (run) COND.on(me, { type: "wait" }); put("card", { ...data, ok }, c); if (busy) phase(run?.stopped ? "멈추는 중" : was); keep(); resolve(ok); };
     const fin = () => done(false);
     pendingCards.add(fin);
+    if (run) COND.on(me, { type: "wait", agent, what });
     if (busy) phase("승인을 기다리는 중");
     front();                                       // 방금 연 툴 창에 가려지지 않게
     c.scrollIntoView({ block: "nearest" });
@@ -6233,6 +6075,7 @@ function mountAssistant(root, opts = {}) {
     history.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
     if (resume) history.push({ role: "user", content: asstResumeNote(resume), kind: "note" });
     gone = false; keep();
+    COND.start(me, text);                           // 총괄 창에도 같은 진행을 보임
     const steps = new Map();
     let planEl = null, last = "";                  // last: 마지막에 한 일의 종류 (보여 달라고 한 창이면 그 창을 앞에 둠)
     run = { stopped: false, abort: new AbortController() };
@@ -6249,6 +6092,7 @@ function mountAssistant(root, opts = {}) {
         preview: async (tool, args, r) => (ASST_PREVIEW[tool] ? ASST_PREVIEW[tool](args, r) : null),
         confirm: ({ tool, args, ...card }) => confirmCard({ ...card, agent: AGENT[ASST_TOOLS[tool]?.agent], skippable: !card.items }),
         on: ev => {
+          COND.on(me, ev);
           // 창을 닫은 뒤에도 하던 단계가 끝나면 적어 둠 (다시 열면 어디까지 됐는지 보이게)
           if (ev.type === "plan") {
             const was = planEl;
@@ -6276,10 +6120,12 @@ function mountAssistant(root, opts = {}) {
       // 그림은 보낸 그 요청에서만 씀. 다음 요청부터는 '그림을 보냈었다'는 글만 남겨 다시 보내지 않음
       history = asstTrim(convo).map(m => m.images ? { role: m.role, content: `${m.content}\n[이때 그림 ${m.images.length}장을 함께 보냈음]` } : m);
     } catch (e) {
+      COND.on(me, { type: "halt", text: "요청을 끝내지 못했습니다: " + (e.message || e) });
       put("sys", { t: "요청을 끝내지 못했습니다: " + (e.message || e) });
       put("resume", { left: [], why: String(e.message || e).slice(0, 200) });
       history = asstTrim(history.map(({ images, ...m }) => m));                // 말한 것은 기억해 둠
     } finally {
+      COND.on(me, { type: "end" });
       if (planEl) planEl.classList.remove("live");
       busy = false; send.hidden = false; stop.hidden = true; run = null; phase("");
       keep();
@@ -6360,6 +6206,8 @@ function mountAssistant(root, opts = {}) {
       }
     } catch (e) { put("sys", { t: `${id} 을(를) 열지 못했습니다: ${e.message || e}` }); }
   };
+  $(".llm").onclick = () => openAiSetup();
+  $(".cond-open").onclick = () => { const w = [...WM.wins.values()].find(x => x.app === "aspice"); w ? WM.focus(w.pid) : WM.open("aspice"); };
   $(".cmds").onclick = () => {
     const old = log.querySelector(".cmdlist");
     if (old) return old.remove();
