@@ -72,6 +72,8 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
     asil_none: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { asil: "D" } }), text_ai: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { pc: "리뷰" } }), text_stray: prove("dfmea.update", { id: "DFMEA-OPU-014", fields: { pc: "SWE1-7777 을 12 ms 마다" } }),
     new_id: prove("dfmea.add", { id: "DFMEA-OPU-099", fields: { fm: "x" } }), ask: prove("alm.ask", { request: "SWE3-7777 을 고쳐줘" }), cmd: prove("aod.run", { console: "schematic", command: "value R5 10k" }), cmd_asil: prove("aod.run", { console: "system", command: "safety level D" }), cmd_asil_ok: prove("aod.run", { console: "system", command: "safety level B" }),
   });
+  const D = (id, threshold, count = 3) => ({ id, name: id, threshold, count, sample_ms: 10 }), had = l => ({ loaded: true, diags: l });
+  eq("diag_swap", [asstDiagSwap([], had([])), asstDiagSwap([D("a", "1 V")], null), asstDiagSwap([D("a", "1 V")], { loaded: false }), asstDiagSwap([D("a", "1 V")], had([D("a", "1 V")])), asstDiagSwap([D("a", "2 V"), D("n", "1 V")], had([D("a", "1 V"), D("g", "1 V")]))]);
   eq("stray", asstStray("SWE3-OPU-011 은 39.6 ms, S=8, AP=M 이고 SWE3-0002 는 12 ms, AP=H, ASIL D", known));
 }
 eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 10 }, () => ({ role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }))]).map(m => [m.content.length > 2000, Object.keys(m).join()]));
@@ -241,6 +243,16 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(p["value_tool"][1], ["SW DFMEA OPU · DFMEA-OPU-014"])   # 다른 툴에서 읽은 값은 그 출처가 카드에 보임
         self.assertEqual(p["text_ai"][1], ["AI 비서가 쓴 글 (확인하세요)"])
         self.assertEqual(self.o["stray"], ["SWE3-0002", "12 ms", "AP=H", "ASIL D"])       # 39.62 를 39.6 으로 줄인 것은 같은 값
+
+    def test_sending_a_design_says_which_diagnostics_it_replaces(self):
+        none, unread, first, same, swap = self.o["diag_swap"]
+        self.assertEqual(none, [])
+        self.assertIn("확인하지 못했습니다", unread[0])
+        self.assertEqual(first, ["진단 1개도 함께 보냅니다"])
+        self.assertIn("ECU ALM 과 같고", same[0])
+        self.assertTrue(swap[0].startswith("주의"))
+        self.assertIn("a 1 V · 3회 · 10 ms → 2 V · 3회 · 10 ms", swap[1])
+        self.assertEqual(swap[2:], ["빠지는 진단 1개: g", "새로 들어가는 진단 1개"])
 
     def test_chain_over_tools(self):
         o = self.o

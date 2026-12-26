@@ -4650,7 +4650,7 @@ const ASST_AGENTS = [
       desc: "콘솔의 읽기 명령 하나. system: status · check · cands <블록> · sg verify · safety check / schematic: status · parts <낱말> · pins <REF> · nets · net <이름> · find <낱말> · erc · diff · hsis · analyze power|decap|dc|ir|thermal|emc · safety check|fmeda · guide check / pcb: status · drc · rats · report place|thermal|emc · board stack / cad: status · check. 다른 명령은 help 로 봄" },
     { name: "aod.run", kind: "change", args: { console: "one:system|schematic|pcb|cad", command: "line" },
       desc: "콘솔의 바꾸는 명령 하나 (되돌리기 가능). 예 — schematic: value R5 10k · add … · connect U3.4 GND · apply / pcb: place · route · board layers 4 / system: impl … · generate. 문법은 aod.query 의 help 로 먼저 확인" },
-    { name: "aod.send", kind: "change", args: {}, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일)를 그 설계의 ECU ALM 프로젝트로 보냄" },
+    { name: "aod.send", kind: "change", args: {}, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀌므로, 진단 임계 창에서 고친 값을 남기려면 diag.to_alm 을 이 뒤에 부름" },
   ] },
   { id: "aic", name: "AllInOneCode", about: "ECU ALM 의 SWE.1~3·HSI 로 C 코드와 유닛 테스트를 만드는 도구", tools: [
     { name: "aic.summary", kind: "read", args: { project: "id?" },
@@ -4671,7 +4671,7 @@ const ASST_AGENTS = [
     { name: "diag.show", kind: "view", args: { id: "id?", tab: "one:thr|ff|inh?", view: "one:list|inhibit|export?" }, desc: "진단 임계 창에서 그 진단(tab: 임계값 · 원인 · 억제)이나 화면을 보여 줌" },
     { name: "diag.load", kind: "change", args: {}, desc: "AllInOneDesign 에 지금 열린 회로를 읽어 진단 프로젝트로 엶 (같은 보드면 넣어 둔 값은 유지)" },
     { name: "diag.edit", kind: "change", args: { id: "id", field: "line", value: "value" },
-      desc: "진단의 값 하나를 고침. field: normal · limit · thr · pos · ts · glitch · ftti · react · n · heal · gto · guard 또는 p.<부품>.lo|nom|hi. value 는 숫자, 자동 계산으로 되돌리려면 \"auto\"" },
+      desc: "진단의 값 하나를 고침. field: normal · limit · thr · pos · ts · glitch · ftti · react · n · heal · gto · guard 또는 p.<부품>.lo|nom|hi. 진단마다 고칠 수 있는 field 가 다르니 diag.detail 의 values 를 따름. value 는 숫자, 자동 계산으로 되돌리려면 \"auto\"" },
     { name: "diag.inhibit", kind: "change", args: { id: "id", cond: "line", mode: "one:stop|store|none" }, desc: "억제 조건 매트릭스의 칸 하나: stop(판정 금지) · store(저장 금지) · none(영향 없음). cond 는 diag.conditions 의 cond" },
     { name: "diag.save", kind: "view", args: { what: "one:header|monitor|csv|causes|inhibit|project" }, desc: "파일로 내려받음: C 헤더 · 억제/Freeze Frame 헤더 · 임계값 표 · 원인 표 · 억제 표 · 프로젝트" },
     { name: "diag.to_alm", kind: "change", args: { project: "id?" }, desc: "진단 결과 전체를 ECU ALM 프로젝트의 SYS.3 > 진단에 보냄 (project 를 비우면 현재 프로젝트)" },
@@ -4889,6 +4889,19 @@ function asstRated(r, text) {
   return new RegExp(`(?<![A-Za-z])${k}\\s?(?:[=:]\\s?)?${v}(?!\\d)|"${k}"\\s*:\\s*${v}(?!\\d)`, "i").test(text);
 }
 // 글에 나온 ID · 단위가 붙은 값 · 등급 가운데 근거에 없는 것. 값은 적은 자리까지 반올림한 것이면 같은 값으로 봄
+// 설계 결과에는 그 설계의 진단이 실려 가 ECU ALM 에 있던 진단을 대신함: 달라지는 것을 승인 전에 보임 (had: /alm/diag 의 답, null 이면 읽지 못함)
+function asstDiagSwap(next, had) {
+  if (!next || !next.length) return [];
+  if (!had) return [`함께 가는 진단 ${next.length}개가 ECU ALM 의 진단을 대신합니다. 지금 있는 진단을 읽지 못해 달라지는 값은 확인하지 못했습니다`];
+  const old = new Map((had.loaded && had.diags || []).map(d => [d.id, d])), ids = new Set(next.map(d => d.id));
+  if (!old.size) return [`진단 ${next.length}개도 함께 보냅니다`];
+  const v = d => [d.threshold, d.count, d.sample_ms, d.adc, d.release].map(x => x ?? "-"), t = d => [d.threshold ?? "-", d.count ? `${d.count}회` : "", d.sample_ms ? `${d.sample_ms} ms` : "", d.release ? `해제 ${d.release}` : ""].filter(Boolean).join(" · ");
+  const diff = next.filter(d => old.has(d.id) && String(v(d)) !== String(v(old.get(d.id)))), gone = [...old.keys()].filter(x => !ids.has(x)), add = next.filter(d => !old.has(d.id));
+  if (!diff.length && !gone.length && !add.length) return [`진단 ${next.length}개도 함께 보냅니다 (임계값 · 해제값 · 확정 횟수는 ECU ALM 과 같고, FTTI 같은 나머지 설정은 이 설계의 것으로 바뀝니다)`];
+  const some = (l, f) => l.slice(0, 6).map(f).join(" / ") + (l.length > 6 ? ` 외 ${l.length - 6}개` : "");
+  return ["주의: ECU ALM 의 진단이 이 설계의 진단으로 바뀝니다", diff.length ? `달라지는 진단 ${diff.length}개: ${some(diff, d => `${d.name || d.id} ${t(old.get(d.id))} → ${t(d)}`)}` : "",
+          gone.length ? `빠지는 진단 ${gone.length}개: ${some(gone, x => old.get(x).name || x)}` : "", add.length ? `새로 들어가는 진단 ${add.length}개` : ""].filter(Boolean);
+}
 function asstStray(text, known) {
   const all = known.user.concat(known.tool.map(t => t.text)), nums = all.flatMap(asstNums), out = [];
   for (const id of asstIds(text)) if (!asstSeen(id, known)) out.push(id);
@@ -5173,7 +5186,8 @@ const ASST_EXEC = {
   "aod.send": async (a, run, ctx) => {
     const r = await Bridge.ask("aod", "send", { expect: ctx.rev }, { approved: true, timeout: 330000 });
     asstAlmRefresh();
-    return { ...r, _summary: r.unchanged ? "ECU ALM 과 이미 같음" : `부품 ${r.parts} · 넷 ${r.nets}`, _changed: `ECU ALM ${r.to}: 설계 결과 (부품 ${r.parts} · 넷 ${r.nets})${r.unchanged ? " — 이미 같아서 그대로" : ""}` };
+    const n = (r.diags || []).length;
+    return { ...r, diags: n, _summary: r.unchanged ? "설계는 ECU ALM 과 이미 같음" : `부품 ${r.parts} · 넷 ${r.nets}`, _changed: `ECU ALM ${r.to}: 설계 결과 (부품 ${r.parts} · 넷 ${r.nets}${n ? ` · 진단 ${n}` : ""})${r.unchanged ? " — 설계는 이미 같아서 그대로" : ""}` };
   },
   // ---- AllInOneCode
   "aic.summary": async a => {
@@ -5303,8 +5317,8 @@ const ASST_PREVIEW = {
   },
   "aod.run": async a => { const r = await Bridge.ask("aod", "run", a), s = await Bridge.ask("aod", "state"); return { lines: [`대상: ${r.source}`, s.circuit ? `지금: 부품 ${s.circuit.parts} · 넷 ${s.circuit.nets}` : `지금: 블록 ${s.blocks.length}개`, "되돌리기: 그 콘솔의 undo 또는 Ctrl+Z"] }; },
   "aod.send": async () => {
-    const r = await Bridge.ask("aod", "send");
-    return { lines: [`받는 곳: ECU ALM ${r.to}`, `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : ""], ctx: { rev: r.rev } };
+    const r = await Bridge.ask("aod", "send"), had = r.diags && r.diags.length ? await asstJSON("/alm/diag" + asstQ({ project: r.to })).catch(() => null) : null;
+    return { lines: [`받는 곳: ECU ALM ${r.to}`, `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : "", ...asstDiagSwap(r.diags, had)], ctx: { rev: r.rev } };
   },
   "aic.send": async () => {
     const r = await Bridge.ask("aic", "send", {}, { timeout: 120000 });
