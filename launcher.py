@@ -59,7 +59,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.error
 import urllib.request
-from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "launcher.json"
@@ -1315,6 +1315,17 @@ def provider_turns(turns: list[dict], provider: str) -> list[dict]:
     return out
 
 
+LLM_BUSY = (408, 409, 429, 500, 502, 503, 504, 529)
+
+
+def retry_after(v) -> int | None:
+    """서버가 알려 준 기다릴 초 (Retry-After). 날짜 꼴이거나 없으면 None."""
+    try:
+        return max(1, min(120, round(float(v))))
+    except (TypeError, ValueError):
+        return None
+
+
 def llm_chat(data: dict) -> dict:
     s = llm_settings()
     system = str(data.get("system") or "")
@@ -1348,19 +1359,71 @@ def llm_chat(data: dict) -> dict:
             out = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
-        return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}"}
+        # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
+        return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
+                "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
     except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
         return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
     try:
         if s["provider"] == "anthropic":
             text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
+            cut = out.get("stop_reason") == "max_tokens"
         else:
             text = out["choices"][0]["message"]["content"] or ""
+            cut = out["choices"][0].get("finish_reason") == "length"
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
     if not text:
         return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다."}
-    return {"ok": True, "text": text, "model": s["model"]}
+    return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+
+
+# ---------------------------------------------------------------- AI 비서의 변경 기록 (assistant-log.jsonl)
+# 승인 카드에 사람이 답한 것과 그 결과를 한 줄씩 덧붙임. 고치거나 지우지 않음: 같은 id 의 뒷줄이 앞줄에 더해짐(되돌림 표시 등).
+# 누가 했는지와 시각은 화면이 보낸 값이 아니라 여기서 적음. 자기 기록만 볼 수 있음.
+ASST_LOG = HERE / "assistant-log.jsonl"
+ASST_LOG_ID = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
+ASST_LOG_KEYS = ("request", "tool", "agent", "what", "before", "after", "from", "lines", "decision", "state", "summary", "changed", "undo", "undoes", "undone")
+ASST_LOG_MAX = 32 * 1024            # 한 줄
+_ASST_LOG_LOCK = threading.Lock()
+
+
+def assistant_log_add(entry: dict, user: str) -> dict:
+    if not isinstance(entry, dict) or not ASST_LOG_ID.match(str(entry.get("id") or "")):
+        return {"ok": False, "error": "기록의 id 가 올바르지 않습니다"}
+    row = {"id": entry["id"], "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "user": user,
+           **{k: entry[k] for k in ASST_LOG_KEYS if entry.get(k) not in (None, "", [])}}
+    line = json.dumps(row, ensure_ascii=False)
+    if len(line.encode("utf-8")) > ASST_LOG_MAX:      # 되돌리는 데 쓰는 값은 자르지 않음: 너무 크면 빼고 글만 남김
+        row = {k: (v[:1000] if isinstance(v, str) else v) for k, v in row.items() if k not in ("undo", "lines", "from")}
+        line = json.dumps(row, ensure_ascii=False)
+    try:
+        with _ASST_LOG_LOCK, open(ASST_LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError as e:
+        return {"ok": False, "error": f"변경 기록을 쓰지 못했습니다: {e}"}
+    return {"ok": True, "at": row["at"]}
+
+
+def assistant_log_list(user: str, limit: int = 200) -> dict:
+    out: dict[str, dict] = {}
+    try:
+        with _ASST_LOG_LOCK, open(ASST_LOG, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    if row.get("user") != user:
+                        continue
+                    old = out.get(row["id"])
+                    out[row["id"]] = {**old, **row, "at": old["at"]} if old else row
+                except (ValueError, KeyError, AttributeError, TypeError):
+                    continue
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        return {"ok": False, "error": f"변경 기록을 읽지 못했습니다: {e}"}
+    rows = list(out.values())
+    return {"ok": True, "entries": rows[-limit:][::-1], "total": len(rows)}
 
 
 # ---------------------------------------------------------------- AllInOne ↔ ECU ALM (/alm/*)
@@ -2001,9 +2064,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self._auth_state())
         if path == "/api/llm/status":
             return self._json(llm_status())
+        if path == "/api/assistant/log":             # AI 비서의 변경 기록: 로그인한 사람 자기 것만
+            if not self._trusted():
+                return self._json({"error": "forbidden"}, 403)
+            st = self._auth_state()
+            if st["available"] and st["enabled"] and not st["user"]:
+                return self._need_login()
+            return self._json(assistant_log_list((st["user"] or {}).get("username") or ""))
         if path.startswith("/api/"):
             return self._json({"error": "not found"}, 404)
-        if path.startswith(("/launcher", "/.")) or path.endswith((".json", ".log", ".py")):
+        plain = unquote(path).lower()                # %2E 처럼 적거나 대문자로 적은 이름도 같은 파일
+        if plain.startswith(("/launcher", "/.", "/assistant-log")) or plain.endswith((".json", ".jsonl", ".log", ".py")):
             return self._json({"error": "forbidden"}, 403)   # 설정·로그·코드는 내보내지 않음
         return super().do_GET()
 
@@ -2074,6 +2145,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
             return self._json(llm_chat(data))
+        if path == "/api/assistant/log":
+            st = self._auth_state()
+            if st["available"] and st["enabled"] and not st["user"]:
+                return self._need_login()
+            return self._json(assistant_log_add(data, (st["user"] or {}).get("username") or ""))
         return self._json({"error": "not found"}, 404)
 
 
