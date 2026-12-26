@@ -444,6 +444,8 @@
   .asst .diff div { background: #0f172a; border-radius: 6px; padding: 6px; white-space: pre-wrap; }
   .asst .diff small { display: block; color: #94a3b8; }
   .asst .opens { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 22px; }
+  .asst .need ol { margin: 6px 0; padding-left: 20px; }
+  .asst .need li { margin: 3px 0; }
   .asst .opens button, .asst .link { font-size: 12px; padding: 2px 8px; }
   .asst .plan { border: 1px solid #334155; border-radius: 10px; padding: 8px 11px; color: #cbd5e1; font-size: 12.5px; line-height: 1.6; }
   .asst .plan.live { position: sticky; top: 0; z-index: 1; background: #0b1220; }     /* 일하는 동안 위에 붙어 있음 */
@@ -4036,26 +4038,29 @@ function mountPinball(root) {
 const LLM = {
   mode: "none", label: "", cfg: null, _sample: null,
   get ready() { return this.mode === "launcher" || this.mode === "claude"; },
+  watch: new Set(),                                // 연결 상태를 다시 알아볼 때마다 부를 함수 (열려 있는 AI 비서 창)
   async detect() {
-    this.mode = "none"; this.label = ""; this.cfg = null;
+    Object.assign(this, await this._look());       // 다 알아본 뒤 한 번에 바꿈: 알아보는 동안 보낸 요청이 '미연결'로 보이지 않게
+    this.watch.forEach(f => f());
+    return this.mode;
+  },
+  async _look() {
     if (IS_LOCAL) {
       try {
         const r = await fetch("/api/llm/status", { cache: "no-store" });
         if (r.ok) {
-          this.cfg = await r.json();
-          if (this.cfg.configured) { this.mode = "launcher"; this.label = this.cfg.model || this.cfg.provider; }
-          else this.mode = "setup";                       // 런처는 있는데 아직 설정 전
-          return this.mode;
+          const cfg = await r.json();
+          return cfg.configured ? { mode: "launcher", label: cfg.model || cfg.provider, cfg } : { mode: "setup", label: "", cfg };       // setup: 런처는 있는데 아직 설정 전
         }
       } catch { /* 런처 없이 연 경우 */ }
     }
     try {
       if (window.claude && typeof window.claude.use === "function") {
         this._sample ??= await window.claude.use("sample");
-        if (this._sample) { this.mode = "claude"; this.label = "Claude"; }
+        if (this._sample) return { mode: "claude", label: "Claude", cfg: null };
       }
     } catch { /* 기능 없음 */ }
-    return this.mode;
+    return { mode: "none", label: "", cfg: null };
   },
   // 여러 턴의 대화 (AI 비서): messages = [{role: user|assistant, content}], 마지막은 user
   // signal: 중지하면 바로 끊음 · onWait({left, n, of}): 서버가 바빠 다시 보내기까지 남은 초 (끝나면 null)
@@ -5272,6 +5277,26 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
   return end("설계 AI 가 정해진 횟수 안에 끝내지 못했습니다. 여기까지 바꾼 것은 위에 있습니다.");
 }
 
+/* ---- AI 가 연결되지 않아도 되는 말: 창을 열거나 앞으로 가져오기 ----
+   말 전체가 "툴 이름(들) + 열어 달라는 말"일 때만 앱 ID 목록을 돌려줌. 다른 말이 조금이라도 섞이면 빈 목록 (AI 가 필요한 요청)
+   names: { 앱 ID: 화면에 보이는 이름 } */
+const ASST_ALIAS = {
+  alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
+  diag: ["진단 임계값", "진단 임계"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "ASPICE"],
+};
+const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
+function asstOpenAsk(text, names) {
+  const ids = new Map();
+  for (const [id, name] of Object.entries(names)) for (const n of [name, ...(Object.hasOwn(ASST_ALIAS, id) ? ASST_ALIAS[id] : [])]) ids.set(asstFlat(n), id);
+  const any = [...ids.keys()].filter(Boolean).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|");
+  if (!any) return [];
+  const N = `(?:${any})(?:툴|도구|앱|프로그램|창|화면)?`, AND = "(?:이랑|랑|와|과|하고|및|그리고|[,·/&+])+";
+  const DO = "(?:열|띄우|켜|보이|실행하|시작하)기|(?:열어|띄워|켜|보여|꺼내|앞으로가져와|(?:실행|시작|오픈)(?:해|시켜)?)(?:봐|놔|둬)?(?:줘|주세요|줘요|주라|줄래|줄래요|줄수있어|줄수있어요|줄수있나요|주시겠어요|주십시오|요)?|(?:여|띄우|켜|(?:실행|시작|오픈)하)(?:세요|십시오)";
+  const m = asstFlat(text).match(new RegExp(`^(?:지금|먼저|일단|그럼|자|이제)?(${N}(?:${AND}${N})*)(?:을|를|도|은|는|만)?(?:좀|먼저|바로|지금|같이|함께|둘다|모두|전부|다|하나)*(?:${DO})$`));
+  if (!m) return [];
+  return [...new Set([...m[1].matchAll(new RegExp(any, "g"))].map(x => ids.get(x[0])))];
+}
+
 // 진단 임계의 도구 결과에 나온 진단 ID (예: vbat.uv)
 function asstDiagIds(convo, had = []) {
   const out = new Set(had);
@@ -5536,6 +5561,13 @@ async function asstJSON(url, body) {
 }
 const asstApps = () => Object.entries(APPS).filter(([id, a]) => !a.hidden && id !== "assistant").map(([id]) => id);
 const asstIsOpen = app => Bridge.isOpen(app);
+const asstAppNames = () => Object.fromEntries(asstApps().map(id => [id, APPS[id].name]));
+// 'AI 연결' 화면(ASPICE 총괄의 탭)을 바로 엶. 이미 열린 창이 있으면 그 창에서
+function openAiSetup() {
+  const had = [...WM.wins.values()].find(w => w.app === "aspice"), pid = had ? had.pid : WM.open("aspice");
+  WM.focus(pid);
+  WM.wins.get(pid)?.el.querySelector('.tabs button[data-tab="ai"]')?.click();
+}
 const asstQ = o => { const q = new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString(); return q ? "?" + q : ""; };
 
 // ECU ALM: 프로젝트를 비우면 현재 프로젝트. 읽은 것에는 어느 프로젝트인지 적음
@@ -6091,11 +6123,28 @@ function mountAssistant(root, opts = {}) {
     add("msg sys", `지난 대화를 이어서 합니다 (${esc(new Date(past.at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }))}).${past.busy ? " 그때 하던 일은 끝나기 전에 창이 닫혀 멈췄습니다. 위에서 ✓ 로 표시된 단계까지 했습니다." : ""} 새로 시작하려면 [새 대화]를 누르세요.`);
   } else if (!mine) add("msg sys", "AI 비서 창이 이미 열려 있어 이 창의 대화는 저장되지 않습니다.");
 
+  // AI 연결 안내: 연결되지 않은 동안 하나만 두고, 연결되면 그 자리에서 바로 알림 (창을 다시 열지 않아도 됨)
+  let needEl = null;
+  const need = (why = "") => {
+    needEl?.remove();
+    needEl = add("msg sys need", `${why ? `<b>${esc(why)}</b><br>` : ""}` + (LLM.mode === "none" && IS_LOCAL
+      ? "런처가 응답하지 않아 AI(LLM)를 쓸 수 없습니다. <code>start_web_desktop</code> 으로 웹 데스크톱을 다시 실행해 주세요."
+      : `AI(LLM)가 아직 연결되지 않았습니다. 처음 한 번만 연결하면 됩니다.
+        <ol><li><button type="button" class="link" data-aiset>AI 연결 열기</button> 를 누릅니다.</li>
+        <li>제공자를 고릅니다. Claude 는 API 키, 사내 LLM · Ollama 는 서버 주소와 모델을 넣습니다.</li>
+        <li><b>저장</b>을 누르고 <b>연결 테스트</b>로 확인합니다. 이 창은 다시 열지 않아도 됩니다.</li></ol>`)
+      + `<small>연결하기 전에도 "ECU ALM 실행해" 처럼 창을 여는 요청은 할 수 있습니다.</small>`);
+  };
+  const paintLLM = () => {
+    if (!alive) return;
+    llm.textContent = LLM.mode === "launcher" ? `AI: ${LLM.label}` : LLM.mode === "claude" ? "AI: Claude" : "AI 연결 필요";
+    if (LLM.ready && needEl) { needEl.remove(); needEl = null; add("msg sys", "AI 가 연결되었습니다. 이제 요청을 보내면 됩니다."); }
+  };
+  LLM.watch.add(paintLLM);
   (async () => {
     await LLM.detect();
     if (!alive) return;
-    llm.textContent = LLM.mode === "launcher" ? `AI: ${LLM.label}` : LLM.mode === "claude" ? "AI: Claude" : "AI 연결 필요";
-    if (!LLM.ready) add("msg sys", `AI(LLM)가 연결되어 있지 않습니다. <button type="button" class="link" data-open="aspice">ASPICE 총괄 → AI 연결</button>에서 설정한 뒤 다시 열어 주세요.`);
+    if (!LLM.ready) need();
     if (opts.ask) ask(opts.ask, opts.images, opts.sent);
   })();
 
@@ -6143,12 +6192,38 @@ function mountAssistant(root, opts = {}) {
   const record = e => ASST_LOG.add({ request: asstClip(request, 400), agent: AGENT[ASST_TOOLS[e.tool]?.agent], ...e, ...(e.tool === "desktop.undo" ? { undoes: e.args?.change } : {}), args: undefined, from: e.from && e.from.length ? e.from : undefined })
     .catch(err => { if (!logBad) { logBad = true; put("sys", { t: "변경 기록을 남기지 못했습니다: " + (err.message || err) }); } });
 
+  // AI 없이: 창을 여는 말이면 그 창을 열고 true. 데이터를 바꾸는 일은 여기서 하지 않음
+  const openOnly = text => {
+    const apps = asstOpenAsk(text, asstAppNames());
+    if (!apps.length) return false;
+    root.querySelector(".hello")?.remove();
+    ta.value = "";
+    put("me", { t: text, n: 0 });
+    const had = apps.filter(id => [...WM.wins.values()].some(w => w.app === id)), nm = l => l.map(id => APPS[id].name).join(" · ");
+    apps.forEach(app => ASST_EXEC["desktop.open"]({ app }));
+    const made = apps.filter(id => !had.includes(id));
+    const t = [made.length ? `${nm(made)} 창을 열었습니다.` : "", had.length ? `열려 있던 ${nm(had)} 창을 앞으로 가져왔습니다.` : ""].filter(Boolean).join(" ");
+    put("ai", { t });
+    history.push({ role: "user", content: text }, { role: "assistant", content: JSON.stringify({ final: t }) });
+    gone = false; keep();
+    return true;
+  };
+
   // resume: 멈춘 일을 이어서 할 때 {left, why}. 남은 할 일은 화면의 말(note)로 넘겨, 비서가 계획에 적은 값이 사용자가 말한 값이 되지 않게 함
   const go = async (text, images, resume) => {
     text = text.trim();
     images = Array.isArray(images) ? images.slice(0, 4) : [];
     if (!text || busy) return;
-    if (!LLM.ready) { add("msg sys", "AI(LLM)가 연결되어 있지 않아 요청을 처리할 수 없습니다."); return; }
+    if (!LLM.ready) {                              // 그 사이 연결했을 수 있으니 한 번 더 알아봄
+      busy = true;
+      try { await LLM.detect(); } finally { busy = false; }
+      if (!alive) return;
+      if (!LLM.ready) {
+        if (!images.length && openOnly(text)) return;
+        if (!ta.value.trim()) ta.value = text;     // 보낸 글은 입력칸에 남겨 둠
+        return need("이 요청은 AI 가 연결되어야 할 수 있습니다.");
+      }
+    }
     busy = true; send.hidden = true; stop.hidden = false; ta.value = "";
     root.querySelector(".hello")?.remove();
     const pics = images.map(im => `<img alt="붙인 그림" src="data:${esc(im.media_type)};base64,${esc(im.data)}">`).join("");
@@ -6216,7 +6291,9 @@ function mountAssistant(root, opts = {}) {
   const ask = (text, images, sent) => {
     if (!alive) return;
     if (LLM.ready && !busy) { go(text, images); if (sent) sent(); return; }
+    if (!busy && !(images && images.length) && openOnly(text)) return;
     ta.value = text; ta.focus();
+    if (!LLM.ready) need("이 요청은 AI 가 연결되어야 할 수 있습니다.");
     if (images && images.length) add("msg sys", `붙인 그림 ${images.length}장은 첫 화면에 남겨 두었습니다. ${LLM.ready ? "지금 일이 끝나면" : "AI 를 연결한 뒤"} 첫 화면에서 다시 보내 주세요.`);
   };
   if (opts.pid != null) ASST_ASK.set(opts.pid, ask);
@@ -6300,12 +6377,12 @@ function mountAssistant(root, opts = {}) {
     if (ex) return go(ex.textContent);
     const b = e.target.closest("[data-almopen]");
     if (b && ASST_ID.test(b.dataset.almopen)) return Bridge.send("alm", { type: "alm.open", id: b.dataset.almopen });
-    const o = e.target.closest("[data-open]");
-    if (o && APPS[o.dataset.open]) WM.open(o.dataset.open);
+    if (e.target.closest("[data-aiset]")) openAiSetup();
   });
   ta.focus();
   return () => {
     alive = false;
+    LLM.watch.delete(paintLLM);
     ASST_ASK.delete(opts.pid);
     clearInterval(tick);
     if (run) { const job = run.almJob; halt(); if (job) asstJSON("/alm/agent/stop" + job.q, { job: job.jid }).catch(() => {}); }
