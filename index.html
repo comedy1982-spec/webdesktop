@@ -455,6 +455,9 @@
   .win.snap-l, .win.snap-r { top: 0 !important; width: 50% !important; height: 100% !important; border-radius: 0; }
   .win.snap-l { left: 0 !important; }
   .win.snap-r { left: 50% !important; }
+  /* 화면 나누기에서 고른 칸 (Layout): 자리 · 크기를 % 로 두어 브라우저 크기가 바뀌어도 칸에 맞음 */
+  .win.snap-g { left: var(--gl) !important; top: var(--gt) !important; width: var(--gw) !important; height: var(--gh) !important; min-width: 0; min-height: 0; border-radius: 0; }
+  .win.snap-g .resize { display: none; }
   #snapghost {
     position: absolute; display: none; pointer-events: none; z-index: 99990; border-radius: 10px;
     background: rgba(96,165,250,.16); border: 2px solid #60a5fa; transition: left .12s, top .12s, width .12s, height .12s;
@@ -532,8 +535,8 @@
   body.vtabs #memenu { left: calc(var(--vw) + 8px); right: auto; bottom: 8px; }
 
   /* 작업 표시줄의 [찾기] · [보기] 단추와 보기 메뉴 */
-  #find, #view { height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-  #find:hover, #view:hover { background: #334155; }
+  #find, #layout, #view { height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  #find:hover, #layout:hover, #view:hover { background: #334155; }
   #viewmenu {
     position: absolute; right: 8px; bottom: 56px; width: 270px; padding: 8px; display: none; z-index: 99999;
     background: #1e293b; border: 1px solid #334155; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
@@ -582,7 +585,7 @@
   #ask { transition: background-color .2s, border-color .2s, box-shadow .15s; }
   #ask input { transition: color .2s; }
   #ask button, #home .top > button, #home .chip, .tile, .apppanel .tile,
-  .task, #start, #find, #view, #theme, #menu button, #viewmenu button, .tgroup,
+  .task, #start, #find, #layout, #view, #theme, #menu button, #viewmenu button, #layoutpick button, .tgroup,
   .titlebar button, #snappick button, #finder .row {
     transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s, opacity .12s;
   }
@@ -675,8 +678,9 @@
   .task.tinted .tt::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); margin-right: 6px; vertical-align: 1px; }
   .task:hover { background: var(--wd-hover); }
   .task.active { background: var(--wd-sel); border-bottom-color: var(--wd-acc); }
-  #find, #view, #theme { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--wd-sub); }
-  #find:hover, #view:hover, #theme:hover, #me:hover { background: var(--wd-hover); }
+  #find, #layout, #view, #theme { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--wd-sub); }
+  #find:hover, #layout:hover, #view:hover, #theme:hover, #me:hover { background: var(--wd-hover); }
+  #layout[aria-expanded="true"] { background: var(--wd-sel); color: var(--wd-acc); }
   #me { background: transparent; color: var(--wd-fg); }
   #clock { color: var(--wd-sub); }
   body.vtabs #taskbar { border-right-color: var(--wd-line); }
@@ -684,7 +688,7 @@
   body.vtabs .task { max-width: none; }
   body.vtabs .task.active { box-shadow: inset 0 0 0 1px var(--wd-acc); }
   body.vtabs .task.tinted.active { box-shadow: inset 4px 0 0 var(--tint), inset 0 0 0 1px var(--wd-acc); }
-  body.vtabs #find, body.vtabs #view, body.vtabs #theme { width: auto; }
+  body.vtabs #find, body.vtabs #layout, body.vtabs #view, body.vtabs #theme { width: auto; }
   /* 메뉴 · 찾기 · 반쪽 고르기도 같은 밝기 */
   #menu, #viewmenu, #memenu { background: var(--wd-menu); border-color: var(--wd-line); box-shadow: var(--wd-pop); }
   #menu button, #viewmenu button, #memenu button { color: var(--wd-fg); }
@@ -706,6 +710,44 @@
   #snappick button:hover, #snappick button:focus { border-color: var(--wd-acc); }
   #snappick small { color: var(--wd-mute); }
   #snapghost { background: color-mix(in srgb, var(--wd-acc) 14%, transparent); border-color: var(--wd-acc); }
+
+  /* 화면 나누기: 칸 수(자주 쓰는 배치 · 표)와 칸마다 놓을 창 고르기. AllInOneDesign 의 '새 창 레이아웃'과 같은 차례 */
+  #layoutpick { position: absolute; right: 8px; bottom: 56px; display: none; flex-direction: column; gap: 9px; z-index: 100000; box-sizing: border-box;
+                width: min(560px, calc(100vw - 16px)); max-height: calc(100% - 64px); overflow: auto; padding: 14px; font-size: 13px;
+                background: var(--wd-menu); color: var(--wd-fg); border: 1px solid var(--wd-line); border-radius: 12px; box-shadow: var(--wd-pop); }
+  #layoutpick.open { display: flex; animation: wd-pop .14s cubic-bezier(.2,.8,.2,1); transform-origin: 100% 100%; }
+  body.vtabs #layoutpick { left: calc(var(--vw) + 8px); right: auto; bottom: 8px; width: min(560px, calc(100vw - var(--vw) - 16px)); max-height: calc(100% - 16px); }
+  body.narrow #layoutpick { display: none; }
+  #layoutpick h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  #layoutpick .sub { display: flex; justify-content: space-between; color: var(--wd-mute); font-size: 12px; }
+  #layoutpick button { font: inherit; cursor: pointer; color: var(--wd-fg); background: var(--wd-bar); border: 1px solid var(--wd-line); }
+  #layoutpick button:focus-visible, #layoutpick select:focus-visible { outline: 2px solid var(--wd-acc); outline-offset: 1px; }
+  #layoutpick .pre { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #layoutpick .pre button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; border-radius: 8px; font-size: 12px; }
+  #layoutpick .pre button:hover { border-color: var(--wd-acc); }
+  #layoutpick .pre button[aria-pressed="true"] { border-color: var(--wd-acc); color: var(--wd-acc); background: var(--wd-sel); }
+  #layoutpick .gi { display: grid; gap: 1.5px; width: 24px; height: 16px; }
+  #layoutpick .gi i { background: currentColor; border-radius: 1.5px; opacity: .75; }
+  #layoutpick .tbl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #layoutpick .tbl button { height: 54px; padding: 0; border-radius: 5px; }
+  #layoutpick .tbl button.on { background: var(--wd-acc); border-color: var(--wd-acc); }
+  #layoutpick .tbl button.pv { opacity: .55; }
+  #layoutpick .size { text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  #layoutpick .cells { display: grid; gap: 6px; }
+  #layoutpick .cell { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px; border: 1px solid var(--wd-line); border-radius: 7px; background: var(--wd-bar); }
+  #layoutpick .cell span { min-width: 12px; color: var(--wd-mute); font-size: 11.5px; text-align: center; }
+  #layoutpick .cells.many .cell { flex-direction: column; align-items: stretch; gap: 3px; }
+  #layoutpick .cells.many .cell span { text-align: left; }
+  #layoutpick select { flex: 1; min-width: 0; height: 28px; padding: 0 4px; font: inherit; font-size: 12px; color: var(--wd-fg); background: var(--wd-menu); border: 1px solid var(--wd-line); border-radius: 5px; text-overflow: ellipsis; }
+  #layoutpick .cells.many select { flex: none; width: 100%; padding: 0 2px; font-size: 11.5px; }
+  #layoutpick .rest { color: var(--wd-mute); font-size: 12px; }
+  #layoutpick .rest:empty { display: none; }
+  #layoutpick .act { display: flex; justify-content: flex-end; gap: 6px; }
+  #layoutpick .act button { height: 34px; padding: 0 14px; border-radius: 8px; }
+  #layoutpick .act button:hover { background: var(--wd-hover); }
+  #layoutpick .act .main { background: #3b6fb6; border-color: #3b6fb6; color: #fff; font-weight: 600; }
+  #layoutpick .act .main:hover { background: #335f9c; }
+  #layoutpick .act .main:disabled { opacity: .45; cursor: default; }
 
   /* 우클릭 메뉴 (제목 표시줄 · 작업 표시줄 · 바탕) */
   #ctx { position: fixed; display: none; min-width: 250px; max-width: 320px; padding: 6px; z-index: 100001; font-size: 13px;
@@ -894,6 +936,7 @@
 
 <div id="menu"></div>
 <div id="viewmenu" role="menu" aria-label="보기"></div>
+<div id="layoutpick" role="dialog" aria-label="화면 나누기"></div>
 <div id="finder"></div>
 <div id="lock" hidden role="dialog" aria-modal="true" aria-label="로그인"></div>
 <div id="memenu" role="menu" aria-label="계정"></div>
@@ -903,6 +946,7 @@
   <div id="pins" role="toolbar" aria-label="고정한 앱"></div>
   <div id="tasks"></div>
   <button id="find" type="button" aria-label="찾기" title="찾기: 열린 창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 (Ctrl+K)"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button>
+  <button id="layout" type="button" aria-label="화면 나누기" aria-haspopup="dialog" aria-expanded="false" aria-controls="layoutpick" title="화면 나누기: 칸 수를 고르면 창을 칸마다 놓음 (Alt+\)"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11M2 8h12"/></svg></button>
   <button id="view" type="button" aria-label="보기" title="보기: 단계 색으로 묶기 · 세로 작업 표시줄 · 단축키"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M2 7h4"/></svg></button>
   <button id="me" type="button" hidden aria-haspopup="true" aria-expanded="false"></button>
   <button id="theme" type="button"></button>
@@ -4911,6 +4955,7 @@ function mountAssistant(root, opts = {}) {
    - 화면 분할: 창을 바탕화면 왼쪽 · 오른쪽 끝으로 끌면 반씩, 위 끝으로 끌면 최대화.
      한쪽에 붙이면 남은 반쪽에 다른 창을 골라 붙일 수 있게 보여 줌. 붙은 창을 끌어 떼면 원래 크기로.
      키보드: Alt+[ 왼쪽 · Alt+] 오른쪽 (지금 앞에 있는 창, 다시 누르면 원래대로)
+     세 칸 이상으로 나누기는 9-3 의 화면 나누기(Layout)
    - 찾기 (Ctrl+K · Ctrl+Shift+A · 작업 표시줄 [찾기]): 열린 창 · 최근에 닫은 창 · 앱 · ECU ALM 항목 (런처의 /alm/search)
      툴 창 안에 글자 입력이 가 있으면 그 툴이 키를 받음 (ECU ALM 안의 Ctrl+K 는 ECU ALM 의 AI 창)
    - 단계 색으로 묶기 (보기 메뉴): 같은 단계 색을 알린 창끼리 모으고, 앞의 단계 이름표를 누르면 접기 · 펴기
@@ -4923,6 +4968,7 @@ const appName = w => (w.app === "frame" && w.opts && w.opts.bridge ? APPS.alm.na
 
 const Snap = {
   EDGE: 12,
+  CLS: ["snap-l", "snap-r", "snap-g", "max"],
   ghost: document.getElementById("snapghost"),
   pick: document.getElementById("snappick"),
   // 끄는 중 마우스가 닿은 가장자리: "l" · "r" · "max" · ""
@@ -4939,29 +4985,49 @@ const Snap = {
     Object.assign(g.style, { display: "block", top: "6px", height: "calc(100% - 12px)",
       left: z === "r" ? "calc(50% + 6px)" : "6px", width: z === "max" ? "calc(100% - 12px)" : "calc(50% - 12px)" });
   },
-  sideOf(el) { return el.classList.contains("snap-l") ? "l" : el.classList.contains("snap-r") ? "r" : el.classList.contains("max") ? "max" : ""; },
+  sideOf(el) { return el.classList.contains("snap-l") ? "l" : el.classList.contains("snap-r") ? "r" : el.classList.contains("snap-g") ? "g" : el.classList.contains("max") ? "max" : ""; },
   // 붙이기 전의 자리와 크기를 기억해 두었다가 뗄 때 돌려 놓음
   remember(el) {
     if (this.sideOf(el)) return;
-    el.dataset.rest = JSON.stringify({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+    const s = el.style, px = k => parseFloat(s[k]) || 0;
+    // 최소화한 창은 화면에서 잰 크기가 0 이라 적어 둔 자리 · 크기를 씀
+    el.dataset.rest = JSON.stringify(el.classList.contains("hidden") ? { l: px("left"), t: px("top"), w: px("width"), h: px("height") }
+      : { l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
   },
   restoreSize(el) {
     let r = null;
     try { r = JSON.parse(el.dataset.rest || "null"); } catch {}
-    el.classList.remove("snap-l", "snap-r", "max");
+    this.clear(el);
     if (r) { el.style.width = r.w + "px"; el.style.height = r.h + "px"; }
     return r;
+  },
+  clear(el) { el.classList.remove(...this.CLS); el._cell = null; },
+  // 화면을 R행 C열로 나눈 r행 c열 칸에 맞춤. 한 칸은 최대화, 좌우 두 칸은 반쪽 붙이기와 같음
+  fit(el, cell) {
+    const { r, c, R, C } = cell, half = R === 1 && C === 2;
+    this.clear(el);
+    if (R * C === 1) return el.classList.add("max");
+    el._cell = cell;                                                  // 칸에서 최대화했다가 되돌리면 이 칸으로
+    Object.entries({ "--gl": c / C, "--gt": r / R, "--gw": 1 / C, "--gh": 1 / R }).forEach(([k, v]) => el.style.setProperty(k, v * 100 + "%"));
+    el.classList.add(half ? (c ? "snap-r" : "snap-l") : "snap-g");
+  },
+  cell(pid, cell) {
+    const win = WM.wins.get(pid);
+    if (!win) return;
+    this.remember(win.el);
+    Motion.flip(win.el, () => this.fit(win.el, cell));
   },
   set(pid, side) {
     const win = WM.wins.get(pid);
     if (!win) return;
     const el = win.el;
+    if (!side && el._cell && this.sideOf(el) === "max") { Motion.flip(el, () => this.fit(el, el._cell)); return this.closePick(); }
     if (side) this.remember(el);
     if (!side) {
       Motion.flip(el, () => { const r = this.restoreSize(el); if (r) { el.style.left = r.l + "px"; el.style.top = r.t + "px"; } });
       this.closePick(); return;
     }
-    Motion.flip(el, () => { el.classList.remove("snap-l", "snap-r", "max"); el.classList.add(side === "max" ? "max" : "snap-" + side); });
+    Motion.flip(el, () => { const cell = el._cell; this.clear(el); if (side === "max") el._cell = cell; el.classList.add(side === "max" ? "max" : "snap-" + side); });
     WM.focus(pid);
     if (side === "l" || side === "r") this.offer(pid, side === "l" ? "r" : "l"); else this.closePick();
   },
@@ -5098,7 +5164,7 @@ viewMenu.innerHTML = `
   <button type="button" role="menuitemcheckbox" data-opt="group"><span class="box"></span>단계 색으로 묶기</button>
   <button type="button" role="menuitemcheckbox" data-opt="vertical"><span class="box"></span>세로 작업 표시줄</button>
   <button type="button" role="menuitem" data-keys><span class="box" aria-hidden="true" style="border:0">?</span>단축키 보기</button>
-  <div class="help">화면 분할: 창을 왼쪽 · 오른쪽 끝으로 끌기 (Alt+[ · Alt+])<br>창 고르기: Alt+\` · 찾기: Ctrl+K<br>제목 표시줄 · 바탕을 우클릭하면 창 메뉴</div>`;
+  <div class="help">화면 분할: 창을 왼쪽 · 오른쪽 끝으로 끌기 (Alt+[ · Alt+])<br>여러 칸으로 나누기: 화면 나누기 단추 (Alt+\\)<br>창 고르기: Alt+\` · 찾기: Ctrl+K<br>제목 표시줄 · 바탕을 우클릭하면 창 메뉴</div>`;
 viewMenu.querySelector("[data-keys]").onclick = () => { viewMenu.classList.remove("open"); Keys.open(); };
 viewMenu.querySelectorAll("[data-opt]").forEach(b => { b.onclick = () => View.set({ [b.dataset.opt]: !View.get()[b.dataset.opt] }); });
 document.getElementById("view").onclick = e => { e.stopPropagation(); viewMenu.classList.toggle("open"); };
@@ -5224,6 +5290,8 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && ((k === "k" && !e.shiftKey) || (k === "a" && e.shiftKey))) { e.preventDefault(); Finder.toggle(); return; }
   if (e.key === "Escape" && Finder.isOpen()) { Finder.close(); return; }
   if (e.key === "Escape" && Snap.pick.style.display === "block") { Snap.closePick(); return; }
+  if (e.key === "Escape" && Layout.isOpen()) { Layout.close(true); return; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === "Backslash") { e.preventDefault(); Layout.toggle(); return; }
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
     const top = [...WM.wins.values()].find(w => w.el.classList.contains("active") && !w.el.classList.contains("hidden"));
     if (top) { e.preventDefault(); Snap.toggle(top.pid, e.code === "BracketLeft" ? "l" : "r"); }
@@ -5236,6 +5304,8 @@ document.addEventListener("keydown", e => {
    - 우클릭 메뉴: 제목 표시줄 · 작업 표시줄의 창 단추 → 창 메뉴, 고정한 앱 → 그 앱의 창 목록, 바탕 → 정렬 · 모두 최소화 · 밝기 · 단축키
      (↑↓ 고르기, Enter 실행, Esc 닫기. Shift+F10 이나 메뉴 키도 같음)
    - 고정한 앱 (localStorage webdesktop.taskbar.pins): 누르면 창이 없을 때 열고, 하나면 앞으로 · 최소화, 여럿이면 창 목록
+   - 화면 나누기 (작업 표시줄의 네 칸 단추 · Alt+\ · 우클릭 메뉴): 1×1 부터 2×4 까지 칸 수를 고르면 열린 창을 최근에 쓴 차례로 칸에 채워 두고, 칸마다 바꿀 수 있음
+     [나누기]를 누르면 창이 칸으로 옮겨 감. 앱을 고른 칸은 새로 열고, 칸에 없는 창은 최소화. 마지막에 고른 칸 수와 앱은 localStorage webdesktop.layout
    - 창 고르기 Alt+` : Alt 를 누른 채 ` 로 다음 창, Shift+` 이전 창, 손을 떼면 그 창으로 (최근에 쓴 차례).
      툴 창 안에 입력이 가 있으면 그 툴이 키를 받으므로 바탕이나 제목 표시줄을 한 번 누른 뒤 씀
    - 좁은 화면 (폭 760px 미만): 창은 늘 하나씩 전체 화면 (끌기 · 크기 조절 없음), 아래 막대는 홈 · 열린 창 · AI 비서
@@ -5305,10 +5375,12 @@ const WinMenu = {
       { label: "최소화", act: () => WM.minimize(w.pid) },
     ];
     if (!narrow) items.push(
-      { label: side === "max" ? "원래 크기로" : "최대화", key: "제목 두 번 클릭", act: () => Snap.toggle(w.pid, "max") },
+      { label: side === "max" ? (w.el._cell ? "원래 칸으로" : "원래 크기로") : "최대화", key: "제목 두 번 클릭", act: () => Snap.toggle(w.pid, "max") },
       { sep: true },
       { label: side === "l" ? "왼쪽에서 떼기" : "왼쪽 절반에 붙이기", key: "Alt+[", act: () => Snap.toggle(w.pid, "l") },
-      { label: side === "r" ? "오른쪽에서 떼기" : "오른쪽 절반에 붙이기", key: "Alt+]", act: () => Snap.toggle(w.pid, "r") });
+      { label: side === "r" ? "오른쪽에서 떼기" : "오른쪽 절반에 붙이기", key: "Alt+]", act: () => Snap.toggle(w.pid, "r") },
+      ...(side === "g" ? [{ label: "칸에서 떼기", act: () => Snap.set(w.pid, "") }] : []),
+      { label: "화면 나누기…", key: "Alt+\\", act: () => Layout.open() });
     if (w.url && !narrow) items.push({ label: "다른 모니터로 내보내기", key: "⧉", act: () => WM.popOut(w.pid) });
     items.push({ sep: true });
     if (APPS[id] && !APPS[id].hidden) items.push(Pins.has(id)
@@ -5326,7 +5398,7 @@ const Arrange = {
   shown() { return [...WM.wins.values()].filter(isShown).sort((a, b) => a.pid - b.pid); },
   place(w, l, t, wd, ht) {
     Motion.flip(w.el, () => {
-      w.el.classList.remove("snap-l", "snap-r", "max");
+      Snap.clear(w.el);
       Object.assign(w.el.style, { left: Math.round(l) + "px", top: Math.round(t) + "px", width: Math.round(wd) + "px", height: Math.round(ht) + "px" });
     });
   },
@@ -5345,10 +5417,147 @@ const Arrange = {
   minimizeAll() { [...WM.wins.values()].forEach(w => WM.minimize(w.pid)); },
 };
 
+// 화면 나누기: 칸 수와 칸마다 놓을 창을 고르면 한 번에 나눠 놓음
+// 칸의 값: "w:<pid>" 열린 창 · "a:<앱 ID>" 새로 열기 · "" 비워 두기
+var Layout = {
+  KEY: "webdesktop.layout", R: 2, C: 4, PRE: [[1, 1], [1, 2], [1, 4], [2, 2]],
+  el: document.getElementById("layoutpick"), btn: document.getElementById("layout"),
+  r: 2, c: 2, vals: [], back: null,
+  isOpen() { return this.el.classList.contains("open"); },
+  // 저장해 둔 칸 수와, 칸 수마다 칸에 놓았던 앱
+  saved() {
+    const v = store.get(this.KEY, null) || {}, n = (x, max) => (Number.isInteger(x) && x >= 1 && x <= max ? x : 2);
+    return { r: n(v.r, this.R), c: n(v.c, this.C), k: v.k && typeof v.k === "object" && !Array.isArray(v.k) ? v.k : {} };
+  },
+  // 처음 채우기: 전에 그 칸에 놓았던 앱의 창 → 나머지 열린 창(최근에 쓴 차례) → 전에 놓았던 앱 · 고정한 앱을 새로 열기 → 빈칸
+  fill(r, c) {
+    const old = this.saved().k[r + "x" + c], was = Array.isArray(old) ? old : [], can = id => typeof id === "string" && Object.hasOwn(APPS, id) && !APPS[id].hidden;
+    const wins = byRecent().sort((a, b) => isShown(b) - isShown(a)), left = new Set(wins), out = Array(r * c).fill("");
+    const put = (i, w) => { out[i] = "w:" + w.pid; left.delete(w); };
+    out.forEach((_, i) => { const w = can(was[i]) && wins.find(x => left.has(x) && x.app === was[i]); if (w) put(i, w); });
+    out.forEach((v, i) => { const w = wins.find(x => left.has(x)); if (!v && w) put(i, w); });
+    const used = new Set(wins.map(w => w.app)), take = id => { used.add(id); return "a:" + id; };
+    out.forEach((v, i) => { if (!v && can(was[i]) && !used.has(was[i])) out[i] = take(was[i]); });
+    out.forEach((v, i) => { const id = !v && Pins.list().find(x => !used.has(x)); if (id) out[i] = take(id); });
+    return out;
+  },
+  build() {
+    const icon = (r, c) => `<span class="gi" aria-hidden="true" style="grid-template:repeat(${r},1fr)/repeat(${c},1fr)">${"<i></i>".repeat(r * c)}</span>`;
+    this.el.innerHTML = `<h2>화면 나누기</h2>
+      <div class="pre" role="group" aria-label="자주 쓰는 배치">${this.PRE.map(([r, c]) => `<button type="button" data-r="${r}" data-c="${c}" title="${r}행 ${c}열">${icon(r, c)}<span>${r}×${c}</span></button>`).join("")}</div>
+      <div class="sub"><span>표에서 칸 수 고르기</span><span>최대 ${this.R}×${this.C}</span></div>
+      <div class="tbl" role="group" aria-label="행과 열 수">${Array.from({ length: this.R * this.C }, (_, i) => { const r = Math.floor(i / this.C) + 1, c = i % this.C + 1; return `<button type="button" data-r="${r}" data-c="${c}" aria-label="${r}행 ${c}열"></button>`; }).join("")}</div>
+      <div class="size" aria-live="polite"></div>
+      <div class="sub"><span>칸마다 놓을 창 고르기</span></div>
+      <div class="cells"></div>
+      <div class="rest"></div>
+      <div class="act"><button type="button" class="no">취소</button><button type="button" class="main">나누기</button></div>`;
+    const tbl = this.el.querySelector(".tbl"), at = e => e.target.closest(".tbl button"), over = e => { const b = at(e); if (b) this.mark(+b.dataset.r, +b.dataset.c); }, out = () => this.mark();
+    this.el.querySelectorAll("[data-r]").forEach(b => { b.onclick = () => this.size(+b.dataset.r, +b.dataset.c); });
+    tbl.addEventListener("pointerover", over); tbl.addEventListener("pointerleave", out);
+    tbl.addEventListener("focusin", over); tbl.addEventListener("focusout", out);
+    tbl.addEventListener("keydown", e => {
+      const b = at(e), d = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+      if (!b || !d) return;
+      e.preventDefault();
+      const r = Math.max(1, Math.min(this.R, +b.dataset.r + d[0])), c = Math.max(1, Math.min(this.C, +b.dataset.c + d[1]));
+      tbl.children[(r - 1) * this.C + c - 1].focus();
+    });
+    this.el.querySelector(".no").onclick = () => this.close(true);
+    this.el.querySelector(".main").onclick = () => this.go();
+  },
+  // 표 칠하기: r · c 를 주면 고르기 전 미리 보기
+  mark(r = this.r, c = this.c) {
+    const pv = r !== this.r || c !== this.c;
+    this.el.querySelectorAll(".tbl button").forEach(b => {
+      const on = +b.dataset.r <= r && +b.dataset.c <= c;
+      b.classList.toggle("on", on); b.classList.toggle("pv", on && pv);
+    });
+    this.el.querySelector(".size").textContent = `${r} × ${c} · ${r * c}칸${pv ? " (미리 보기)" : ""}`;
+  },
+  size(r, c) {
+    this.r = r; this.c = c; this.vals = this.fill(r, c);
+    this.el.querySelectorAll("[data-r]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.r === r && +b.dataset.c === c)));
+    this.mark(); this.paint();
+  },
+  // 열린 창 이름: 앱 이름과 제목, 같은 이름이 여럿이면 번호
+  names() {
+    const list = [...WM.wins.values()].map(w => ({ w, n: w.title === appName(w) ? w.title : `${appName(w)} · ${w.title}` })), seen = {};
+    return list.map(({ w, n }) => {
+      const many = list.filter(x => x.n === n).length > 1, no = seen[n] = (seen[n] || 0) + 1;
+      return { v: "w:" + w.pid, n: n + (many ? ` (${no})` : "") + (isShown(w) ? "" : " · 최소화됨") };
+    });
+  },
+  paint() {
+    const box = this.el.querySelector(".cells"), wins = this.names(), apps = Object.keys(APPS).filter(id => !APPS[id].hidden).map(id => ({ v: "a:" + id, n: APPS[id].name }));
+    box.style.gridTemplateColumns = `repeat(${this.c}, minmax(0, 1fr))`;
+    box.classList.toggle("many", this.c > 2);
+    box.replaceChildren(...this.vals.map((v, i) => {
+      const lb = document.createElement("label"), n = document.createElement("span"), s = document.createElement("select");
+      lb.className = "cell"; n.textContent = String(i + 1); s.setAttribute("aria-label", `${i + 1}번 칸에 놓을 창`);
+      s.append(new Option("비워 두기", ""));
+      [["열린 창", wins], ["새로 열기", apps]].forEach(([label, list]) => {
+        if (!list.length) return;
+        const g = document.createElement("optgroup"); g.label = label;
+        list.forEach(o => g.append(new Option(o.n, o.v)));                 // 창 제목은 글자로만 넣음
+        s.append(g);
+      });
+      s.value = v; s.title = s.selectedOptions[0]?.textContent || "";
+      s.onchange = () => { this.pick(i, s.value); this.el.querySelectorAll(".cells select")[i].focus(); };
+      lb.append(n, s);
+      return lb;
+    }));
+    const rest = this.rest().length, fresh = this.vals.filter(v => v.startsWith("a:")).map(v => APPS[v.slice(2)].name);
+    this.el.querySelector(".rest").textContent = [fresh.length ? `새로 여는 앱: ${fresh.join(", ")}` : "", rest ? `칸에 없는 창 ${rest}개는 최소화합니다` : ""].filter(Boolean).join(" · ");
+    this.el.querySelector(".main").disabled = !this.vals.some(Boolean);
+  },
+  // 열린 창은 한 칸에만: 다른 칸에 있던 창을 고르면 두 칸을 서로 바꿈
+  pick(i, v) {
+    const j = v.startsWith("w:") ? this.vals.indexOf(v) : -1;
+    if (j >= 0) this.vals[j] = this.vals[i];
+    this.vals[i] = v;
+    this.paint();
+  },
+  rest() { return Arrange.shown().filter(w => !this.vals.includes("w:" + w.pid)); },
+  open() {
+    if (document.body.classList.contains("narrow") || !document.getElementById("lock").hidden) return;
+    if (!this.el.firstChild) this.build();
+    if (!this.isOpen()) this.back = document.activeElement;
+    Snap.closePick(); viewMenu.classList.remove("open");
+    const s = this.saved();
+    this.size(s.r, s.c);
+    this.el.classList.add("open"); this.btn.setAttribute("aria-expanded", "true");
+    (this.el.querySelector('.pre [aria-pressed="true"]') || this.el.querySelector('.tbl [aria-pressed="true"]')).focus();
+  },
+  close(focus) {
+    if (!this.isOpen()) return;
+    this.el.classList.remove("open"); this.btn.setAttribute("aria-expanded", "false");
+    if (focus) (this.back?.isConnected && this.back !== document.body ? this.back : this.btn).focus();
+  },
+  toggle() { this.isOpen() ? this.close(true) : this.open(); },
+  go() {
+    const { r: R, c: C, vals } = this, rest = this.rest(), app = v => (v.startsWith("a:") ? v.slice(2) : WM.wins.get(+v.slice(2))?.app || "");
+    store.set(this.KEY, { r: R, c: C, k: { ...this.saved().k, [R + "x" + C]: vals.map(app).map(id => (APPS[id]?.hidden ? "" : id)) } });
+    this.close();
+    const put = vals.map((v, i) => {
+      const pid = v.startsWith("a:") ? WM.open(v.slice(2)) : +v.slice(2);
+      if (!WM.wins.has(pid)) return 0;                                  // 빈칸이거나 그사이 닫힌 창
+      Snap.cell(pid, { r: Math.floor(i / C), c: i % C, R, C });
+      return pid;
+    }).filter(Boolean);
+    rest.forEach(w => WM.minimize(w.pid));
+    put.reverse().forEach(pid => WM.focus(pid));                        // 1번 칸의 창이 지금 창이 되게
+  },
+};
+Layout.btn.onclick = () => Layout.toggle();
+document.addEventListener("pointerdown", e => { if (Layout.isOpen() && !Layout.el.contains(e.target) && !Layout.btn.contains(e.target)) Layout.close(); }, true);
+addEventListener("blur", () => { if (document.activeElement?.tagName === "IFRAME") Layout.close(); });   // 툴 창 안을 누름
+
 const DeskMenu = {
   open(x, y) {
     const any = Arrange.shown().length, add = document.querySelector("#tiles .tile.add");
     Ctx.open([
+      ...(document.body.classList.contains("narrow") ? [] : [{ label: "화면 나누기…", key: "Alt+\\", act: () => Layout.open() }]),
       { label: "창 바둑판 정렬", disabled: !any, act: () => Arrange.tile() },
       { label: "창 계단식 정렬", disabled: !any, act: () => Arrange.cascade() },
       { label: "모든 창 최소화", key: "Ctrl+Alt+D", disabled: !any, act: () => Arrange.minimizeAll() },
@@ -5494,6 +5703,7 @@ var Keys = {
     const rows = [
       ["Alt+`", "열린 창 고르기 (Shift+` 이전 창)"], ["Ctrl+K", "찾기: 창 · 닫은 창 · 앱 · ECU ALM 항목"],
       ["Alt+[ · Alt+]", "지금 창을 왼쪽 · 오른쪽 절반에 붙이기 (다시 누르면 원래대로)"], ["제목 두 번 클릭", "최대화 · 원래 크기"],
+      ["Alt+\\", "화면 나누기: 칸 수와 칸마다 놓을 창 고르기 (한글 자판은 ₩ 키)"],
       ["Ctrl+Alt+D", "모든 창 최소화"], ["Shift+F10 · 메뉴 키", "제목 표시줄 · 작업 표시줄 단추의 우클릭 메뉴"],
       ["← · ↑ · ↓ · →", "위젯 이름에 초점이 있을 때 옮기기 (Shift 크게, Delete 빼기)"],
       ["?", "이 목록 (입력 칸 밖에서)"], ["Esc", "열린 메뉴 · 찾기 · 이 목록 닫기"]];
@@ -5520,6 +5730,7 @@ var Narrow = {
   apply() {
     const on = this.mq.matches;
     document.body.classList.toggle("narrow", on);
+    if (on) Layout.close();
     View.apply();
     if (!on && Switcher.isOpen() && !Switcher.held) Switcher.close();
     this.badge();
@@ -5551,7 +5762,7 @@ document.addEventListener("contextmenu", e => {
   const tb = t.closest(".titlebar"), task = t.closest(".task"), pin = t.closest(".pin");
   if (tb || task) { const w = winOfEl(tb ? tb.parentElement : task); if (w) { e.preventDefault(); WinMenu.open(w, e.clientX, e.clientY, task || null); } return; }
   if (pin) { e.preventDefault(); Pins.menu(pin.dataset.app, pin); return; }
-  if (t.closest(".win, #taskbar, .apppanel, #finder, #menu, #viewmenu, #memenu, #lock, #switcher, #keys")) return;
+  if (t.closest(".win, #taskbar, .apppanel, #finder, #menu, #viewmenu, #layoutpick, #memenu, #lock, #switcher, #keys")) return;
   const wg = t.closest(".widget");
   if (wg) { const l = Widgets.live.get(wg.dataset.id); if (l) { e.preventDefault(); Widgets.menu(l.w, e.clientX, e.clientY); } return; }
   if (t.closest("#desktop")) { e.preventDefault(); DeskMenu.open(e.clientX, e.clientY); }
