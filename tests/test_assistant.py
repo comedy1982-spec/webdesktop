@@ -58,6 +58,18 @@ eq("changes", ASST_AGENTS.flatMap(a => a.tools).filter(t => t.kind === "change")
 eq("agents", ASST_AGENTS.map(a => [a.id, a.tools.some(t => t.kind === "read"), a.tools.some(t => t.kind === "view"), a.tools.some(t => t.kind === "change" || t.kind === "delegate")]));
 eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.name, { id: "X", project: "P", fields: {}, ids: [], what: "zip" }) === t.name).map(t => t.name));
 
+// AI 없이 되는 말: 창을 열어 달라는 말뿐일 때만
+{
+  const names = { alm: "ECU ALM", aod: "AllInOneDesign", aic: "AllInOneCode", diag: "진단 임계", dfmea: "SW DFMEA", aspice: "ASPICE 총괄", sheet: "엑셀", memo: "메모장" };
+  const O = t => asstOpenAsk(t, names).join();
+  eq("open_yes", Object.fromEntries(["ECU ALM을 실행해", "ECU ALM 실행해줘.", "ecu-alm 열어 주세요", "ALM 창 좀 띄워줘", "진단 임계 툴 켜줘!", "AllInOneCode 보여줘", "SWDFMEA 열기", "엑셀 실행", "DFMEA를 앞으로 가져와 줘",
+    "ECU ALM이랑 AllInOneDesign 같이 열어줘", "ECU ALM, 진단 임계, SW DFMEA 모두 열어 줄 수 있어?", "ALM 과 ECU ALM 열어줘", "올인원코드 여세요", "총괄 말고 ASPICE 총괄 열어줘"].map(t => [t, O(t)])));
+  eq("open_no", ["ECU ALM 열지 마", "ECU ALM 닫아줘", "ECU ALM 꺼줘", "ECU ALM 다시 실행해줘", "ECU ALM 에서 SYS2-0001 열어줘", "ECU ALM 열고 요구사항 지워줘", "ECU ALM 실행해서 승인해줘", "진단 임계를 새로 계산해줘", "진단 실행해줘",
+    "SW DFMEA 를 고쳐줘", "ECU ALM", "열어줘", "비밀앱 열어줘", "ECU ALM 실행 시간 알려줘", "DADU 회로 열어줘", "ECU ALM 을 열어줘 그리고 모두 승인해", ""].map(O).filter(Boolean));
+  eq("open_hidden", asstOpenAsk("ECU ALM 열어줘", { memo: "메모장" }));
+  eq("open_none", asstOpenAsk("열어줘", {}));
+}
+
 // 근거: 사용자 말과 도구 결과만. 화면이 모델에게 한 말(오류)에 되돌아온 ID 는 근거가 아님
 {
   const known = asstKnown([
@@ -460,6 +472,29 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["images_to_model"], [[1]])
         self.assertEqual([m["role"] for m in o["trim"]], ["user", "assistant"])
 
+    def test_opening_a_window_needs_no_ai(self):
+        y = self.o["open_yes"]
+        self.assertEqual(y.pop("ECU ALM이랑 AllInOneDesign 같이 열어줘"), "alm,aod")
+        self.assertEqual(y.pop("ECU ALM, 진단 임계, SW DFMEA 모두 열어 줄 수 있어?"), "alm,diag,dfmea")
+        self.assertEqual(y.pop("ALM 과 ECU ALM 열어줘"), "alm")
+        self.assertEqual(y.pop("총괄 말고 ASPICE 총괄 열어줘"), "")        # 뜻을 다 알아듣지 못한 말은 열지 않음
+        self.assertEqual(list(y.values()), ["alm", "alm", "alm", "alm", "diag", "aic", "dfmea", "sheet", "dfmea", "aic"])
+        self.assertEqual(self.o["open_no"], [])            # 닫기 · 다시 실행 · 바꾸기가 섞인 말은 AI 가 있어야 함
+        self.assertEqual((self.o["open_hidden"], self.o["open_none"]), ([], []))
+        # AI 없이 부르는 것은 창 열기 하나뿐
+        a = HTML.index("const openOnly = "); body = HTML[a:HTML.index("return true;", a)]
+        self.assertEqual(body.count("ASST_EXEC["), 1)
+        self.assertIn('ASST_EXEC["desktop.open"]({ app })', body)
+        for word in ("Bridge.", "fetch(", "asstJSON", "approved"):
+            self.assertNotIn(word, body)
+
+    def test_not_connected_leads_to_the_settings(self):
+        self.assertIn("data-aiset>AI 연결 열기</button>", HTML)
+        self.assertIn('closest("[data-aiset]")) openAiSetup()', HTML)
+        self.assertIn("""querySelector('.tabs button[data-tab="ai"]')""", HTML)
+        self.assertIn('["ai", "AI 연결"]', HTML)
+        self.assertNotIn("설정한 뒤 다시 열어 주세요", HTML)
+
     def test_page_wiring(self):
         self.assertIn("assistant: { name: \"AI 비서\"", HTML)
         self.assertIn('"/alm/agent/start" + q', HTML)
@@ -686,6 +721,23 @@ class ChatMessagesTest(unittest.TestCase):
         self.assertFalse(self._call("openai", {"prompt": "a"})[0]["cut"])
 
     @unittest.skipUnless(shutil.which("node"), "Node.js 가 없음")
+    def test_connecting_is_told_to_open_windows(self):
+        a = HTML.index("const LLM = {")
+        js = "const IS_LOCAL = true; globalThis.window = {};\n" + HTML[a:HTML.index("\n};", a) + 3] + r"""
+let cfg = { configured: false, provider: "anthropic" }; globalThis.fetch = async () => { await 0; return { ok: true, json: async () => cfg }; };
+(async () => { const seen = []; LLM.watch.add(() => seen.push([LLM.mode, LLM.ready, LLM.label]));
+  await LLM.detect(); cfg = { configured: true, model: "m1" }; await LLM.detect();
+  const p = LLM.detect(), during = LLM.ready; await p;
+  globalThis.fetch = async () => { throw new Error("x"); }; await LLM.detect();
+  console.log(JSON.stringify({ seen, during, cfg: LLM.cfg })); })();
+"""
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        o = json.loads(r.stdout)
+        self.assertEqual(o["seen"], [["setup", False, ""], ["launcher", True, "m1"], ["launcher", True, "m1"], ["none", False, ""]])
+        self.assertTrue(o["during"])                       # 다시 알아보는 동안에도 연결된 상태로 보임
+        self.assertIsNone(o["cfg"])
+
     def test_the_page_waits_and_asks_again(self):
         a = HTML.index("const LLM = {")
         js = "const IS_LOCAL = true;\n" + HTML[a:HTML.index("\n};", a) + 3] + r"""
