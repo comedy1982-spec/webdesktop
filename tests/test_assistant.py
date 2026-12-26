@@ -7,7 +7,9 @@ python -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import json
 import shutil
 import subprocess
@@ -177,6 +179,63 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
                   ask: async (system, msgs) => { seenImgs.push(msgs.map(m => (m.images || []).length)); return '{"final":"봤어요"}'; },
                   exec: async () => ({}), confirm: async () => true });
   eq("images_to_model", seenImgs);
+  // ---- 묶음 승인 · 빼고 계속 · 이어서 하기 · 바로 중지 · 변경 기록
+  const flow = async (script, { said = "DFMEA-1 과 DFMEA-2 의 O 를 3 으로, vbat.uv 한계 24 V, P1 에 보내", answer = () => true, fail = "", preview = async (t, a) => ({ before: "a", after: "b", ctx: { rev: a.id } }), run = {}, history } = {}) => {
+    const ev = [], ran = [], cards = [], log = [], s = [...script], seen = [];
+    const convo = await asstRun({ history: history || [{ role: "user", content: said }], run, preview, ask: async (sys, m) => { seen.push(m.at(-1).content); return s.shift(); },
+      exec: async (t, a, r, ctx) => { ran.push(`${t} ${a.id || a.project || ""} ${ctx && ctx.rev || ""}`.trim()); if (a.id === fail) throw new Error("서버 꺼짐"); return { source: "출처 " + (a.id || ""), was: 1, _undo: { tool: "x", args: { id: a.id } } }; },
+      record: e => { log.push([e.what.split(" ")[0], e.decision, e.state || "", !!e.undo]); }, confirm: async c => { cards.push(c); return answer(c, cards.length); }, on: e => ev.push(e) });
+    const fin = ev.filter(e => e.type === "final").at(-1);
+    return { ran, cards: cards.map(c => (c.items ? c.items.map(i => i.what.split(" ")[0]) : c.what.split(":")[0])), lines: cards.map(c => c.lines || []), log, halt: ev.filter(e => e.type === "halt").length, final: fin.text, changes: fin.changes.length, resume: fin.resume, seen, left: s.length, convo };
+  };
+  const slim = ({ convo, seen, ...x }) => x, B = (...l) => JSON.stringify({ batch: l.map(([tool, args]) => ({ tool, args })) }), up = (id, o = 3) => ["dfmea.update", { id, fields: { o } }], END = '{"final":"끝"}';
+  eq("batch_all", slim(await flow([B(up("DFMEA-1"), up("DFMEA-2")), END])));
+  eq("batch_some", slim(await flow([B(up("DFMEA-1"), up("DFMEA-2")), S(1, "diag.to_alm", { project: "P1" }), END], { answer: c => c.items ? [false, true] : true })));
+  eq("batch_none", slim(await flow([B(up("DFMEA-1"), up("DFMEA-2")), END], { answer: () => [false, false] })));
+  eq("batch_fail", slim(await flow([B(up("DFMEA-1"), up("DFMEA-2")), END], { fail: "DFMEA-1" })));
+  { const b = await flow([B(up("DFMEA-1"), up("DFMEA-1"), up("DFMEA-9"), ["diag.to_alm", { project: "P1" }], up("DFMEA-2", 7)), END]); eq("batch_bad", { ran: b.ran, cards: b.cards, why: b.seen.at(-1) }); }
+  { const b = await flow([B(up("DFMEA-1"), up("DFMEA-2")), up2(), END], { answer: c => c.items ? [true, false] : true }); function up2() { return S(1, "dfmea.update", { fields: { o: 3 }, id: "DFMEA-2" }); }
+    eq("skip_again", { ran: b.ran, why: b.seen.at(-1), known: asstKnown(b.convo).tool.map(t => t.text.includes("DFMEA-2")) }); }
+  eq("skip", slim(await flow([S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }, ["O 고치기", "보내기"]), S(2, "diag.to_alm", { project: "P1" }), END], { answer: (c, n) => n === 1 ? "skip" : true })));
+  const plan2 = [S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }, ["DFMEA-1 고치기", "DFMEA-2 고치기", "P1 에 보내기"]), END];
+  eq("resume_refused", slim(await flow(plan2, { answer: () => false })).resume);
+  eq("resume_failed", slim(await flow(plan2, { fail: "DFMEA-1" })).resume);
+  eq("resume_none", slim(await flow([S(1, "dfmea.row", { id: "DFMEA-1" }), END])).resume);
+  eq("resume_note", asstResumeNote({ left: ["2. 보내기"], why: "실패" }));
+  { // 남은 할 일에 비서가 적은 값은 사용자가 말한 값이 되지 않음
+    const history = [{ role: "user", content: "DFMEA-1 을 봐줘" }, { role: "assistant", content: END }, { role: "user", content: "남은 일을 이어서 해 주세요." }, { role: "user", kind: "note", content: asstResumeNote({ left: ["DFMEA-1 의 O 를 5 로"], why: "x" }) }];
+    const b = await flow([S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 5 } }), END], { history }); eq("resume_values", { ran: b.ran, cards: b.cards.length }); }
+  { // 답을 기다리는 동안 중지하면 답이 오지 않아도 바로 끝남. 바꾸는 중이면 그 결과를 보고 끝남
+    const never = new Promise(() => {}), ev = [], run = {}, t = Date.now(); setTimeout(() => { run.stopped = true; run.halt(); }, 20);
+    await asstRun({ history: [{ role: "user", content: "x" }], run, ask: () => never, exec: async () => ({}), confirm: async () => true, on: e => ev.push(e) });
+    const ev2 = [], run2 = {}; setTimeout(() => { run2.stopped = true; run2.halt(); }, 20);
+    await asstRun({ history: [{ role: "user", content: "DFMEA-1 의 O 를 3 으로" }], run: run2, ask: async () => S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }, ["고치기", "보내기"]), preview: async () => ({}), exec: async () => { await new Promise(r => setTimeout(r, 80)); return { ok: 1 }; }, confirm: async () => true, on: e => ev2.push(e) });
+    const ev4 = [], run4 = {}; setTimeout(() => { run4.stopped = true; run4.halt(); }, 20);
+    await asstRun({ history: [{ role: "user", content: "x" }], run: run4, ask: async () => '{"tool":"alm.status","args":{}}', exec: () => never, confirm: async () => true, on: e => ev4.push(e) });
+    eq("stop_now", { ms: Date.now() - t < 2000, first: ev.map(e => e.type), read: ev4.map(e => e.state || e.type), change: ev2.filter(e => e.type === "step").map(e => e.state), done: ev2.at(-1).changes.length, resume: ev2.at(-1).resume.left }); }
+
+  // ---- 툴의 에이전트에게 넘기는 대화
+  { const C = [{ role: "user", content: "SYS2-0001 봐줘" }, { role: "assistant", content: '{"tool":"alm.ask","args":{"request":"SYS2-0001 검토"}}' }, { role: "user", kind: "tool", source: "s", content: '[도구 결과] {"answer":"근거가 \\"부족\\"합니다","steps":[]}' }, { role: "assistant", content: '{"tool":"dfmea.row","args":{"id":"DFMEA-1"}}' }, { role: "user", kind: "tool", source: "s", content: '[도구 결과] {"secret":"DFMEA 내용"}' },
+      { role: "assistant", content: '{"final":"근거가 부족합니다."}' }, { role: "user", content: "그럼 그 항목 고쳐줘" }, { role: "assistant", content: '{"tool":"alm.ask","args":{"request":"SYS2-0001 의 근거를 채워줘"}}' }];
+    eq("talk", asstTalk(C, "alm.ask", "SYS2-0001 의 근거를 채워줘").map(m => [m.role, m.content])); eq("talk_first", asstTalk(C.slice(0, 2), "alm.ask", "SYS2-0001 봐줘")); eq("talk_empty", asstTalk([], "alm.ask", "x")); }
+
+  // ---- 설계 AI: 읽는 명령은 바로, 바꾸는 명령은 승인한 것만, 등급 · ID 는 지어내지 못함
+  { const design = async (script, { pick = g => g.map(() => "done"), refused = "", user = ["U3 에 디커플링 캡 10nF 달아줘"], max = 16 } = {}) => {
+      const s = [...script], groups = [], reads = [], seen = [];
+      const o = await asstDesign({ ask: async (sys, m) => { seen.push(m.at(-1).content); return s.shift() ?? '{"final":"더 없음"}'; }, brief: { prompt: "명령: add C 100nF", state: "부품: U3 HWE2-0001", max }, talk: [{ role: "user", content: "x" }], user,
+        check: async c => { if (/^zzz/.test(c)) throw new Error("unknown command: zzz"); return { reads: /^(pins|erc)/.test(c) }; }, read: async c => { reads.push(c); return "핀 U3.5"; }, change: async g => { groups.push(g.map(x => [x.command, x.from])); return { results: pick(g).map((state, i) => ({ command: g[i].command, state, output: state === "done" ? "됨" : "왜" })), refused }; } });
+      return { answer: o.answer, refused: o.refused, groups, reads, seen, did: o.did.map(d => d.state) }; };
+    const K = (...commands) => JSON.stringify({ say: "s", commands });
+    eq("design_ok", await design([K("pins U3", "add C 100nF --near U3", "add C 10nF --near U3", "erc"), '{"final":"달았습니다"}']));
+    eq("design_refused", await design([K("add C 1uF"), '{"final":"멈춤"}'], { pick: g => g.map(() => "refused"), refused: "승인하지 않음" }));
+    eq("design_after_refused", (await design([K("add C 1uF"), K("add C 2uF")], { pick: g => g.map(() => "refused"), refused: "승인하지 않음" })).groups.length);
+    eq("design_bad", (await design([K("safety level D"), K("bind HWE2-9999 U3"), K("zzz 1"), K("bind HWE2-0001 U3"), '{"final":"x"}'])));
+    eq("design_error", (await design([K("add C 1uF", "erc"), '{"final":"x"}'], { pick: g => g.map(() => "error") })).reads.length);
+    eq("design_limit", (await design([K("erc", "erc"), K("erc"), '{"final":"x"}'], { max: 2 })).seen.at(-1)); }
+
+  // ---- 답 그리기
+  eq("md", { table: asstMd("결과\n\n| ID | 값 |\n|---|--:|\n| SWE3-0001 | <b>5</b> |\n| a\\|b |\n\n끝"), list: asstMd("- **가**: `x`\n  이어짐\n- 나\n\n2. 둘\n3. 셋"), code: asstMd("```\n<x> SWE3-0001\n```"), evil: asstMd('<img src=x onerror=1> SWE3-"onclick=1 "vbat.uv"', ["vbat.uv"]), plain: asstMd("한 줄\n둘째 줄"), pipe: asstMd("a | b 는 둘 중 하나"),
+    links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }]) });
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -316,6 +375,77 @@ class AssistantCoreTest(unittest.TestCase):
         stuck = o["chain_stuck"]
         self.assertEqual((stuck["ran"], stuck["left"]), ([], 5)); self.assertIn("거듭 막혀", stuck["final"])
 
+    def test_many_changes_on_one_card(self):
+        o = self.o
+        a = o["batch_all"]
+        self.assertEqual((a["cards"], a["ran"], a["changes"]), ([["DFMEA-1", "DFMEA-2"]], ["dfmea.update DFMEA-1 DFMEA-1", "dfmea.update DFMEA-2 DFMEA-2"], 2))     # 카드 하나, 항목마다 자기 리비전으로
+        self.assertEqual(a["log"], [["DFMEA-1", "approved", "done", True], ["DFMEA-2", "approved", "done", True]])
+        b = o["batch_some"]                                                                                          # 하나를 빼도 나머지와 뒤 단계는 계속
+        self.assertEqual((b["ran"], b["halt"], b["final"]), (["dfmea.update DFMEA-2 DFMEA-2", "diag.to_alm P1"], 0, "끝"))
+        self.assertEqual([x[1] for x in b["log"]], ["skipped", "approved", "approved"])
+        self.assertTrue(any("앞에서 뺀 단계: DFMEA-1" in x for x in b["lines"][1]))                                    # 뒤 카드에 무엇을 뺐는지 보임
+        c = o["batch_none"]
+        self.assertEqual((c["ran"], c["halt"], {x[1] for x in c["log"]}), ([], 1, {"refused"}))
+        d = o["batch_fail"]                                                                                          # 하나가 실패하면 뒤 항목은 실행하지 않음
+        self.assertEqual((d["ran"], [x[1:3] for x in d["log"]], d["halt"]), (["dfmea.update DFMEA-1 DFMEA-1"], [["approved", "error"], ["approved", "notrun"]], 1))
+        e = o["batch_bad"]
+        self.assertEqual((e["ran"], e["cards"]), ([], []))
+        for t in ("2번째: 1번째와 같은", "3번째: DFMEA-9", "4번째: diag.to_alm 은 묶을 수 없", "5번째: o = 7"):
+            self.assertIn(t, e["why"])
+
+    def test_leaving_one_step_out(self):
+        o = self.o
+        a = o["skip"]
+        self.assertEqual((a["ran"], a["halt"], a["log"][0][1]), (["diag.to_alm P1"], 0, "skipped"))
+        b = o["skip_again"]                                                                                          # 뺀 것을 다시 시키면 막음
+        self.assertEqual(b["ran"], ["dfmea.update DFMEA-1 DFMEA-1"])
+        self.assertIn("빼기로 한 단계", b["why"])
+        self.assertEqual(b["known"], [False])                                                                        # 뺀 항목은 근거로 남지 않음
+
+    def test_going_on_after_a_stop(self):
+        o = self.o
+        self.assertEqual(o["resume_refused"]["left"], ["2. DFMEA-2 고치기", "3. P1 에 보내기"])                         # 거절한 것은 빼고 남은 것만
+        self.assertEqual(o["resume_failed"]["left"], ["1. DFMEA-1 고치기", "2. DFMEA-2 고치기", "3. P1 에 보내기"])
+        self.assertIsNone(o["resume_none"])
+        self.assertIn("남은 할 일: 2. 보내기", o["resume_note"])
+        self.assertEqual(o["resume_values"], {"ran": [], "cards": 0})
+        s = o["stop_now"]
+        self.assertTrue(s["ms"])
+        self.assertEqual((s["first"], s["read"], s["change"], s["done"], s["resume"]), (["final"], ["running", "refused", "final"], ["running", "waiting", "done"], 1, ["1. 고치기", "2. 보내기"]))
+
+    def test_the_tools_own_agents_know_the_conversation(self):
+        t = self.o["talk"]
+        self.assertEqual([x[0] for x in t], ["user", "assistant", "user", "assistant", "user"])
+        self.assertIn("SYS2-0001 봐줘", t[0][1])
+        self.assertIn('근거가 "부족"합니다', t[1][1])
+        self.assertEqual((t[2][1], t[4][1]), ("그럼 그 항목 고쳐줘", "SYS2-0001 의 근거를 채워줘"))
+        self.assertNotIn("DFMEA 내용", json.dumps(t, ensure_ascii=False))                                             # 다른 툴에서 읽은 것은 넘기지 않음
+        self.assertEqual(self.o["talk_first"], [{"role": "user", "content": "SYS2-0001 봐줘"}])
+        self.assertEqual(self.o["talk_empty"], [{"role": "user", "content": "x"}])
+
+    def test_design_ai_changes_only_what_was_approved(self):
+        o = self.o
+        a = o["design_ok"]
+        self.assertEqual((a["answer"], a["reads"]), ("달았습니다", ["pins U3", "erc"]))
+        self.assertEqual(a["groups"], [[["add C 100nF --near U3", [["100nF", "설계 AI 가 정한 값 (확인하세요)"]]], ["add C 10nF --near U3", [["10nF", "사용자 말"]]]]])
+        self.assertEqual((o["design_refused"]["refused"], o["design_refused"]["did"], o["design_after_refused"]), ("승인하지 않음", ["refused"], 1))
+        b = o["design_bad"]
+        self.assertEqual([g[0][0] for g in b["groups"]], ["bind HWE2-0001 U3"])
+        for i, t in enumerate(("ASIL D 는 사용자가 말한 등급이 아닙니다", "HWE2-9999 는", "unknown command: zzz")):
+            self.assertIn(t, b["seen"][i + 1])
+        self.assertEqual(o["design_error"], 0)                                                                       # 실패하면 뒤 명령은 실행하지 않음
+        self.assertIn("명령 한도 2개", o["design_limit"])
+
+    def test_answers_are_drawn_safely(self):
+        m = self.o["md"]
+        self.assertIn("<table>", m["table"]); self.assertIn('data-item="SWE3-0001" data-to="alm"', m["table"]); self.assertIn('<td class="r">&lt;b&gt;5&lt;/b&gt;</td>', m["table"]); self.assertIn("<td>a|b</td>", m["table"])
+        self.assertEqual(m["list"], '<ul><li><b>가</b>: <code>x</code><br>이어짐</li><li>나</li></ul><ol start="2"><li>둘</li><li>셋</li></ol>')
+        self.assertEqual(m["code"], "<pre>&lt;x&gt; SWE3-0001</pre>")
+        self.assertNotIn("<img", m["evil"]); self.assertNotIn('"onclick', m["evil"])
+        self.assertEqual((m["plain"], m["pipe"]), ("<p>한 줄<br>둘째 줄</p>", "<p>a | b 는 둘 중 하나</p>"))
+        self.assertEqual([m["links"].count(f'data-to="{t}"') for t in ("diag", "dfmea", "alm")], [1, 1, 1]); self.assertIn('data-item="DFMEA-OPU-014"', m["links"])
+        self.assertEqual(m["diag"], ["vbat.uv"])
+
     def test_long_runs_fit_the_llm(self):
         w = self.o["wire"]
         self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 8)
@@ -325,7 +455,7 @@ class AssistantCoreTest(unittest.TestCase):
     def test_stop_limit_and_errors(self):
         o = self.o
         self.assertEqual(o["stopped"], ["final"])
-        self.assertIn("단계 한도(3)", o["limit"])
+        self.assertIn("3단계를 다 써서", o["limit"])
         self.assertTrue(o["tool_error"].startswith("[도구 오류] ECU-ALM 이 꺼져"))
         self.assertEqual(o["images_to_model"], [[1]])
         self.assertEqual([m["role"] for m in o["trim"]], ["user", "assistant"])
@@ -333,7 +463,7 @@ class AssistantCoreTest(unittest.TestCase):
     def test_page_wiring(self):
         self.assertIn("assistant: { name: \"AI 비서\"", HTML)
         self.assertIn('"/alm/agent/start" + q', HTML)
-        self.assertIn('"/alm/agent/decide" + q, { job: jid, approve: ok }', HTML)
+        self.assertIn('"/alm/agent/decide" + q, { job: jid, approve: ok === true }', HTML)
         self.assertIn('import("/aic/src/core/index.js")', HTML)
 
 
@@ -353,6 +483,9 @@ class FakeAlm(BaseHTTPRequestHandler):
 
     def do_GET(self):
         FakeAlm.seen.append(("GET", self.path, dict(self.headers), None))
+        if self.path.startswith("/api/auth/state"):
+            who = {"ecualm_sid=ok": "jw", "ecualm_sid=two": "other"}.get(self.headers.get("Cookie", ""))
+            return self._reply(200, {"enabled": True, "user": {"username": who, "name": who} if who else None})
         if "ecualm_sid=ok" not in self.headers.get("Cookie", ""):
             return self._reply(401, {"error": "login"})
         if self.path.startswith("/api/agent/job/"):
@@ -452,6 +585,38 @@ class LauncherAgentTest(unittest.TestCase):
         self.assertEqual(FakeAlm.seen[-1][1], "/api/agent/stop")
         self.assertEqual(self.req("POST", "/alm/agent/decide", self.WD, {"job": "x/../y"})[0], 400)
 
+    def test_change_log(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(launcher, "ASST_LOG", Path(t) / "assistant-log.jsonl"):
+            url, get = "/api/assistant/log", lambda **h: self.req("GET", "/api/assistant/log", {**self.WD, **h})[1]
+            self.assertEqual(get()["entries"], [])
+            one = {"id": "c1abc", "tool": "diag.edit", "what": "한계 24 → 25", "decision": "approved", "state": "done", "undo": {"tool": "diag.restore", "args": {"n": 1}},
+                   "user": "someone", "at": "1999", "evil": "x"}
+            self.assertTrue(self.req("POST", url, self.WD, one)[1]["ok"])
+            self.req("POST", url, self.WD, {"id": "c2abc", "what": "둘", "decision": "refused"})
+            self.req("POST", url, self.WD, {"id": "c1abc", "undone": True})                       # 덧붙인 줄이 앞줄에 더해짐
+            self.req("POST", url, {**self.WD, "Cookie": "ecualm_sid=two"}, {"id": "c3abc", "what": "남의 것"})
+            j = get()
+            self.assertEqual([(e["id"], e.get("undone")) for e in j["entries"]], [("c2abc", None), ("c1abc", True)])      # 새것부터, 자기 것만
+            e = j["entries"][1]
+            self.assertEqual((e["user"], e["what"], e["undo"]["args"]), ("jw", "한계 24 → 25", {"n": 1}))              # 사람과 시각은 런처가 적음
+            self.assertNotEqual(e["at"], "1999")
+            self.assertNotIn("evil", e)
+            self.assertEqual([x["id"] for x in get(Cookie="ecualm_sid=two")["entries"]], ["c3abc"])
+            self.assertFalse(self.req("POST", url, self.WD, {"id": "../x"})[1]["ok"])
+            self.req("POST", url, self.WD, {"id": "cbig1", "what": "x" * 5000, "undo": {"v": "y" * 40000}})
+            self.assertNotIn("undo", get()["entries"][0])
+            self.assertLess(max(len(x) for x in launcher.ASST_LOG.read_bytes().splitlines()), launcher.ASST_LOG_MAX)
+            with launcher.ASST_LOG.open("a", encoding="utf-8") as f:
+                f.write("깨진 줄\n[1]\n")
+            self.assertEqual(len(get()["entries"]), 3)
+        self.assertEqual(self.req("GET", "/api/assistant/log", {**self.WD, "Cookie": ""})[0], 401)
+        self.assertEqual(self.req("GET", "/api/assistant/log")[0], 403)                          # 화면의 머리글 없이는 읽지 못함
+        self.assertEqual(self.req("POST", "/api/assistant/log", {"Content-Type": "application/json"}, {"id": "c9abc"})[0], 403)
+
+    def test_settings_and_logs_are_never_served(self):
+        for path in ("/launcher.json", "/launcher%2Ejson", "/LAUNCHER.JSON", "/assistant-log.jsonl", "/assistant%2Dlog.jsonl", "/assistant-log%2Ejsonl", "/launcher.py", "/%2egitignore"):
+            self.assertEqual(self.req("GET", path)[0], 403, path)
+
     def test_not_logged_in(self):
         code, j = self.req("GET", "/alm/agent/job/abc123def456", {"Cookie": ""})
         self.assertEqual(code, 401)
@@ -503,6 +668,46 @@ class ChatMessagesTest(unittest.TestCase):
         self.assertEqual([m["content"] for m in seen["body"]["messages"]], ["a", "b", "c"])
         out, seen = self._call("openai", data)
         self.assertEqual([m["role"] for m in seen["body"]["messages"]], ["system", "user", "assistant", "user"])
+
+    def test_a_busy_server_and_a_cut_answer_are_told(self):
+        settings = {"provider": "anthropic", "base_url": "http://llm", "model": "m", "api_key": "k", "key_source": "file"}
+        def fail(code, headers):
+            def f(req, timeout=0):
+                raise launcher.urllib.error.HTTPError(req.full_url, code, "x", headers, io.BytesIO(b"slow down"))
+            with mock.patch.object(launcher, "llm_settings", return_value=settings), mock.patch.object(launcher.urllib.request, "urlopen", f):
+                return launcher.llm_chat({"prompt": "a"})
+        busy = fail(429, {"Retry-After": "7"})
+        self.assertEqual((busy["ok"], busy["busy"], busy["retry_after"], busy["status"]), (False, True, 7, 429))
+        self.assertEqual((fail(529, {})["busy"], fail(529, {})["retry_after"], fail(401, {})["busy"]), (True, None, False))
+        self.assertIsNone(launcher.retry_after("Wed, 21 Oct 2026 07:28:00 GMT"))
+        for provider, body in (("anthropic", {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "{"}]}), ("openai", {"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})):
+            with mock.patch.object(launcher, "llm_settings", return_value={**settings, "provider": provider}), mock.patch.object(launcher.urllib.request, "urlopen", lambda req, timeout=0: contextlib.closing(io.BytesIO(json.dumps(body).encode()))):
+                self.assertTrue(launcher.llm_chat({"prompt": "a"})["cut"])
+        self.assertFalse(self._call("openai", {"prompt": "a"})[0]["cut"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js 가 없음")
+    def test_the_page_waits_and_asks_again(self):
+        a = HTML.index("const LLM = {")
+        js = "const IS_LOCAL = true;\n" + HTML[a:HTML.index("\n};", a) + 3] + r"""
+LLM.mode = "launcher"; LLM.BUSY_WAIT = [0.01, 0.01, 0.01];
+const real = setTimeout; globalThis.setTimeout = (f, ms) => real(f, Math.min(ms, 5));
+const go = async (answers, opt) => { const sent = [], waits = []; globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body).max_tokens); o.signal?.throwIfAborted(); const a = answers.shift(); return { json: async () => a }; };
+  try { return { text: await LLM.chat("s", [{ role: "user", content: "a" }], 2000, { onWait: w => waits.push(w && w.n), ...opt }), sent, waits }; } catch (e) { return { error: e.message, name: e.name, sent, waits }; } };
+const busy = { ok: false, busy: true, error: "LLM 서버 오류 529" }, ok = { ok: true, text: "t" }, cut = { ok: true, text: "{", cut: true };
+(async () => { const c = new AbortController(); c.abort();
+  console.log(JSON.stringify([await go([busy, busy, ok]), await go([busy, busy, busy, busy]), await go([{ ok: false, error: "키 없음" }]), await go([cut, ok]), await go([cut, cut]), await go([ok], { signal: c.signal }), await go([{ ...busy, retry_after: 90 }])])); })();
+"""
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        again, never, bad, cut, long, stopped, far = json.loads(r.stdout)
+        self.assertEqual((again["text"], len(again["sent"]), again["waits"]), ("t", 3, [1, None, 2, None]))
+        self.assertEqual(len(never["sent"]), 4)
+        self.assertIn("3번 다시 보냈지만", never["error"])
+        self.assertEqual((bad["error"], len(bad["sent"])), ("키 없음", 1))
+        self.assertEqual((cut["text"], cut["sent"]), ("t", [2000, 8000]))                       # 잘리면 길이를 늘려 한 번 더
+        self.assertIn("너무 길어", long["error"])
+        self.assertEqual((stopped["name"], len(far["sent"])), ("AbortError", 1))
+        self.assertIn("90초 뒤에", far["error"])
 
     def test_images_on_user_turn(self):
         png = "iVBORw0KGgo="
