@@ -4,6 +4,7 @@ alm.log
 meeting.log
 swdfmea.log
 launcher.json
+assistant-log.jsonl
 __pycache__/
 vendor/
 dist/
