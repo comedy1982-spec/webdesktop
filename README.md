@@ -207,7 +207,7 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 
 | 앱 | 내용 |
 |---|---|
-| AI 비서 | 웹 데스크톱 전체를 맡는 비서 창입니다. 요청을 받으면 ECU ALM · AllInOneCode · AllInOneDesign 의 에이전트와 도구를 차례로 불러 일을 끝내고 결과를 알려 줍니다. ECU ALM 내용은 ECU ALM 자체 AI 에이전트에게 맡기고, 데이터가 바뀌는 단계는 이 창에서 승인해야 실행됩니다. 자세한 구조는 [docs/assistant.md](docs/assistant.md)에 있습니다. |
+| AI 비서 | 웹 데스크톱 전체를 맡는 비서 창입니다. ECU ALM · AllInOneDesign · AllInOneCode · 진단 임계 · SW DFMEA 를 읽고, 화면을 열고, 명령을 내립니다. 여러 툴에 걸친 일은 계획을 먼저 보여 주고 순서대로 하며, 한 단계가 실패하거나 거절되면 거기서 멈춥니다. 데이터가 바뀌는 단계는 지금 값과 바꿀 값을 보고 이 창에서 승인해야 실행됩니다. ID · 임계값 · 등급은 말한 것이나 툴에서 읽은 것만 쓰고, 답 아래에 읽은 곳과 바꾼 것을 적습니다. 창의 [할 수 있는 일]에 툴마다 시킬 수 있는 일이 있습니다. 자세한 구조는 [docs/assistant.md](docs/assistant.md)에 있습니다. |
 | ASPICE 총괄 | ASPICE(PAM 4.0) 단계별 AI 에이전트를 총괄하는 대시보드(컨셉)입니다. 이해관계자 요구를 적으면 SYS.1→SWE.3을 차례로 전개하고, 짝이 되는 검증 단계(SWE.4~SYS.5)의 테스트 케이스를 만듭니다. 단계 간 추적성 커버리지, 검토·승인, 도구별 테스트 스크립트 초안 생성을 지원합니다. 툴(TRACE32·CANoe·CANape) 연결과 자동 실행은 아직 컨셉 단계입니다. |
 | ECU ALM | 바로가기를 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
 | AllInOneDesign | 회로·PCB 설계 도구([pcb-viewer](https://github.com/comedy1982-spec/pcb-viewer))를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
@@ -263,7 +263,7 @@ ASPICE 총괄 앱의 에이전트는 LLM으로 동작합니다. 앱의 **AI 연�
 - 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
 - Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 탭에서 바꿀 수 있습니다.
 - 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` 또는 여러 턴 `{system, messages: [{role, content}], max_tokens}` → `{ok, text}`).
-- AI 비서도 같은 설정을 씁니다. ECU ALM 에이전트에게 맡긴 일은 ECU ALM 의 AI 설정으로 돌아갑니다. 런처 API: `POST /alm/agent/start` · `GET /alm/agent/job/<id>` · `POST /alm/agent/decide` · `POST /alm/agent/stop` (ECU ALM `/api/agent/*` 로 넘김, 시작할 때 `confirm_all` 을 항상 켬).
+- AI 비서도 같은 설정을 씁니다. ECU ALM 에이전트에게 맡긴 일은 ECU ALM 의 AI 설정으로 돌아갑니다. 런처 API: `POST /alm/agent/start` · `GET /alm/agent/job/<id>` · `POST /alm/agent/decide` · `POST /alm/agent/stop` (ECU ALM `/api/agent/*` 로 넘김, 시작할 때 `confirm_all` 을 항상 켬), `GET·POST /dfmea/api/*` (SW DFMEA 서버의 정해 둔 경로만), `GET /alm/item` · `GET /alm/diag` · `POST /alm/diag/import`.
 - 요구사항과 설계 내용이 선택한 LLM 서버로 전송됩니다. 회사 자료를 넣기 전에 보안 정책을 확인하세요.
 
 ## 앱 추가하기
