@@ -64,7 +64,7 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
     { role: "user", kind: "note", content: "[도구 오류] SWE3-9999 는 없는 ID" },
     { role: "user", kind: "tool", source: "SW DFMEA OPU · DFMEA-OPU-014", content: '[도구 결과] {"id":"DFMEA-OPU-014","s":8,"ftti_ms":50,"ap_calc":"M","swe3":["SWE3-OPU-011"],"list":["vbat.uv","SWE3-0001-A"],"rows":7,"t":39.62}' },
   ]);
-  const prove = (t, a) => { const r = asstProve(t, a, known); return [r.bad.length, r.from.map(f => f[1].split(" — ")[0])]; };
+  const prove = (t, a, basis = {}) => { const r = asstProve(t, a, known), c = r.claims.map(x => asstSettle(x, basis)); return [r.bad.length + c.filter(x => x.bad).length, [...r.from, ...c.filter(x => x.from).map(x => x.from)].map(f => f[1].split(" — ")[0])]; };
   eq("prove", {
     id_made_up: prove("alm.item", { id: "SWE3-9999" }), id_part: prove("alm.item", { id: "SWE3-0001" }), id_known: prove("alm.item", { id: "SWE3-OPU-011" }), project: prove("aod.open", { project: "DADU" }),
     value_user: prove("diag.edit", { id: "vbat.uv", field: "limit", value: 24 }), value_tool: prove("diag.edit", { id: "vbat.uv", field: "ftti", value: 50 }), value_other: prove("diag.edit", { id: "vbat.uv", field: "ftti", value: 7 }), value_none: prove("diag.edit", { id: "vbat.uv", field: "limit", value: 25 }),
@@ -75,6 +75,29 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
   const D = (id, threshold, count = 3) => ({ id, name: id, threshold, count, sample_ms: 10 }), had = l => ({ loaded: true, diags: l });
   eq("diag_swap", [asstDiagSwap([], had([])), asstDiagSwap([D("a", "1 V")], null), asstDiagSwap([D("a", "1 V")], { loaded: false }), asstDiagSwap([D("a", "1 V")], had([D("a", "1 V")])), asstDiagSwap([D("a", "2 V"), D("n", "1 V")], had([D("a", "1 V"), D("g", "1 V")]))]);
   eq("stray", asstStray("SWE3-OPU-011 은 39.6 ms, S=8, AP=M 이고 SWE3-0002 는 12 ms, AP=H, ASIL D", known));
+}
+// 사용자가 말한 값: ID 속 숫자 · 순번 · 다른 항목의 값은 아님. 단위는 환산하고, 얼마나 바꾸라는 말은 지금 값에서 계산해 맞춰 봄
+{
+  const U = (text, asked) => [...(asked ? [{ role: "assistant", content: JSON.stringify({ final: asked }) }] : []), { role: "user", content: text }];
+  const say = (text, field, value, basis = {}, asked) => { const k = asstKnown(U(text, asked)), r = asstProve("diag.edit", { id: "x.y", field, value }, asstKnown([...U(text, asked), { role: "user", kind: "tool", source: "진단", content: '{"id":"x.y"}' }]));
+    if (r.bad.length) return "막음"; const s = r.claims.map(c => asstSettle(c, basis)); return s[0].bad ? "막음: " + s[0].bad : s[0].from[1]; };
+  const rate = (text, f, v, was, asked) => { const r = asstProve("dfmea.update", { id: "DFMEA-OPU-017", fields: { [f]: v } }, asstKnown([...U(text, asked), { role: "user", kind: "tool", source: "행", content: '{"id":"DFMEA-OPU-017","o":4}' }]));
+    if (r.bad.length) return "막음"; const s = r.claims.map(c => asstSettle(c, { was })); return s.length ? (s[0].bad ? "막음" : s[0].from[1]) : r.from[0][1]; };
+  const ms = { unit: "ms", was: 100 }, V = { unit: "V", was: 24 };
+  eq("said_no", { stage: rate("DFMEA-OPU-017 의 SWE.3 연결을 보고 O 를 적당히 낮춰줘", "o", 3, 4), id: say("x.y 하고 DFMEA-OPU-017 봐줘", "ftti", 17, ms), count: say("진단 3개 중 x.y 고쳐줘", "n", 3, { unit: "", was: 5 }), other: say("FTTI 는 80, 한계는 26", "limit", 80, V), dim: say("x.y 를 80 V 로", "ftti", 80, ms), from: say("한계를 24에서 26으로", "limit", 24, { unit: "V", was: 23 }),
+    old_rate: rate("O 를 4에서 3으로", "o", 4, 4), pct_as_value: say("한계 10% 올려줘", "limit", 10, V), twice: say("위치를 10% 올려줘", "pos", 55, { unit: "%", was: 50 }), vague: say("한계를 조금 올려줘", "limit", 26, V), auto: say("위치를 5 올려줘", "pos", 55, { unit: "%", was: null }), rate_agreed: rate("네 그렇게 해", "o", 3, 4, "O 를 3 으로 할까요?"), part: rate("D4 다이오드 불량 행이야", "d", 4, 5), wrong_unit: say("한계는 24 mV", "limit", 24, V) });
+  eq("said_yes", { sec: say("FTTI 를 0.08초로", "ftti", 80, ms), us: say("외란 500us", "glitch", 0.5, { unit: "ms", was: 1 }), plain: say("한계 26", "limit", 26, V), to: say("한계를 24에서 26으로 올려줘", "limit", 26, V), pct: say("한계 10% 올려줘", "limit", 26.4, V), half: say("FTTI 를 절반으로 줄여", "ftti", 50, ms), dbl: say("FTTI 2배로", "ftti", 200, ms), less: say("FTTI 를 5 ms 줄여줘", "ftti", 95, ms), less_s: say("FTTI 를 0.01초만 더 줄여줘", "ftti", 90, ms), count: say("확정 횟수는 3번으로", "n", 3, { unit: "", was: 5 }), neg: say("한계는 -40 도", "limit", -40, { unit: "°C", was: -30 }), agreed: say("응 그렇게 해줘", "limit", 26.4, V, "한계를 26.4 V 로 할까요?"),
+    o: rate("DFMEA-OPU-017 에서 O 를 3 으로", "o", 3, 4), sod: rate("S8 O3 D4 로 해줘", "o", 3, 4), row: rate("S/O/D 는 8/3/4", "d", 4, 5), ko: rate("발생도는 3", "o", 3, 4), to_rate: rate("O 를 4에서 3으로", "o", 3, 4), only: rate("3으로 해줘", "o", 3, 4, "O 를 얼마로 할까요?"), minus: rate("O 를 1 낮춰줘", "o", 3, 4), comma: say("한계 1,200", "limit", 1200, { unit: "LSB", was: 1000 }) });
+  eq("calc_hint", say("한계 10% 올려줘", "limit", 27, V));
+  eq("stray_unit", asstStray("FTTI 를 80 ms 로 고쳤고 90 ms 는 아님", asstKnown(U("FTTI 를 0.08초로"))));
+}
+// 긴 작업 뒤에도 사용자가 한 말은 남음 (도구 결과는 최근 것만)
+{
+  const c = [{ role: "user", content: "FTTI 는 80 ms 로 할 거야" }, { role: "assistant", content: '{"final":"네, 80 ms 로 알고 있겠습니다."}' }, { role: "user", content: "상태 봐줘" }];
+  for (let i = 0; i < 20; i++) c.push({ role: "assistant", content: '{"tool":"alm.status"}' }, { role: "user", kind: "tool", source: "s", content: "r" + i });
+  c.push({ role: "assistant", content: '{"final":"끝"}' });
+  const t = asstTrim(c), again = asstTrim([...t, ...c.slice(3)]);
+  eq("memory", { len: t.length, first: t[0].content, talks: asstKnown(again).user, tools: again.filter(m => m.kind === "tool").length, ends: again.at(-1).role });
 }
 eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 10 }, () => ({ role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }))]).map(m => [m.content.length > 2000, Object.keys(m).join()]));
 eq("check_ids", asstCheck("aod.open", { project: "DADU", blocks: ["HWE2-001", "bad id"] }));
@@ -239,7 +262,7 @@ class AssistantCoreTest(unittest.TestCase):
             ok(k)
         for k in ("id_made_up", "id_part", "value_other", "value_none", "rating_tool", "ap_none", "asil_none", "text_stray", "new_id", "ask", "cmd", "cmd_asil"):
             no(k)
-        self.assertEqual(p["value_user"][1], ["사용자 말"])
+        self.assertEqual(p["value_user"][1], ["사용자 말 “DADU 의 저전압 한계를 24 V 로, DFMEA-OPU-…”"])      # 사용자가 한 말을 그대로 따 옴
         self.assertEqual(p["value_tool"][1], ["SW DFMEA OPU · DFMEA-OPU-014"])   # 다른 툴에서 읽은 값은 그 출처가 카드에 보임
         self.assertEqual(p["text_ai"][1], ["AI 비서가 쓴 글 (확인하세요)"])
         self.assertEqual(self.o["stray"], ["SWE3-0002", "12 ms", "AP=H", "ASIL D"])       # 39.62 를 39.6 으로 줄인 것은 같은 값
@@ -254,11 +277,31 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertIn("a 1 V · 3회 · 10 ms → 2 V · 3회 · 10 ms", swap[1])
         self.assertEqual(swap[2:], ["빠지는 진단 1개: g", "새로 들어가는 진단 1개"])
 
+    def test_a_number_is_what_the_person_said(self):
+        for k, v in self.o["said_no"].items():
+            self.assertTrue(v.startswith("막음"), (k, v))
+        for k, v in self.o["said_yes"].items():
+            self.assertFalse(v.startswith("막음"), (k, v))
+        y = self.o["said_yes"]
+        self.assertEqual(y["sec"], "사용자 말 “FTTI 를 0.08초로” (0.08 초 = 80 ms)")
+        self.assertEqual(y["pct"], "지금 값에서 계산: 24 × 1.1 = 26.4 V · 사용자 말 “한계 10% 올려줘”")
+        self.assertIn("4 − 1 = 3", y["minus"])
+        self.assertIn("AI 비서가 물었고", y["agreed"])
+        self.assertIn("24 × 1.1 = 26.4 V", self.o["calc_hint"])          # 잘못 계산하면 맞는 계산을 알려 줌
+        self.assertEqual(self.o["stray_unit"], ["90 ms"])
+
+    def test_what_the_person_said_is_kept(self):
+        m = self.o["memory"]
+        self.assertEqual(m["first"], "FTTI 는 80 ms 로 할 거야")
+        self.assertEqual(m["talks"], ["FTTI 는 80 ms 로 할 거야", "상태 봐줘"])
+        self.assertLessEqual(m["tools"], 15)
+        self.assertEqual(m["ends"], "assistant")
+
     def test_chain_over_tools(self):
         o = self.o
         ok = o["chain_ok"]
         self.assertEqual(ok["ran"], [["dfmea.row", None], ["dfmea.update", 7], ["diag.to_alm", 7]])         # 미리 본 리비전이 실행에 넘어감
-        self.assertEqual(ok["cards"][0], ["dfmea.update", "a", ["사용자 말"]])
+        self.assertEqual(ok["cards"][0], ["dfmea.update", "a", ["사용자 말 “DFMEA-1 의 O 를 3 으로, vbat.uv 한…”"]])
         self.assertEqual((ok["plan"], ok["halt"], len(ok["changes"])), (["done"] * 3, [], 2))
         self.assertEqual(ok["sources"], ["출처 dfmea.row"])
         bad = o["chain_fail"]

@@ -28,7 +28,7 @@ const frame = p => ({ contentWindow: { postMessage: (m, o) => sent.push([p, m, o
 const ctx = vm.createContext({ console, setTimeout: (f, ms) => setTimeout(f, ms > 1000 ? 60 : ms), clearTimeout, Math, URL, fetch: async () => ({ ok: false }), location: { origin: 'http://localhost:8000' },
   APPS: { aod: { name: 'AllInOneDesign' }, diag: { name: '진단 임계' }, dfmea: { name: 'SW DFMEA' }, aic: { name: 'AllInOneCode' }, alm: { name: 'ECU ALM' } }, Theme: { get: () => 'dark' }, window: { addEventListener() {} },
   WM: { wins, open(app) { const p = ++pid; wins.set(p, { pid: p, app }); opened.push(app); const f = frame(p); wins.get(p).f = f; ctx.Bridge.attach(p, app, f, 'http://localhost:8000'); return p; }, focus() {}, setTitle() {} } });
-vm.runInContext(src + ';globalThis.Bridge = Bridge;', ctx);
+vm.runInContext(src + ';globalThis.Bridge = Bridge; globalThis.DiagLink = DiagLink;', ctx);
 const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => setTimeout(r, ms)), out = {}, no = p => p.then(() => 'ok', e => e.message);
 (async () => {
   const a = B.ask('diag', 'state', { x: 1 }); await wait(5);
@@ -46,6 +46,19 @@ const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => s
   B.handle(st(2), { wd: 1, type: 'aic.ready' }); await wait(5); out.old = await no(B.ask('aic', 'state'));
   out.never_ready = await no(B.ask('aod', 'state'));
   out.left = [B.asks.size, B.waiting.size];
+  // 진단 임계 창 ↔ 열린 설계: 고친 값은 그 회로가 온 설계로
+  {
+    wins.clear(); sent.length = 0; const L = ctx.DiagLink, d = ctx.WM.open('diag'), S = st(d); B.handle(S, { wd: 1, type: 'diag.ready', ask: 1 });
+    const keep = { edits: { a: 1 }, custom: [], ctx: {} }, said = t => sent.filter(x => x[1].type === t).map(x => x[1]), push = (n, rev, more) => B.handle(S, { wd: 1, type: 'diag.changed', n, key: 'K', rev, keep, ...more });
+    push(1, 'r0'); await L.last; const n0 = opened.length;
+    const a = ctx.WM.open('aod'), T = st(a); B.handle(T, { wd: 1, type: 'aod.ready', ask: 1 });
+    const reply = (i, result, ok = true, error) => B.handle(T, { wd: 1, type: 'wd.answer', rid: said('wd.ask')[i].rid, ok, result, error });
+    push(2, 'r0'); push(3, 'r0'); await wait(5); const one = said('wd.ask').length; reply(0, { saved: true, link: { key: 'K', rev: 'r1', name: 'DADU' } }); await wait(5); reply(1, { saved: true, link: { key: 'K', rev: 'r2', name: 'DADU' } }); await L.last;
+    push(4, 'x9'); await wait(5); reply(2, { saved: false, conflict: true, note: '따로 바뀜' }); await L.last;
+    push(5, 'r2'); await wait(5); reply(3, null, false, '이 AllInOneDesign 이 모르는 명령입니다: diag_keep'); await L.last;
+    B.handle(S, { wd: 1, type: 'diag.pull' }); await wait(5); reply(4, { project: { format: 'aod-diag' }, link: { key: 'K' }, other: 1 }); await wait(5);
+    out.link = { closed: said('diag.kept')[0], not_opened: opened.slice(0, n0).filter(x => x === 'aod').length, one, asks: said('wd.ask').map(q => [q.op, q.args.rev, q.approved]), kept: said('diag.kept').slice(1).map(k => [k.n, k.ok, k.conflict, k.why]), take: Object.keys(said('diag.take')[0]) };
+  }
   console.log(JSON.stringify(out)); process.exit(0);
 })();
 """
@@ -67,6 +80,14 @@ class ToolBridgeTest(unittest.TestCase):
         self.assertIn("Update.bat", o["old"])                                                   # 명령을 모르는 예전 버전
         self.assertIn("준비되지 않았습니다", o["never_ready"])
         self.assertEqual(o["left"], [0, 0])
+        k = o["link"]
+        self.assertFalse(k["closed"]["ok"])                                                     # 설계 창이 닫혀 있으면 열지 않고 이유를 알림
+        self.assertIn("설계를 연 뒤", k["closed"]["why"])
+        self.assertEqual((k["not_opened"], k["one"]), (1, 1))                                   # (위에서 AI 비서가 연 것 하나뿐) · 한 번에 하나씩 저장
+        self.assertEqual(k["asks"], [["diag_keep", "r0", True], ["diag_keep", "r1", True], ["diag_keep", "x9", True], ["diag_keep", "r2", True], ["diag", None, False]])   # 이어서 고친 것은 방금 저장한 rev 로
+        self.assertEqual([x[:3] for x in k["kept"]], [[2, True, None], [3, True, None], [4, False, True], [5, False, None]])
+        self.assertIn("Update.bat", k["kept"][3][3])
+        self.assertEqual(sorted(k["take"]), ["link", "project", "type", "wd"])
 
 
 class Fake(BaseHTTPRequestHandler):

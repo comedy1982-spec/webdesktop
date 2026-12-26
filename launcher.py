@@ -1240,7 +1240,7 @@ def llm_set_config(data: dict) -> dict:
     return {"ok": True, **llm_status()}
 
 
-MAX_CHAT_TURNS = 90                 # AI 비서: 이전 대화 30 + 한 요청의 단계 24 (주고받아 두 배)
+MAX_CHAT_TURNS = 200                # AI 비서: 앞서 한 말 60번과 그 답 + 최근 대화 30 + 한 요청의 단계 24 (주고받아 두 배)
 MAX_CHAT_CHARS = 400_000
 # 사용자 말에 붙인 그림 (웹 데스크톱 첫 화면 · AI 비서): [{media_type, data(base64)}]
 MAX_CHAT_IMAGES = 4                 # 한 대화에 실어 보낼 수 있는 그림 수
