@@ -26,6 +26,9 @@ AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같
 
 진단 임계 툴(diaginfo 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
   1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
+안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
+  1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
+  ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/save 로 넣습니다.
 음성 기록(voice-history 저장소)은 /voice/ 에서 제공합니다 (화면 파일만, Node 필요 없음).
   1) --voice-dir 옵션   2) 환경 변수 VOICE_DIR   3) launcher.json 의 voice_dir   4) 이 폴더 옆의 voice-history 폴더
 회의(meeting-app 저장소)는 Node.js 서버라서, 회의 창을 처음 열 때 런처가 http://localhost:8780 에 켭니다.
@@ -128,6 +131,18 @@ def find_diag_dir(cli_value: str | None) -> Path | None:
     candidates = [cli_value, os.environ.get("DIAG_DIR"), load_config().get("diag_dir"), str(HERE.parent / "diaginfo")]
     for c in candidates:
         if c and is_diag_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_safety_dir(p: Path) -> bool:
+    return (p / "web" / "index.html").is_file() and (p / "dadusafety" / "asil.py").is_file()
+
+
+def find_safety_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("SAFETY_DIR"), load_config().get("safety_dir"), str(HERE.parent / "safety-analysis")]
+    for c in candidates:
+        if c and is_safety_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
 
@@ -269,6 +284,34 @@ class DiagSite:
         if url_path not in ("/diag/", "/diag/index.html") or not self.diag_dir or not is_diag_dir(self.diag_dir):
             return None
         return self.diag_dir / "dist" / "index.html"
+
+
+class SafetySite:
+    """안전 분석(safety-analysis)의 화면을 /safety/ 로 제공. web/ 의 정해 둔 화면만 주고 데이터 · 코드 파일은 내보내지 않음."""
+
+    PAGES = {"/safety/": "index.html", "/safety/index.html": "index.html", "/safety/vehicle.html": "vehicle.html"}
+
+    def __init__(self, safety_dir: Path | None):
+        self.safety_dir = safety_dir
+
+    def status(self) -> dict:
+        ok = bool(self.safety_dir and is_safety_dir(self.safety_dir))
+        return {"found": ok, "safety_dir": str(self.safety_dir) if self.safety_dir else "", "url": "/safety/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_safety_dir(p):
+            return {"ok": False, "error": "안전 분석 폴더가 아닙니다 (web/index.html 과 dadusafety 폴더가 있는 safety-analysis 저장소 폴더를 지정하세요)."}
+        self.safety_dir = p.resolve()
+        cfg = load_config(); cfg["safety_dir"] = str(self.safety_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        name = self.PAGES.get(url_path)
+        if not name or not self.safety_dir or not is_safety_dir(self.safety_dir):
+            return None
+        f = self.safety_dir / "web" / name
+        return f if f.is_file() else None
 
 
 class VoiceSite:
@@ -1437,6 +1480,7 @@ MAX_PKG = 64 * 1024 * 1024
 DFMEA_API = {"GET": {"/api/version", "/api/projects", "/api/dictionary", "/api/state", "/api/history", "/api/apply"},
              "POST": {"/api/dfmea", "/api/link/confirm", "/api/apply/spec", "/api/apply/alm", "/api/alm/sync", "/api/impact"}}
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+SAFETY_KINDS = ("SG", "SA")            # 안전 분석이 읽고 쓰는 ECU ALM 기록: 안전 목표 · 고장 분석
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
 STAGE_PREFIX_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6]|SUP|MAN)")   # 항목 ID 앞부분의 ASPICE 단계 (단계 색)
 
@@ -1614,6 +1658,7 @@ class Handler(SimpleHTTPRequestHandler):
     aod: AodSite
     aic: AicSite
     diag: DiagSite
+    safety: SafetySite
     voice: VoiceSite
     meet: MeetManager
     dfmea: DfmeaManager
@@ -1831,6 +1876,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not PROJECT_RE.match(iid):
                 return self._json({"error": "항목 ID 형식이 아닙니다"}, 400)
             return self._alm_forward("GET", "/api/item/" + quote(iid), cookie, project, timeout=30)
+        if path == "/alm/safety":    # 안전 분석: 그 프로젝트에 이미 있는 안전 목표(SG) · 고장 분석(SA) 기록의 목록만
+            return self._alm_safety(cookie, project)
         if path == "/alm/diag":      # AI 비서: ECU ALM 이 받은 진단 임계 결과 (SYS.3 > 진단)
             return self._alm_forward("GET", "/api/diag", cookie, project, timeout=60)
         if path == "/alm/widgets":
@@ -1927,7 +1974,45 @@ class Handler(SimpleHTTPRequestHandler):
                                      json.dumps(out).encode("utf-8"))
         return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
 
+    def _alm_safety(self, cookie: str, project: str):
+        try:
+            code, out = alm_call(self._alm_base(), "GET", "/api/sup", cookie, project)
+            if code != 200:
+                return self._json({"error": alm_error(code, out)}, code)
+            rows = json.loads(out.decode("utf-8")).get("records") or []
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        return self._json({"records": [{k: r.get(k, "") for k in ("id", "kind", "title", "status")} for r in rows if r.get("kind") in SAFETY_KINDS]})
+
+    def _alm_safety_save(self, query: str):
+        """안전 분석이 안전 목표 · 고장 분석 기록 하나를 ECU ALM 에 넣거나 고침. 다른 종류의 기록은 받지 않음.
+        누가 했는지와 권한은 ECU ALM 이 로그인으로 확인하고, 이력도 거기에 남음."""
+        if not self._same_site() or self.headers.get("X-Safety-ALM") != "1":
+            return self._json({"error": "안전 분석 화면에서 온 요청만 받습니다"}, 403)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if not PROJECT_RE.match(project):                   # 어느 프로젝트인지 반드시 밝혀야 함
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        raw = self._body(64 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            d = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        kind, rid = (d.get("kind"), d.get("id") or "") if isinstance(d, dict) else ("", "")
+        if kind not in SAFETY_KINDS or not isinstance(d.get("title"), str) or not isinstance(d.get("fields"), dict) or not isinstance(d.get("items"), list):
+            return self._json({"error": "안전 목표(SG) · 고장 분석(SA) 기록만 받습니다"}, 400)
+        if rid and not (isinstance(rid, str) and re.fullmatch(kind + r"-\d{1,6}", rid)):
+            return self._json({"error": "기록 ID 형식이 아닙니다"}, 400)
+        body = {k: d[k] for k in ("title", "fields", "items")} | ({"id": rid} if rid else {"kind": kind})
+        return self._alm_forward("POST", "/api/sup/" + ("update" if rid else "create"), alm_cookie(self.headers.get("Cookie", "")), project,
+                                 json.dumps(body, ensure_ascii=False).encode("utf-8"))
+
     def _alm_post(self, path: str, query: str):
+        if path == "/alm/safety/save":
+            return self._alm_safety_save(query)
         # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
@@ -2010,7 +2095,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
         if path.startswith("/dfmea/"):
             return self._dfmea("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -2029,6 +2114,13 @@ class Handler(SimpleHTTPRequestHandler):
             f = self.diag.file(path)
             if not f:
                 return self._json({"error": "진단 임계 툴을 찾지 못했습니다. 받기(Update.bat)로 diaginfo 를 받거나 폴더를 지정하세요."}, 404)
+            return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
+        if path == "/safety":
+            self.send_response(301); self.send_header("Location", "/safety/"); self.end_headers(); return None
+        if path.startswith("/safety/"):
+            f = self.safety.file(path)
+            if not f:
+                return self._json({"error": "안전 분석을 찾지 못했습니다. 받기(Update.bat)로 safety-analysis 를 받거나 폴더를 지정하세요."}, 404)
             return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
         if path == "/voice":
             self.send_response(301); self.send_header("Location", "/voice/"); self.end_headers(); return None
@@ -2052,6 +2144,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.status())
         if path == "/api/diag/status":
             return self._json(self.diag.status())
+        if path == "/api/safety/status":
+            return self._json(self.safety.status())
         if path == "/api/voice/status":
             return self._json(self.voice.status())
         if path == "/api/meet/status":
@@ -2084,7 +2178,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
             return self._dfmea("POST", u.path, u.query)
-        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag")):
+        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)
@@ -2127,6 +2221,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
         if path == "/api/diag/config":
             return self._json(self.diag.set_dir(str(data.get("diag_dir", ""))))
+        if path == "/api/safety/config":
+            return self._json(self.safety.set_dir(str(data.get("safety_dir", ""))))
         if path == "/api/voice/config":
             return self._json(self.voice.set_dir(str(data.get("voice_dir", ""))))
         if path == "/api/meet/start":
@@ -2166,6 +2262,7 @@ def main() -> None:
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
     ap.add_argument("--diag-dir", help="진단 임계 툴(diaginfo) 저장소 폴더")
+    ap.add_argument("--safety-dir", help="안전 분석(safety-analysis) 저장소 폴더")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
     ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
@@ -2182,6 +2279,7 @@ def main() -> None:
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))
+    Handler.safety = SafetySite(find_safety_dir(args.safety_dir))
     Handler.voice = VoiceSite(find_voice_dir(args.voice_dir))
     meet = Handler.meet = MeetManager(find_meet_dir(args.meet_dir), args.meet_port, args.port)
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
@@ -2200,6 +2298,7 @@ def main() -> None:
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     print(f"진단 임계 툴 폴더: {Handler.diag.diag_dir or '찾지 못함 (diaginfo)'}")
+    print(f"안전 분석 폴더: {Handler.safety.safety_dir or '찾지 못함 (safety-analysis)'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")

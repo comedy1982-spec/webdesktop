@@ -1069,6 +1069,9 @@ const APPS = {
   // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
   diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag,
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
+  // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
+  safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety,
+            glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M5.6 7.9l1.8 1.8 3.2-3.5"/></svg>` },
   // 음성 기록 (voice-history 저장소, 런처의 /voice/): 말하면 받아써서 대화 이력으로 저장
   voice: { name: "음성 기록", color: "#c2410c", w: 460, h: 760, mount: mountVoice,
            glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5"/><path d="M3.3 7.6a4.7 4.7 0 0 0 9.4 0M8 12.3v2"/></svg>` },
@@ -1753,6 +1756,7 @@ function mountAlm(root, opts) {
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
        op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · 진단 임계 web/diagops.js).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
+   - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.pushed (ECU ALM 새로 고침)
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -1805,7 +1809,7 @@ const Theme = {
 };
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], dfmea: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   asks: new Map(),              // rid -> AI 비서가 툴 창에 묻고 기다리는 답 { pid, done }
   waiting: new Set(),           // 창이 준비되기를 기다리는 것 { pid, done }
   aiReady: null,
@@ -1900,6 +1904,19 @@ const Bridge = {
     this.pending[st.kind] = [];
     q.forEach(m => this.post(st, m));
   },
+  // ECU ALM 이 다른 프로젝트를 보고 있으면 그 항목이 없으므로 프로젝트를 바꿔서 엶. ECU ALM 창이 열려 있으면 먼저 물어봄 (쓰던 내용이 있을 수 있음)
+  async openAlmIn(project, itemId) {
+    const msg = { type: "alm.open", id: itemId };
+    let s = null;
+    try { s = await (await fetch("/alm/status", { cache: "no-store" })).json(); } catch {}
+    const has = s && (s.projects || []).some(p => p.id === project);
+    if (!has || s.current === project) return this.send("alm", msg);      // 꺼져 있거나 그 프로젝트가 없으면 ECU ALM 이 스스로 안내함
+    const open = [...this.frames.values()].filter(x => x.kind === "alm");
+    if (open.length && !confirm(`ECU ALM 은 지금 ${s.current} 프로젝트입니다. ${project} 로 바꿔서 ${itemId} 을(를) 열까요?\nECU ALM 창을 다시 불러오므로 저장하지 않은 내용은 사라집니다.`)) return false;
+    document.cookie = `ecualm_proj=${encodeURIComponent(project)}; SameSite=Strict; Path=/; Max-Age=31536000`;      // ECU ALM 이 프로젝트를 바꿀 때 쓰는 쿠키와 같음
+    open.forEach(x => { x.ready = false; x.frame.src = x.frame.src; });
+    return this.send("alm", msg);
+  },
   handle(st, d) {
     const id = v => typeof v === "string" && BRIDGE_ID.test(v);
     // 창 안의 화면이 알려 준 제목과 단계 색: ECU ALM(과 그 창들) alm.title, AllInOneDesign aod.title, AllInOneCode aic.title
@@ -1911,6 +1928,12 @@ const Bridge = {
     if (d.type === "wd.answer" && typeof d.rid === "string") return this.answer(st, d);
     if (st.kind === "diag" && d.type === "diag.changed") return DiagLink.changed(st, d);
     if (st.kind === "diag" && d.type === "diag.pull") return DiagLink.pull(st);
+    if (st.kind === "safety") {                        // 안전 분석: 요구사항 ID 를 누르면 ECU ALM 에서 열고, 보낸 뒤에는 열린 ECU ALM 창을 새로 고침
+      if (d.type === "safety.ready") return this.ready(st);
+      if (d.type === "safety.open-alm" && id(d.id) && id(d.project)) return this.openAlmIn(d.project, d.id);
+      if (d.type === "safety.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+      return;
+    }
     if (st.kind === "diag" || st.kind === "dfmea") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
     if (st.kind === "aod") {
       if (d.type === "aod.ready") return this.ready(st, d.ask);
@@ -2235,6 +2258,44 @@ function mountDiag(root, opts = {}) {
     try {
       const r = await fetch("/api/diag/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
         body: JSON.stringify({ diag_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; Bridge.detach(opts.pid); };
+}
+
+// 안전 분석: 런처가 /safety/ 로 주는 화면(안전 목표 워크시트 · 차량 3D)을 창 안에. 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
+function mountSafety(root, opts = {}) {
+  let alive = true;
+  const app = APPS.safety, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">safety-analysis 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\safety-analysis" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+    Bridge.attach(opts.pid, "safety", root.querySelector("iframe"), location.origin);
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/safety/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "안전 분석 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/safety/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ safety_dir: dir.value }) }).then(r => r.json());
       if (!r.ok) { st.textContent = r.error; return; }
       show(r.url);
     } catch { st.textContent = "런처에 연결할 수 없음"; }
@@ -5123,7 +5184,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["진단 임계값", "진단 임계"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
@@ -7554,8 +7615,8 @@ Object.entries(APPS).forEach(([id, a]) => {
    - 오른쪽 위 앱 모음: 모든 앱 */
 const Home = {
   KEY: "webdesktop.home.pins",
-  DEFAULT: ["alm", "aod", "aic", "dfmea", "diag", "assistant", "aspice", "meet", "voice", "browser"],
-  MAX: 10,
+  DEFAULT: ["alm", "aod", "aic", "dfmea", "diag", "safety", "assistant", "aspice", "meet", "voice", "browser"],
+  MAX: 11,
   el: document.getElementById("home"),
   // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀
   color(id) {
