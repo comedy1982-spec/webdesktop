@@ -104,7 +104,7 @@ class SafetyTest(unittest.TestCase):
 
     def test_the_desktop_has_the_window(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for part in ('safety: { name: "안전 분석"', "function mountSafety(", "/api/safety/status", '"safety.open-alm"', "openAlmIn(project, itemId)"):
+        for part in ('safety: { name: "안전 분석"', "function mountSafety(", "/api/safety/status", '"safety.open-alm"', "openAlmIn(project, itemId)", '"safety.open-design"'):
             self.assertIn(part, html)
 
 
