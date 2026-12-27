@@ -4952,7 +4952,7 @@ function asstDiagSwap(next, had) {
 }
 function asstStray(text, known, calc = []) {
   const all = known.user.concat(known.tool.map(t => t.text), known.said || []), nums = new Set(all.flatMap(asstNums)), out = [];
-  for (const id of asstIds(text)) if (!asstSeen(id, known)) out.push(id);
+  for (const id of asstIds(text)) if (!asstSeen(id, known) && !(/-[A-Za-z]+$/.test(id) && all.some(t => t.toLowerCase().includes(id.toLowerCase() + "-")))) out.push(id);       // "SWE1-SAFE 항목" 처럼 ID 의 앞부분만 적은 것은 됨
   const qty = known.user.flatMap(asstQtys).filter(q => q.u), done = asstCalcs(text, calc, nums);
   for (const v of new Set(String(text).match(ASST_VALUES) || [])) {
     const n = v.match(/\d+(?:\.(\d+))?/), x = Number(n[0]), tol = 0.5 * 10 ** -(n[1] || "").length + 1e-9, unit = v.slice(n[0].length).trim();

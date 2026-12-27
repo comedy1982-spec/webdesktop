@@ -99,6 +99,11 @@ class Fake(BaseHTTPRequestHandler):
     def _do(self):
         n = int(self.headers.get("Content-Length") or 0)
         Fake.seen.append((self.command, self.path, {k.lower(): v for k, v in self.headers.items()}, json.loads(self.rfile.read(n) or b"null")))
+        if self.path.startswith("/api/export/") or self.path.endswith("/xlsx") or self.path == "/api/plan/docx":      # ECU ALM · SW DFMEA 의 내보내기
+            b, kind, name = {"docx": (b"PKword", "x", "SWE1_PAM40.docx"), "pdf": (b"<html>", "x", "a.pdf"), "xlsx": (b"PKexcel", "x", Fake.name), "dfmea": ("행".encode(), "text/csv; charset=utf-8", "d.csv")}[next(k for k in ("docx", "pdf", "xlsx", "dfmea") if k in self.path)]
+            self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Disposition", f"attachment; filename={name}"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path.startswith("/api/sends") and Fake.old:
+            self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
         code, out = (409, {"error": "그 사이에 바뀜"}) if self.path.startswith("/api/dfmea") else (200, {"ok": True, "user": {"username": "a"}, "enabled": True})
         b = json.dumps(out).encode()
         self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -125,7 +130,7 @@ class LauncherToolPathsTest(unittest.TestCase):
             s.shutdown(); s.server_close()
 
     def setUp(self):
-        Fake.seen.clear(); type(self).on = True
+        Fake.seen.clear(); Fake.old = False; Fake.name = "SWE1_items.xlsx"; type(self).on = True
 
     def req(self, method, path, headers=None, body=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -141,8 +146,8 @@ class LauncherToolPathsTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/dfmea/api/dfmea?project=OPU", body={"id": "D-1", "o": 3, "expect_rev": 2}), (409, {"error": "그 사이에 바뀜"}))
         self.assertEqual(Fake.seen[-1][3], {"id": "D-1", "o": 3, "expect_rev": 2})
         Fake.seen.clear()
-        for m, p in (("POST", "/dfmea/api/feedback/decide"), ("POST", "/dfmea/api/dfmea/delete"), ("POST", "/dfmea/api/settings"), ("POST", "/dfmea/api/shutdown"), ("GET", "/dfmea/api/apply.zip"), ("GET", "/dfmea/"), ("GET", "/dfmea/api/dfmea")):
-            self.assertEqual(self.req(m, p, body={} if m == "POST" else None)[0], 404, p)            # 결정 · 지우기 · 설정은 그 창에서 사람이
+        for m, p in (("POST", "/dfmea/api/feedback/decide"), ("POST", "/dfmea/api/test/delete"), ("POST", "/dfmea/api/settings"), ("POST", "/dfmea/api/shutdown"), ("GET", "/dfmea/api/apply.zip"), ("GET", "/dfmea/"), ("GET", "/dfmea/api/dfmea")):
+            self.assertEqual(self.req(m, p, body={} if m == "POST" else None)[0], 404, p)            # 결정 · 시험 지우기 · 설정은 그 창에서 사람이
         self.assertEqual(self.req("GET", "/dfmea/api/state", {"X-Web-Desktop": ""})[0], 403)
         self.assertEqual(self.req("GET", "/dfmea/api/state", {"Origin": "https://evil.example"})[0], 403)
         self.assertEqual(self.req("GET", "/dfmea/api/state", {"Host": "evil.example"})[0], 403)
@@ -150,6 +155,61 @@ class LauncherToolPathsTest(unittest.TestCase):
         self.assertEqual(Fake.seen, [])
         type(self).on = False
         self.assertEqual(self.req("GET", "/dfmea/api/state")[0], 503)
+
+    def raw(self, path, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", path, headers={"Host": f"localhost:{self.port}", "Cookie": "ecualm_sid=ok", "X-Web-Desktop": "1", **(headers or {})})
+        r = c.getresponse(); data = r.read(); c.close()
+        return r.status, r.headers.get("Content-Type"), data
+
+    def test_rows_are_deleted_and_put_back(self):
+        for p in ("delete", "restore"):
+            self.req("POST", f"/dfmea/api/dfmea/{p}?project=OPU", body={"id": "D-1", "expect_rev": 2})
+            self.assertEqual((Fake.seen[-1][1], Fake.seen[-1][3]), (f"/api/dfmea/{p}?project=OPU", {"id": "D-1", "expect_rev": 2}))
+        self.assertEqual(self.raw("/dfmea/api/export/dfmea?project=OPU"), (200, "text/csv; charset=utf-8", "행".encode()))
+
+    def test_files_come_from_ecu_alm(self):
+        code, kind, data = self.raw("/alm/file?doc=stage&format=word&stage=SWE1&project=DADU")
+        self.assertEqual((code, data, "wordprocessingml" in kind), (200, b"PKword", True))
+        self.assertEqual((Fake.seen[-1][1], Fake.seen[-1][2].get("x-project"), Fake.seen[-1][2].get("cookie")), ("/api/export/docx/SWE1?mode=pam", "DADU", "ecualm_sid=ok"))
+        self.assertEqual(self.raw("/alm/file?doc=items&format=excel&stage=SWE1&project=DADU")[2], b"PKexcel")
+        self.assertEqual(Fake.seen[-1][1], "/api/export/xlsx?stage=SWE1")
+        self.assertEqual(self.raw("/alm/file?doc=evidence&format=excel&project=DADU")[0], 200)
+        self.assertEqual(self.raw("/alm/file?doc=stage&format=pdf&stage=SWE1&project=DADU")[0], 502)      # PDF 가 아닌 것이 오면 파일로 주지 않음
+        Fake.name = "alm_export.xlsx"                                                                      # 단계를 모르는 예전 ECU ALM 은 전체를 줌
+        code, _, data = self.raw("/alm/file?doc=items&format=excel&stage=SWE1&project=DADU")
+        self.assertEqual(code, 404); self.assertIn("업데이트", data.decode())
+        Fake.seen.clear()
+        for q in ("doc=stage&format=word", "doc=stage&format=word&stage=../x", "doc=rtm&format=pdf", "doc=x&format=word", "doc=stage&format=word&stage=SWE1&project=../x"):
+            self.assertEqual(self.raw("/alm/file?" + q)[0], 400, q)
+        self.assertEqual(self.raw("/alm/file?doc=rtm&format=excel", {"X-Web-Desktop": ""})[0], 403)
+        self.assertEqual(self.raw("/aic/alm/file?doc=rtm&format=excel")[0], 404)
+        self.assertEqual(Fake.seen, [])
+
+    def test_a_send_is_undone_only_as_it_was_shown(self):
+        self.assertEqual(self.req("GET", "/alm/sends?project=DADU")[0], 200)
+        self.assertEqual(self.req("POST", "/alm/sends/undo?project=DADU", body={"id": "hwpkg-005-CR-1", "expect": "m"})[0], 200)
+        self.assertEqual((Fake.seen[-1][1], Fake.seen[-1][3]), ("/api/sends/undo", {"id": "hwpkg-005-CR-1"}))       # apply 가 없으면 보기만
+        self.req("POST", "/alm/sends/undo?project=DADU", body={"id": "hwpkg-005-CR-1", "apply": True, "expect": "m"})
+        self.assertEqual(Fake.seen[-1][3], {"id": "hwpkg-005-CR-1", "apply": True, "expect": "m"})
+        Fake.seen.clear()
+        for body, q in (({"id": "a", "apply": True}, "?project=DADU"), ({"id": "../x"}, "?project=DADU"), ({"id": "a"}, "")):
+            self.assertEqual(self.req("POST", "/alm/sends/undo" + q, body=body)[0], 400, body)
+        self.assertEqual(self.req("POST", "/alm/sends/undo?project=DADU", {"X-Web-Desktop": ""}, {"id": "a"})[0], 403)
+        for m, p in (("GET", "/aic/alm/sends"), ("POST", "/aic/alm/sends/undo")):
+            self.assertEqual(self.req(m, p, body={} if m == "POST" else None)[0], 404, p)
+        self.assertEqual(Fake.seen, [])
+        h = self.srv.RequestHandlerClass.func; up = h.alm.port; h.alm.port = 1
+        try:                                                                                               # ECU ALM 이 꺼져 있으면 바로 그렇게 답함
+            for m, p, b in (("GET", "/alm/sends?project=DADU", None), ("GET", "/alm/file?doc=rtm&format=excel&project=DADU", None), ("POST", "/alm/sends/undo?project=DADU", {"id": "a"})):
+                code, j = self.req(m, p, body=b)
+                self.assertEqual(code, 502, p); self.assertIn("닿지 않습니다", j["error"])
+        finally:
+            h.alm.port = up
+        self.assertEqual(Fake.seen, [])
+        Fake.old = True
+        code, j = self.req("GET", "/alm/sends?project=DADU")
+        self.assertEqual(code, 404); self.assertIn("업데이트", j["error"])
 
     def test_alm_item_and_diagnostics(self):
         self.assertEqual(self.req("GET", "/alm/item?id=SWE3-0001&project=DADU")[0], 200)
