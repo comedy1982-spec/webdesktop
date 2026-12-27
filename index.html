@@ -1758,7 +1758,7 @@ function mountAlm(root, opts) {
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
        op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · 진단 임계 web/diagops.js).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
-   - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.pushed (ECU ALM 새로 고침)
+   - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.open-design {target} (AllInOneDesign 의 그 부품, aod.goto 와 같은 형식) · safety.pushed (ECU ALM 새로 고침)
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -1933,6 +1933,10 @@ const Bridge = {
     if (st.kind === "safety") {                        // 안전 분석: 요구사항 ID 를 누르면 ECU ALM 에서 열고, 보낸 뒤에는 열린 ECU ALM 창을 새로 고침
       if (d.type === "safety.ready") return this.ready(st);
       if (d.type === "safety.open-alm" && id(d.id) && id(d.project)) return this.openAlmIn(d.project, d.id);
+      if (d.type === "safety.open-design") {
+        const target = bridgeTarget("aod", d.target);
+        return target ? this.send("aod", { type: "aod.goto", target }) : undefined;
+      }
       if (d.type === "safety.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
       return;
     }

@@ -112,6 +112,7 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 ## 안전 분석
 
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.
+- 차량 3D 의 DADU 상세보기에서 부품을 고르면 AllInOneDesign 의 PCB · 회로도와 ECU ALM 의 그 블록으로 이동합니다.
 - 요구사항 ID 를 누르면 ECU ALM 창에서 그 항목이 열립니다. **ALM 내보내기**에서 바뀔 내용을 먼저 보고, 로그인한 계정으로 안전 목표(SG)와 고장 분석(SA) 기록을 ECU ALM 에 넣습니다. 승인된 기록과 요구사항은 바꾸지 않습니다.
 - 런처가 `/safety/` 로 화면(`web/`)을 줍니다. 서버가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\safety-analysis` 로 받고, 다른 폴더면 `--safety-dir` 이나 창에서 지정합니다.
 - 이 저장소(webdesktop)는 공개이므로 분석 데이터는 여기에 넣지 않습니다.
