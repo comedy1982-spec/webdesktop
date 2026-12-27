@@ -1587,7 +1587,7 @@ def ai_backend() -> dict:
     s = llm_settings()
     ok = s["provider"] == "anthropic" and bool(s["api_key"])
     return {"backend": "anthropic" if ok else "", "key": ok, "model": "api.anthropic.com" if ok else "",
-            "error": "" if ok else "웹 데스크톱의 AI 연결(ASPICE 총괄 → AI 연결)에서 Claude API 키를 넣으세요."}
+            "error": "" if ok else "웹 데스크톱의 AI 연결 창에서 Claude API 키를 넣으세요."}
 
 
 def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:

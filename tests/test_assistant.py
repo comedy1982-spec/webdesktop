@@ -491,8 +491,8 @@ class AssistantCoreTest(unittest.TestCase):
     def test_not_connected_leads_to_the_settings(self):
         self.assertIn("data-aiset>AI 연결 열기</button>", HTML)
         self.assertIn('closest("[data-aiset]")) openAiSetup()', HTML)
-        self.assertIn("""querySelector('.tabs button[data-tab="ai"]')""", HTML)
-        self.assertIn('["ai", "AI 연결"]', HTML)
+        self.assertIn('had ? WM.focus(had.pid) : WM.open("aiset")', HTML)
+        self.assertIn('aiset:    { name: "AI 연결"', HTML)
         self.assertNotIn("설정한 뒤 다시 열어 주세요", HTML)
 
     def test_page_wiring(self):
