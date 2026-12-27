@@ -102,6 +102,21 @@ class SafetyTest(unittest.TestCase):
         self.assertEqual(self.req("GET", "/aic/alm/safety")[0], 404)
         self.assertEqual(Alm.seen, [])
 
+    def test_sends_all_records_at_once(self):
+        rec = {"kind": "SG", "title": "[X SG-01] a", "fields": {}, "items": []}
+        P = "/alm/safety/import?project=DADU"
+        self.assertEqual(self.req("POST", P, {"records": [{**rec, "status": "approved", "tag": "[X SG-01]"}]})[0], 200)
+        self.assertEqual(self.req("POST", P, {"records": [rec], "apply": True, "expect": "m1"}, X_Safety_ALM="", X_Web_Desktop="1")[0], 200)
+        self.assertEqual(Alm.seen, [("POST", "/api/safety/import", "DADU", {"records": [rec]}), ("POST", "/api/safety/import", "DADU", {"records": [rec], "apply": True, "expect": "m1"})])
+        Alm.seen.clear()
+        for bad in ({"records": []}, {"records": [{**rec, "kind": "PR"}]}, {"records": [rec, 3]}, {"records": [rec], "apply": True}, [rec], "x"):
+            self.assertEqual(self.req("POST", P, bad)[0], 400, bad)
+        self.assertEqual(self.req("POST", "/alm/safety/import", {"records": [rec]})[0], 400)       # the project has to be named
+        self.assertEqual(self.req("POST", P, {"records": [rec]}, X_Safety_ALM="")[0], 403)
+        self.assertEqual(self.req("POST", P, {"records": [rec]}, Origin="http://evil.example")[0], 403)
+        self.assertEqual(self.req("POST", "/aic" + P, {"records": [rec]})[0], 404)
+        self.assertEqual(Alm.seen, [])
+
     def test_the_desktop_has_the_window(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for part in ('safety: { name: "안전 분석"', "function mountSafety(", "/api/safety/status", '"safety.open-alm"', "openAlmIn(project, itemId)", '"safety.open-design"'):
