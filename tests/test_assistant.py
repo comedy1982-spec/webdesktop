@@ -276,7 +276,27 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
     eq("design_error", (await design([K("add C 1uF", "erc"), '{"final":"x"}'], { pick: g => g.map(() => "error") })).reads.length);
     eq("design_limit", (await design([K("erc", "erc"), K("erc"), '{"final":"x"}'], { max: 2 })).seen.at(-1)); }
 
+  // ---- 셈한 값: 식의 수가 근거에 있고 셈이 맞을 때만 찾은 값. 지어낸 값은 그대로 잡음
+  { const K = (nums, user = "") => asstKnown([{ role: "user", content: user }, { role: "user", kind: "tool", source: "s", content: "[도구 결과] " + JSON.stringify(nums) }]), c = (text, nums, calc = [], user = "") => asstStray(text, K(nums, user), calc);
+    eq("calc_yes", {
+      chain: c("8회 × 100 ms = 800 ms, 여기에 반응 100 ms → 800 + 100 = 900 ms", [8, 100]), sum: c("5 × 100 + 100 = 600 ms", [5, 100]), after: c("6회 × 0.1 ms = 0.6 ms 에서 12회 × 0.1 ms = 1.2 ms 로", [6, 0.1, 12]),
+      square: c("21.5² × 2 mΩ = 0.92 W", [21.5, 2]), root: c("60 × √2 = 84.9 A", [60]), listed: c("확정까지 900 ms", [8, 100], ["8회 × 100 ms = 800 ms", "800 ms + 100 ms = 900 ms"]), pct: c("승인률 6.9 %", [12, 173], ["12 ÷ 173 = 6.9 %"]),
+      tol: c("9.5 kΩ ~ 10.5 kΩ", { r: "10kΩ", tol: "5%" }, ["10 kΩ × (1 − 5 %) = 9.5 kΩ", "10 kΩ × (1 + 5 %) = 10.5 kΩ"]), unit: c("0.5 s", { ms: 500 }, ["500 ms = 0.5 s"]), ap: c("AP: H 0 · M 2", { ap: { H: 0, M: 2 } }), prefix: c("SWE1-SAFE 항목 가운데", { id: "SWE1-SAFE-0049" }) });
+    eq("calc_no", { made: c("응답은 437 ms", [8, 100]), wrong: c("8회 × 100 ms = 850 ms", [8, 100]), unknown: c("7회 × 100 ms = 700 ms", [8, 100]), listed: c("437 ms", [8, 100], ["400 + 37 = 437 ms"]), unit: c("0.6 s", { ms: 500 }, ["500 ms = 0.6 s"]), dim: c("5 V", { ms: 5000 }, ["5000 ms = 5 V"]), name: c("임계 = 4.2 V", [3]), id: c("SWE1-SAFE-9999", { id: "SWE1-SAFE-0049" }) });
+    eq("calc_shown", asstShown("확정까지 900 ms, 8회 × 100 ms = 800 ms", K([8, 100]), ["8회 × 100 ms = 800 ms", "800 ms + 100 ms = 900 ms"])); }
+  // ---- 짧은 답
+  eq("fold", { short: asstFold("네.\n두 줄", "", "맞아?"), more: asstFold("바꿨습니다.", "근거\n- 원인: 쓰기 실패 무시\n주의: ECU ALM 에는 보내지 않았습니다", "바꿔줘"),
+    long: asstFold("3개입니다.\n- a\n- b\n- c\n\n까닭\n- 하나\n- 둘\n- 셋\n- 넷은 [TBD] 입니다\n\n더 볼 것", "", "뭐야"), asked: asstFold("표\n\n|a|\n|-|\n" + "|1|\n".repeat(12), "", "표로 보여줘").more });
+  eq("parse_more", asstParse('{"final":"답","more":" 자세히 ","calc":["1 + 1 = 2", 3]}'));
+  // 근거 없는 값이 있으면 한 번만 되묻고, 다시 받지 못하면 앞의 답을 그대로 씀
+  { const re = async script => { const ev = [], seen = []; const s = [...script], convo = await asstRun({ history: [{ role: "user", content: "8회 100 ms 면 얼마야" }], ask: async (_, m) => { seen.push(m.at(-1).content); if (!s.length) throw new Error("끊김"); return s.shift(); }, exec: async () => ({}), confirm: async () => true, on: e => ev.push(e) });
+      const f = ev.at(-1); return { text: f.text, unsure: f.unsure, calc: f.calc, asked: seen.filter(x => x.startsWith("[확인]")).length, left: convo.filter(m => /^\[확인\]/.test(m.content)).length, says: convo.filter(m => m.role === "assistant").length }; };
+    eq("recheck", [await re(['{"final":"800 ms 입니다"}', '{"final":"800 ms 입니다","calc":["8회 × 100 ms = 800 ms"]}']), await re(['{"final":"437 ms 입니다"}', '{"final":"437 ms 입니다"}']), await re(['{"final":"437 ms 입니다"}'])]); }
+  // ---- 파일: 되는 짝만
+  eq("file", [asstCheck("alm.file", { doc: "stage", format: "word", stage: "SWE1" }), asstCheck("alm.file", { doc: "stage", format: "word" }), asstCheck("alm.file", { doc: "rtm", format: "pdf" }), asstCheck("alm.file", { doc: "verify_plan", format: "pdf", stage: "SWE1" }), asstCheck("alm.file", { doc: "items", format: "excel" })].map(x => x.length));
+
   // ---- 답 그리기
+  eq("md_date", asstMd("12. 16. 에 보낸 것\n1. 가\n2. 1.5 V"));
   eq("md", { table: asstMd("결과\n\n| ID | 값 |\n|---|--:|\n| SWE3-0001 | <b>5</b> |\n| a\\|b |\n\n끝"), list: asstMd("- **가**: `x`\n  이어짐\n- 나\n\n2. 둘\n3. 셋"), code: asstMd("```\n<x> SWE3-0001\n```"), evil: asstMd('<img src=x onerror=1> SWE3-"onclick=1 "vbat.uv"', ["vbat.uv"]), plain: asstMd("한 줄\n둘째 줄"), pipe: asstMd("a | b 는 둘 중 하나"),
     links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }]) });
   process.stdout.write(JSON.stringify(out));
@@ -368,6 +388,27 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(p["value_tool"][1], ["SW DFMEA OPU · DFMEA-OPU-014"])   # 다른 툴에서 읽은 값은 그 출처가 카드에 보임
         self.assertEqual(p["text_ai"][1], ["AI 비서가 쓴 글 (확인하세요)"])
         self.assertEqual(self.o["stray"], ["SWE3-0002", "12 ms", "AP=H", "ASIL D"])       # 39.62 를 39.6 으로 줄인 것은 같은 값
+
+    def test_worked_out_values_are_checked_not_flagged(self):
+        self.assertEqual({k: v for k, v in self.o["calc_yes"].items() if v}, {})
+        self.assertEqual([k for k, v in self.o["calc_no"].items() if not v], [])                  # 지어낸 값 · 틀린 셈 · 근거 없는 수로 만든 식
+        self.assertEqual(self.o["calc_shown"], ["800 ms + 100 ms = 900 ms"])                      # 답에 이미 적힌 식은 되풀이하지 않음
+        good, made, cut = self.o["recheck"]
+        self.assertEqual(good, {"text": "800 ms 입니다", "unsure": [], "calc": ["8회 × 100 ms = 800 ms"], "asked": 1, "left": 0, "says": 1})
+        self.assertEqual((made["unsure"], made["asked"], made["left"]), (["437 ms"], 1, 0))       # 그래도 남으면 화면이 알림
+        self.assertEqual((cut["text"], cut["unsure"], cut["says"]), ("437 ms 입니다", ["437 ms"], 1))
+
+    def test_answers_are_short_and_warnings_stay_in_sight(self):
+        f = self.o["fold"]
+        self.assertEqual(f["short"], {"text": "네.\n두 줄"})
+        self.assertIn("보내지 않았습니다", f["more"]["text"]); self.assertNotIn("쓰기 실패", f["more"]["text"]); self.assertIn("쓰기 실패", f["more"]["more"])
+        self.assertIn("[TBD]", f["long"]["text"]); self.assertIn("더 볼 것", f["long"]["more"]); self.assertNotIn("까닭", f["long"]["text"])
+        self.assertIsNone(f.get("asked"))                                                         # 표를 달라고 했으면 접지 않음
+        self.assertEqual(self.o["parse_more"], {"final": "답", "more": "자세히", "calc": ["1 + 1 = 2"]})
+        self.assertTrue(self.o["md_date"].startswith("<p>12. 16. 에 보낸 것</p><ol"))
+
+    def test_only_files_that_can_be_made(self):
+        self.assertEqual(self.o["file"], [0, 1, 1, 1, 0])
 
     def test_sending_a_design_says_which_diagnostics_it_replaces(self):
         none, unread, first, same, swap = self.o["diag_swap"]

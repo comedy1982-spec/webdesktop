@@ -1489,9 +1489,21 @@ def assistant_log_list(user: str, limit: int = 200) -> dict:
 
 ALM_COOKIES = ("ecualm_sid", "ecualm_proj")
 MAX_PKG = 64 * 1024 * 1024
-# AI 비서가 SW DFMEA 에 쓸 수 있는 경로. 지우기 · 진행자의 결정(feedback/decide) · 설정은 넣지 않음: 그 창에서 사람이 함
-DFMEA_API = {"GET": {"/api/version", "/api/projects", "/api/dictionary", "/api/state", "/api/history", "/api/apply"},
-             "POST": {"/api/dfmea", "/api/link/confirm", "/api/apply/spec", "/api/apply/alm", "/api/alm/sync", "/api/impact"}}
+# AI 비서가 SW DFMEA 에 쓸 수 있는 경로. 행 지우기는 되살리기(restore)와 함께만. 시험 지우기 · 진행자의 결정(feedback/decide) · 설정은 넣지 않음: 그 창에서 사람이 함
+DFMEA_API = {"GET": {"/api/version", "/api/projects", "/api/dictionary", "/api/state", "/api/history", "/api/apply",
+                     "/api/export/dfmea", "/api/export/tests", "/api/export/links", "/api/export/status", "/api/export/evidence"},
+             "POST": {"/api/dfmea", "/api/dfmea/delete", "/api/dfmea/restore", "/api/link/confirm", "/api/apply/spec", "/api/apply/alm", "/api/alm/sync", "/api/impact"}}
+# AI 비서가 만들어 달라고 할 수 있는 ECU ALM 의 파일: (문서, 꼴) -> ECU ALM 의 내보내기 주소. {s} 는 단계
+ALM_FILES = {("stage", "word"): "/api/export/docx/{s}?mode=pam", ("stage", "pdf"): "/api/export/pdf/{s}?mode=pam",
+             ("hsis", "word"): "/api/export/docx/SYS3?mode=hsis", ("hsis", "pdf"): "/api/export/pdf/SYS3?mode=hsis",
+             ("verify_plan", "word"): "/api/export/docx/{s}?mode=plan", ("verify_plan", "pdf"): "/api/export/pdf/{s}?mode=plan",
+             ("verify_report", "word"): "/api/export/docx/{s}?mode=report", ("verify_report", "pdf"): "/api/export/pdf/{s}?mode=report",
+             ("schedule", "word"): "/api/plan/docx", ("schedule", "excel"): "/api/plan/xlsx", ("items", "excel"): "/api/export/xlsx",
+             ("rtm", "excel"): "/api/rtm/xlsx", ("compliance", "excel"): "/api/compliance/xlsx", ("evidence", "excel"): "/api/evidence/xlsx"}
+ALM_FILE_TYPES = {"word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"PK"), "pdf": ("application/pdf", b"%PDF"),
+                  "excel": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK")}
+ALM_FILE_STAGE_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6])$")
+ALM_OLD = "이 ECU ALM 에는 아직 없는 기능입니다. Update.bat 으로 ECU ALM 을 업데이트하세요."
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 SAFETY_KINDS = ("SG", "SA")            # 안전 분석이 읽고 쓰는 ECU ALM 기록: 안전 목표 · 고장 분석
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
@@ -1509,7 +1521,7 @@ def alm_cookie(header: str) -> str:
 
 
 def alm_call(base: str, method: str, path: str, cookie: str, project: str = "", body: bytes | None = None,
-             timeout: float = 60) -> tuple[int, bytes]:
+             timeout: float = 60, name: list | None = None) -> tuple[int, bytes]:
     headers = {"Accept": "application/json"}
     if cookie:
         headers["Cookie"] = cookie
@@ -1521,6 +1533,8 @@ def alm_call(base: str, method: str, path: str, cookie: str, project: str = "", 
     req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
+            if name is not None:              # 내려받는 파일이면 ECU ALM 이 붙인 이름도
+                name.append(r.headers.get("Content-Disposition") or "")
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -1893,6 +1907,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_safety(cookie, project)
         if path == "/alm/diag":      # AI 비서: ECU ALM 이 받은 진단 임계 결과 (SYS.3 > 진단)
             return self._alm_forward("GET", "/api/diag", cookie, project, timeout=60)
+        if path == "/alm/sends":     # AI 비서: 다른 툴이 ECU ALM 에 보낸 것과 되돌릴 수 있는지
+            return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
+        if path == "/alm/file":
+            return self._alm_file(q, cookie, project)
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -1937,14 +1955,67 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": f"ECU ALM 에 닿지 않습니다 ({_short(e, 200)})"}, 502)
         return self._json(out)
 
-    def _alm_forward(self, method: str, upstream: str, cookie: str, project: str = "", body: bytes | None = None, timeout: float = 60):
+    def _alm_file(self, q: dict, cookie: str, project: str):
+        """AI 비서가 사용자에게 줄 Word · PDF · Excel. ECU ALM 의 내보내기를 그대로 받아 넘김: 읽기만, 로그인한 사람의 권한으로."""
+        if self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        doc, fmt, stage = ((q.get(k) or [""])[0] for k in ("doc", "format", "stage"))
+        sub = ALM_FILES.get((doc, fmt))
+        if not sub or (stage and not ALM_FILE_STAGE_RE.match(stage)) or ("{s}" in sub and not stage):
+            return self._json({"error": "만들 수 없는 파일입니다"}, 400)
+        only = doc == "items" and stage
+        name: list = []
+        try:                                         # 큰 프로젝트의 Word · PDF 는 오래 걸림
+            code, out = alm_call(self._alm_base(), "GET", sub.replace("{s}", stage) + (f"?stage={stage}" if only else ""), cookie, project, timeout=300, name=name)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code == 404 or (code == 200 and only and stage not in name[0]):      # 예전 ECU ALM 은 단계를 몰라 전체를 줌
+            return self._json({"error": ALM_OLD}, 404)
+        if code != 200:
+            return self._json({"error": alm_error(code, out)}, code)
+        ctype, magic = ALM_FILE_TYPES[fmt]
+        if not out.startswith(magic):
+            return self._json({"error": "ECU-ALM 이 파일이 아닌 것을 보냈습니다"}, 502)
+        return self._raw(200, out, ctype)
+
+    def _alm_forward(self, method: str, upstream: str, cookie: str, project: str = "", body: bytes | None = None, timeout: float = 60, old: bool = False):
         try:
             code, out = alm_call(self._alm_base(), method, upstream, cookie, project, body, timeout=timeout)
         except Exception as e:  # noqa: BLE001
             return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code == 404 and old:                      # 이 길을 모르는 예전 ECU ALM
+            return self._json({"error": ALM_OLD}, 404)
         if code != 200:
             return self._json({"error": alm_error(code, out)}, code)
         return self._raw(200, out)
+
+    def _alm_undo_send(self, query: str):
+        """AI 비서가 ECU ALM 에 보낸 것 하나를 되돌림. apply 가 없으면 무엇이 되돌아가는지만 (승인 카드에 보일 것).
+        권한과 이력, 그 뒤에 바뀐 것을 지키는 일은 ECU ALM 이 함."""
+        if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if not PROJECT_RE.match(project):                   # 어느 프로젝트인지 반드시 밝혀야 함
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        raw = self._body(16 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            d = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        sid = d.get("id") if isinstance(d, dict) else None
+        if not isinstance(sid, str) or not PROJECT_RE.match(sid):
+            return self._json({"error": "보낸 기록의 ID 형식이 아닙니다"}, 400)
+        body: dict = {"id": sid}
+        if d.get("apply") is True:
+            mark = d.get("expect")
+            if not isinstance(mark, str) or not mark:       # 무엇을 승인했는지 없이는 되돌리지 않음
+                return self._json({"error": "되돌릴 내용을 먼저 확인해야 합니다"}, 400)
+            body.update(apply=True, expect=mark[:64])
+        return self._alm_forward("POST", "/api/sends/undo", alm_cookie(self.headers.get("Cookie", "")), project, json.dumps(body).encode("utf-8"), timeout=300, old=True)
 
     def _alm_agent_post(self, path: str, query: str):
         """AI 비서가 ECU ALM 의 에이전트에게 일을 맡기는 경로. 웹 데스크톱 화면(X-Web-Desktop)에서 온 것만 받음.
@@ -2026,6 +2097,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _alm_post(self, path: str, query: str):
         if path == "/alm/safety/save":
             return self._alm_safety_save(query)
+        if path == "/alm/sends/undo":
+            return self._alm_undo_send(query)
         # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
@@ -2086,7 +2159,7 @@ class Handler(SimpleHTTPRequestHandler):
                                      data=body, headers=headers, method=method)
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=120) as r:
-                return self._raw(200, r.read())
+                return self._raw(200, r.read(), r.headers.get("Content-Type") or "application/json; charset=utf-8") if api.startswith("/api/export/") else self._raw(200, r.read())
         except urllib.error.HTTPError as e:
             return self._raw(e.code, e.read())
         except (OSError, ValueError) as e:
@@ -2108,7 +2181,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
         if path.startswith("/dfmea/"):
             return self._dfmea("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -2191,7 +2264,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
             return self._dfmea("POST", u.path, u.query)
-        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety")):
+        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)
