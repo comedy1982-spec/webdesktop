@@ -1,4 +1,4 @@
-"""총괄(AI 비서가 다섯 툴을 움직이는 모습)과 AI 연결 창 테스트.
+"""총괄(AI 비서가 여섯 툴을 움직이는 모습)과 AI 연결 창 테스트.
 
 - index.html 의 CONDUCTOR-CORE 를 Node 로 따로 돌려, 비서가 알린 것이 그림에 그대로 옮겨지는지 확인
 - 예전 ASPICE 총괄에서 만든 내용이 보이고 내려받아지는지, 저장된 AI 연결이 그대로 이어지는지 확인
@@ -34,7 +34,7 @@ def between(a: str, b: str) -> str:
 CORE = between("/* ASSISTANT-CORE-BEGIN", "/* ASSISTANT-CORE-END */") + between("/* CONDUCTOR-CORE-BEGIN", "/* CONDUCTOR-CORE-END */")
 
 CASES = r"""
-const names = { aod: "AllInOneDesign", diag: "진단 임계", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA" }, out = {};
+const names = { aod: "AllInOneDesign", diag: "진단 임계", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA", safety: "안전 분석" }, out = {};
 const see = (evs, open) => condView(evs.reduce(condReduce, condStart("요청")), names, open);
 const pick = v => ({ cards: v.cards.map(c => [c.n, c.k, c.sub]), st: v.stations.map(x => x[2]), flows: v.flows, tone: v.tone, status: v.status, alm: v.tools.alm.line, diag: v.tools.diag.line, now: Object.entries(v.tools).filter(([, t]) => t.now).map(([k]) => k), nums: Object.fromEntries(Object.entries(v.tools).map(([k, t]) => [k, t.nums.map(m => m.n)])) });
 const plan = (...st) => ({ type: "plan", items: ["회로 읽기", "값 고치기", "보내기"].map((text, i) => ({ text, state: st[i] || "pending" })) });
@@ -93,9 +93,9 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual(w["cards"][2][1:], ["todo", "아직"])                    # 아직 하지 않은 일에는 툴을 적지 않음
         self.assertEqual(w["diag"], "승인: 회로로 진단 만들기")
         m = self.o["mid"]
-        self.assertEqual((m["flows"], m["nums"]["diag"], m["cards"][0][2]), (["", "", "done", "", ""], [1], "진단 임계 · 진단 13개"))
+        self.assertEqual((m["flows"], m["nums"]["diag"], m["cards"][0][2]), (["", "", "", "done", "", ""], [1], "진단 임계 · 진단 13개"))
         self.assertEqual(m["st"][2], "done")
-        self.assertEqual(self.o["sent"], ["", "", "done", "done", ""])
+        self.assertEqual(self.o["sent"], ["", "", "", "done", "done", ""])
         self.assertEqual(self.o["inner"]["alm"], "승인: 링크 추가")
         self.assertEqual((self.o["inner"]["tone"], self.o["inner"]["now"]), ("wait", ["alm"]))
 
@@ -103,7 +103,7 @@ class ConductorCore(unittest.TestCase):
         e = self.o["error"]
         self.assertEqual((e["tone"], e["status"], e["st"][3]), ("err", "여기서 멈췄습니다", "err"))
         self.assertEqual([c[1] for c in e["cards"]], ["done", "err", "off"])
-        self.assertEqual(e["flows"], ["", "", "done", "", ""])                  # 실패한 보내기는 오간 것이 아님
+        self.assertEqual(e["flows"], ["", "", "", "done", "", ""])                  # 실패한 보내기는 오간 것이 아님
         self.assertEqual(self.o["cut"], "off")                                  # 끝났는데 '하는 중'으로 남지 않음
 
     def test_a_request_without_a_plan(self):
@@ -113,7 +113,7 @@ class ConductorCore(unittest.TestCase):
 
     def test_flows_light_only_when_data_moved(self):
         last, update = self.o["opened"]
-        self.assertEqual((last[0], update[0]), ("", "done"))                    # 마지막 설계를 여는 것만으로는 ECU ALM 에서 온 것이 없음
+        self.assertEqual((last[1], update[1]), ("", "done"))                    # 마지막 설계를 여는 것만으로는 ECU ALM 에서 온 것이 없음
         self.assertEqual(self.o["unknown"], [])
         self.assertEqual(*self.o["agents"])
 
@@ -121,7 +121,7 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual(self.o["safe"], [False, False])
         self.assertEqual(self.o["fit"], ["가나다", True])
         self.assertEqual(self.o["slice"], [4, 5, 3])
-        self.assertEqual(self.o["sample"], ["wait", 5, ["done"]])
+        self.assertEqual(self.o["sample"], ["wait", 5, ["done", "now"]])
 
     def test_old_content_is_kept(self):
         old = self.o["old"]

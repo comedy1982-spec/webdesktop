@@ -28,7 +28,7 @@ AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같
   1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
 안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
   1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
-  ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/save 로 넣습니다.
+  ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/import 로 한 번에 넣습니다 (예전 ECU ALM 에는 /alm/safety/save 로 하나씩).
 음성 기록(voice-history 저장소)은 /voice/ 에서 제공합니다 (화면 파일만, Node 필요 없음).
   1) --voice-dir 옵션   2) 환경 변수 VOICE_DIR   3) launcher.json 의 voice_dir   4) 이 폴더 옆의 voice-history 폴더
 회의(meeting-app 저장소)는 Node.js 서버라서, 회의 창을 처음 열 때 런처가 http://localhost:8780 에 켭니다.
@@ -2094,7 +2094,39 @@ class Handler(SimpleHTTPRequestHandler):
         return self._alm_forward("POST", "/api/sup/" + ("update" if rid else "create"), alm_cookie(self.headers.get("Cookie", "")), project,
                                  json.dumps(body, ensure_ascii=False).encode("utf-8"))
 
+    def _alm_safety_import(self, query: str):
+        """안전 분석의 기록을 한 번에 ECU ALM 에 넣음. apply 가 없으면 무엇이 바뀌는지만 (승인 전에 보일 것).
+        안전 목표(SG) · 고장 분석(SA) 기록의 정해진 칸만 넘기고, 권한 · 이력 · 되돌리기는 ECU ALM 이 함."""
+        if not self._same_site() or (self.headers.get("X-Safety-ALM") != "1" and self.headers.get("X-Web-Desktop") != "1"):
+            return self._json({"error": "안전 분석이나 웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if not PROJECT_RE.match(project):                   # 어느 프로젝트인지 반드시 밝혀야 함
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        raw = self._body(1024 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            d = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        recs = d.get("records") if isinstance(d, dict) else None
+        if not isinstance(recs, list) or not recs or not all(
+                isinstance(r, dict) and r.get("kind") in SAFETY_KINDS and isinstance(r.get("title"), str) and isinstance(r.get("fields"), dict) and isinstance(r.get("items"), list) for r in recs):
+            return self._json({"error": "안전 목표(SG) · 고장 분석(SA) 기록만 받습니다"}, 400)
+        body: dict = {"records": [{k: r[k] for k in ("kind", "title", "fields", "items")} for r in recs]}
+        if d.get("apply") is True:
+            mark = d.get("expect")
+            if not isinstance(mark, str) or not mark:       # 무엇을 승인했는지 없이는 넣지 않음
+                return self._json({"error": "보낼 내용을 먼저 확인해야 합니다"}, 400)
+            body.update(apply=True, expect=mark[:64])
+        return self._alm_forward("POST", "/api/safety/import", alm_cookie(self.headers.get("Cookie", "")), project,
+                                 json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=120, old=True)
+
     def _alm_post(self, path: str, query: str):
+        if path == "/alm/safety/import":
+            return self._alm_safety_import(query)
         if path == "/alm/safety/save":
             return self._alm_safety_save(query)
         if path == "/alm/sends/undo":

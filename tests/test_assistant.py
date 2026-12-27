@@ -365,7 +365,7 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_every_tool_can_be_read_shown_and_told(self):
         o = self.o
-        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea"])
+        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety"])
         for name, read, view, act in o["agents"][1:]:
             self.assertTrue(read and view and act, name)
         self.assertEqual(o["described"], [])                                    # 도구마다 사람이 읽는 말이 있음
