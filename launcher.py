@@ -1369,6 +1369,19 @@ def retry_after(v) -> int | None:
         return None
 
 
+def llm_error_text(body: str) -> str:
+    """LLM 서버의 오류 본문에서 사람이 읽을 말만 꺼냄: {"error": {"message": …}} · {"error": …} · {"message": …} · {"detail": …}. 아니면 앞부분 그대로."""
+    try:
+        j = json.loads(body)
+        e = j.get("error", j) if isinstance(j, dict) else j
+        for x in ([e.get("message"), e.get("detail")] if isinstance(e, dict) else [e]):
+            if isinstance(x, str) and x.strip():
+                return " ".join(x.split())[:300]
+    except ValueError:
+        pass
+    return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
+
+
 def llm_chat(data: dict) -> dict:
     s = llm_settings()
     system = str(data.get("system") or "")
@@ -1401,7 +1414,7 @@ def llm_chat(data: dict) -> dict:
         with urllib.request.urlopen(req, timeout=180) as r:
             out = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:300]
+        detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
         # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
         return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
                 "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
