@@ -113,7 +113,29 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
   const t = asstTrim(c), again = asstTrim([...t, ...c.slice(3)]);
   eq("memory", { len: t.length, first: t[0].content, talks: asstKnown(again).user, tools: again.filter(m => m.kind === "tool").length, ends: again.at(-1).role });
 }
-eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 10 }, () => ({ role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }))]).map(m => [m.content.length > 2000, Object.keys(m).join()]));
+eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 14 }, () => [{ role: "assistant", content: "{}" }, { role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }]).flat()]).filter(m => m.role === "user").map(m => [m.content.length > 2000, Object.keys(m).join()]));
+eq("wire_group", asstWire([{ role: "user", content: "q" }, { role: "assistant", content: "{}" }, ...["a", "b", "c"].map(content => ({ role: "user", kind: "tool", source: "s", content }))]).map(m => [m.role, m.content.split("\n\n").length]));
+// 앞에서 읽어 답에 적은 ID 와 값은, 도구 결과가 대화에서 빠진 뒤에도 앞에서 읽은 것
+{
+  const read = [{ role: "user", content: "과열 행 알려줘" }, { role: "assistant", content: '{"tool":"dfmea.list"}' }, { role: "user", kind: "tool", source: "SW DFMEA", content: '[도구 결과] {"id":"DFMEA-7","t":6.14,"ref":"R45","d":"temp.hot"}' }];
+  const text = "DFMEA-7 은 6.14 mm, R45, temp.hot 이고 SWE1-404 와 9 mm 는 모름", ok = asstVouch(text, asstKnown(read)), later = asstKnown([{ role: "user", content: "x" }, { role: "assistant", content: JSON.stringify({ final: text }), ok }]);
+  eq("vouch", { ok, seen: ["DFMEA-7", "R45", "temp.hot", "SWE1-404"].map(x => asstSeen(x, later)), stray: asstStray("DFMEA-7 의 6.14 mm 와 SWE1-404, 9 mm", later), value: asstProve("diag.edit", { id: "temp.hot", field: "limit", value: 6.14 }, later).bad.length });
+}
+{
+  const k = asstKnown([{ role: "user", content: "R10 을 22Ω 으로, 확정은 6회" }, { role: "user", kind: "tool", source: "s", content: "넷 GATE: R12.1 U3.4, 0.1 ms, 500 ms, 1300 ms" }]), F = f => asstCheck("dfmea.update", asstParse(JSON.stringify({ tool: "dfmea.update", args: { id: "DFMEA-1", fields: f } })).args);
+  eq("tidy", [asstParse('{"tool":"diag.edit","args":{"id":"a.b","field":"ftti","value":"500"}}').args.value, asstParse('{"tool":"diag.edit","args":{"id":"a.b","field":"ftti","value":"자동"}}').args.value, asstParse('{"tool":"diag.edit","args":{"id":"a.b","field":"ftti","value":"500 ms"}}').args.value,
+    asstParse('{"tool":"dfmea.update","args":{"id":"DFMEA-1","fields":{"s":"7","fm":"12"}}}').args.fields, F({ s: "7" })]);
+  eq("part", [asstProve("aod.run", { console: "schematic", command: "value R12 22" }, k).bad, asstProve("aod.run", { console: "schematic", command: "value R1 22" }, k).bad.length, asstProve("aod.goto", { ref: "R12" }, k).bad]);
+  eq("worked", ["6회 × 0.1 ms = 0.6 ms", "1300 ms − 500 ms = 800 ms", "**6회 × 0.1 ms = 0.7 ms**", "여유는 800 ms", "6회 × 0.3 ms = 1.8 ms", "확정 6회 × 0.1 ms + 반응 500 ms = 500.6 ms", "1300 − 500 + 6 = 807 ms", "(1300 ms = 1.3 s)"].map(t => asstStray(t, k)));
+  { const K = t => asstKnown([{ role: "user", content: t }, { role: "user", kind: "tool", source: "s", content: "R45 10kΩ, C1 100nF, R46 1mΩ" }]), V = (t, command, was) => { const r = asstProve("aod.run", { console: "schematic", command }, K(t)); return r.bad.length ? "막음" : r.claims.map(c => asstSettle(c, { was })).map(x => x.bad ? "막음" : x.from.join(" | "))[0] || "그대로"; };
+    eq("part_calc", [V("R45 C1 둘다 2배로", "value R45 20k", 10000), V("R45 를 2배로", "value R45 22k", 10000), V("R46 10% 올려줘", "value R46 1.1mΩ", 0.001), V("R45 를 2배로", "value R45 20k"), V("R45 를 크게", "value R45 20k", 10000), V("R45 를 20k 로", "value R45 20k", 10000), V("C1 절반", "value C1 50nF", 1e-7), V("R46 을 두배로", "value R46 1mΩ", 0.001), V("R46 을 10k 로", "value R46 10kΩ", 0.001),
+      (() => { const r = asstProve("aod.run", { console: "schematic", command: "value R45 33kΩ" }, asstKnown([{ role: "user", content: "R45 얼마가 좋아?" }, { role: "assistant", content: '{"final":"R45 를 33 kΩ 로 바꿀까요?"}', ok: ["33 kΩ", "33kΩ"] }, { role: "user", content: "네" }])); return r.bad.length ? "막음" : asstSettle(r.claims[0], { was: 1e4, unit: "Ω" }).from[1]; })(),
+      asstProve("aod.run", { console: "schematic", command: "value R45 33kΩ" }, asstKnown([{ role: "user", content: "R45 봐줘" }, { role: "assistant", content: '{"final":"R45 는 33kΩ 가 좋습니다."}', ok: ["33kΩ"] }, { role: "user", content: "C1 도 봐줘" }])).bad.length]);
+    eq("soft", { chained: asstStray("8회 × 100 ms = 800 ms, 800 + 100 = 900 ms, 확정은 8회 × 100 ms = 800 ms 에서 8회 × 8회 × 100 ms = 6400 ms 로", asstKnown([{ role: "user", content: "8회, 100 ms" }])), ap: asstStray("AP: H 0 · M 2", asstKnown([{ role: "user", kind: "tool", source: "s", content: '{"ap":{"H":0,"M":2}}' }])) }); }
+  eq("find_part", asstProve("alm.find", { query: "SWE1-SAFE" }, k).bad);
+  const P = (field, before, unit) => asstSettle({ key: "k", field, value: 99.3, label: "", tool: "", claims: asstClaims("thr", 99.3, asstKnown([{ role: "user", content: "과열 임계 5도 낮춰줘" }]), "k") }, { was: null, auto: before, unit });
+  eq("auto_now", [P("thr", 104.3, "°C").from, !!P("thr", undefined, "°C").bad]);
+}
 eq("check_ids", asstCheck("aod.open", { project: "DADU", blocks: ["HWE2-001", "bad id"] }));
 eq("confirm_read", asstNeedsConfirm("alm.status"));
 eq("confirm_delegate", asstNeedsConfirm("alm.ask"));
@@ -208,6 +230,15 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   { const b = await flow([B(up("DFMEA-1"), up("DFMEA-1"), up("DFMEA-9"), ["diag.to_alm", { project: "P1" }], up("DFMEA-2", 7)), END]); eq("batch_bad", { ran: b.ran, cards: b.cards, why: b.seen.at(-1) }); }
   { const b = await flow([B(up("DFMEA-1"), up("DFMEA-2")), up2(), END], { answer: c => c.items ? [true, false] : true }); function up2() { return S(1, "dfmea.update", { fields: { o: 3 }, id: "DFMEA-2" }); }
     eq("skip_again", { ran: b.ran, why: b.seen.at(-1), known: asstKnown(b.convo).tool.map(t => t.text.includes("DFMEA-2")) }); }
+  // 읽기 여럿을 한 번에: 카드 없이, 못 읽은 것이 있어도 나머지는 근거로 남음
+  { const r = await flow([B(["dfmea.row", { id: "DFMEA-1" }], ["dfmea.row", { id: "DFMEA-9" }], ["dfmea.row", { id: "DFMEA-2" }]), END]), all = r.convo.filter(m => m.kind === "tool");
+    eq("reads", { ran: r.ran, cards: r.cards.length, src: all.map(m => m.source), why: r.seen.at(-1), mixed: (await flow([B(["dfmea.row", { id: "DFMEA-1" }], up("DFMEA-2")), END])).ran, fail: (await flow([B(["dfmea.row", { id: "DFMEA-1" }], ["dfmea.row", { id: "DFMEA-2" }]), END], { fail: "DFMEA-1" })).ran }); }
+  { const ev = [], s = [S(1, "dfmea.row", { id: "DFMEA-1" }, ["읽기", "정리해서 알리기"]), '{"final":"DFMEA-1 입니다","step":2}'], c = await asstRun({ history: [{ role: "user", content: "DFMEA-1 봐줘" }], ask: async () => s.shift(), exec: async () => ({ id: "DFMEA-1" }), confirm: async () => true, on: e => ev.push(e) });
+    eq("told", { plan: ev.filter(e => e.type === "plan").at(-1).items.map(p => p.state), resume: ev.at(-1).resume, ok: c.at(-1).ok }); }
+  { const s = [S(1, "alm.open", { id: "SYSAD-9" }), S(1, "alm.open", { id: "SYSAD-1" }), END], ran = [], ev = [];         // 없는 것을 열려고 했을 때: 멈추지 않고, 알아낸 주인 항목은 근거가 됨
+    await asstRun({ history: [{ role: "user", content: "SYSAD-9 열어줘" }], ask: async () => s.shift(), exec: async (t, a) => { ran.push(a.id); if (a.id === "SYSAD-9") throw Object.assign(new Error("SYSAD-1 에 적힌 DTC"), { soft: true, found: { in_item: "SYSAD-1" } }); return { opened: a.id }; }, confirm: async () => true, on: e => ev.push(e) });
+    eq("open_owner", { ran, halt: ev.filter(e => e.type === "halt").length }); }
+  { const b = await flow([B(up("DFMEA-1"), up("DFMEA-2")), END], { preview: async (t, a) => ({ before: "a", after: "b", lines: ["대상: 같은 곳", a.id], ctx: {} }) }); eq("batch_lines", b.lines); }
   eq("skip", slim(await flow([S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }, ["O 고치기", "보내기"]), S(2, "diag.to_alm", { project: "P1" }), END], { answer: (c, n) => n === 1 ? "skip" : true })));
   const plan2 = [S(1, "dfmea.update", { id: "DFMEA-1", fields: { o: 3 } }, ["DFMEA-1 고치기", "DFMEA-2 고치기", "P1 에 보내기"]), END];
   eq("resume_refused", slim(await flow(plan2, { answer: () => false })).resume);
@@ -306,7 +337,7 @@ class AssistantCoreTest(unittest.TestCase):
         o = self.o
         self.assertEqual(o["run_ran"], ["alm.status"])                         # 거절된 aic.open 은 실행 안 됨
         self.assertEqual(o["run_confirms"], ["AllInOneCode 에서 DADU 불러오기 · SWE3-0001 고르기"])
-        self.assertEqual(o["run_events"], ["alm.delete_all:error", "alm.status:running", "alm.status:done",
+        self.assertEqual(o["run_events"], ["alm.delete_all:refused", "alm.status:running", "alm.status:done",
                                            "aic.open:running", "aic.open:waiting", "aic.open:refused", "undefined:undefined",      # 거절 → 끊김(halt)
                                            "final:현재 프로젝트는 **DADU** 입니다."])
         self.assertEqual(o["run_feedback"], ["지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])
@@ -460,9 +491,39 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_long_runs_fit_the_llm(self):
         w = self.o["wire"]
-        self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 8)
+        self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 12)       # 마지막 12개는 줄이지 않음 (한 번에 읽을 수 있는 수)
+        self.assertEqual(self.o["wire_group"], [["user", 1], ["assistant", 1], ["user", 3]])        # 한 번에 읽은 결과는 한 말로
         self.assertEqual({x[1] for x in w}, {"role,content"})
         self.assertGreaterEqual(launcher.MAX_CHAT_TURNS, 30 + 2 * 24 + 1)
+
+    def test_what_was_read_before_is_not_forgotten(self):
+        v = self.o["vouch"]
+        self.assertEqual(sorted(v["ok"]), sorted(["DFMEA-7", "R45", "temp.hot", "6.14 mm"]))        # 근거가 없던 SWE1-404 · 9 mm 는 남기지 않음
+        self.assertEqual((v["seen"], v["stray"]), ([True, True, True, False], ["SWE1-404", "9 mm"]))
+        self.assertEqual(v["value"], 1)                                                              # 답에 적었던 값이라도 바꾸는 값의 근거는 되지 않음
+
+    def test_small_slips_do_not_stop_the_work(self):
+        o = self.o
+        self.assertEqual(o["tidy"], [500, "auto", "500 ms", {"s": 7, "fm": "12"}, []])                # 단위가 붙은 글은 숫자로 바꾸지 않음
+        self.assertEqual((o["part"][0], o["part"][1], o["part"][2]), ([], 1, []))                     # "R12.1" 로 본 R12 는 본 것, R1 은 아님
+        self.assertEqual(o["worked"], [[], [], ["0.7 ms"], ["800 ms"], ["0.3 ms", "1.8 ms"], [], ["807 ms"], []])         # 식이 있고 셈이 맞을 때만
+        self.assertEqual(o["find_part"], [])
+        p = o["part_calc"]                                                                            # "2배로": 지금 값을 읽어 셈이 맞을 때만
+        self.assertIn("10000 × 2 = 20000", p[0]); self.assertIn("0.001 × 1.1 = 0.0011", p[2]); self.assertIn("× 0.5", p[6]); self.assertIn("확인하세요", p[7]); self.assertEqual(p[8], "그대로")
+        self.assertIn("AI 비서가 물었고", p[9]); self.assertEqual(p[10], 1)                              # 비서가 답에 적었다고 사용자가 정한 값이 되지는 않음
+        self.assertEqual((p[1], p[3], p[4], p[5]), ("막음", "막음", "막음", "그대로"))
+        self.assertEqual(o["soft"], {"chained": [], "ap": []})
+        self.assertIn("자동 계산된 지금 값에서 계산: 104.3 − 5 = 99.3 °C", o["auto_now"][0][1])
+        self.assertTrue(o["auto_now"][1])
+
+    def test_reads_go_together(self):
+        r = self.o["reads"]
+        self.assertEqual((r["ran"], r["cards"], r["src"]), (["dfmea.row DFMEA-1", "dfmea.row DFMEA-2"], 0, ["출처 DFMEA-1", "출처 DFMEA-2"]))
+        self.assertIn("DFMEA-9 는 사용자 말이나 도구 결과에 없는 ID", r["why"])
+        self.assertEqual((r["mixed"], r["fail"]), ([], ["dfmea.row DFMEA-1", "dfmea.row DFMEA-2"]))
+        self.assertEqual(self.o["told"], {"plan": ["done", "told"], "resume": None, "ok": ["DFMEA-1"]})
+        self.assertEqual(self.o["open_owner"], {"ran": ["SYSAD-9", "SYSAD-1"], "halt": 0})
+        self.assertEqual(self.o["batch_lines"], [["대상: 같은 곳"]])
 
     def test_stop_limit_and_errors(self):
         o = self.o
@@ -714,6 +775,8 @@ class ChatMessagesTest(unittest.TestCase):
         busy = fail(429, {"Retry-After": "7"})
         self.assertEqual((busy["ok"], busy["busy"], busy["retry_after"], busy["status"]), (False, True, 7, 429))
         self.assertEqual((fail(529, {})["busy"], fail(529, {})["retry_after"], fail(401, {})["busy"]), (True, None, False))
+        self.assertEqual([launcher.llm_error_text(x) for x in ('{"error": {"message": "model  not found", "type": "x"}}', '{"error": "no key"}', '{"detail": "꺼짐"}', "<html><style>a{}</style><b>502</b> Bad Gateway</html>", "[1]")],
+                         ["model not found", "no key", "꺼짐", "502 Bad Gateway", "[1]"])
         self.assertIsNone(launcher.retry_after("Wed, 21 Oct 2026 07:28:00 GMT"))
         for provider, body in (("anthropic", {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "{"}]}), ("openai", {"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})):
             with mock.patch.object(launcher, "llm_settings", return_value={**settings, "provider": provider}), mock.patch.object(launcher.urllib.request, "urlopen", lambda req, timeout=0: contextlib.closing(io.BytesIO(json.dumps(body).encode()))):
