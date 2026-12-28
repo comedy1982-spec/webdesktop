@@ -144,6 +144,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- **ECU ALM 연결**: 창의 **ECU ALM** 탭에서 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험 케이스를 받아 돌리고, 결과를 테스트 세션으로 보냅니다. UT/IT Studio 처럼 웹 데스크톱에 로그인한 계정의 권한으로 TestAutoStudio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다. `run_web.bat` 으로 따로 켠 서버는 기본 주소(8765 포트)로 묻습니다.
 - **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
 - 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
 

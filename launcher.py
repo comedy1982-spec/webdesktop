@@ -1178,14 +1178,17 @@ class TasManager:
         return TAS_LOG
 
     def more_env(self) -> dict:
-        return {}
+        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
+        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 버전도 그대로 켜짐."""
+        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"} if self.alm_port else {}
 
     def command(self) -> list:
         return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
 
-    def __init__(self, tas_dir: Path | None, port: int):
+    def __init__(self, tas_dir: Path | None, port: int, alm_port: int = 0):
         self.tas_dir = tas_dir
         self.port = port
+        self.alm_port = alm_port    # 0: ECU ALM 과 주고받지 않는 도구
         self.proc: subprocess.Popen | None = None
         self.state = "stopped"      # stopped | installing | starting | running | error
         self.message = ""
@@ -1328,13 +1331,7 @@ class UtitManager(TasManager):
     folder_of = staticmethod(utit_app_dir)
 
     def __init__(self, utit_dir: Path | None, port: int, alm_port: int = 8765):
-        super().__init__(utit_dir, port)
-        self.alm_port = alm_port
-
-    def more_env(self) -> dict:
-        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
-        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 UT/IT Studio 도 그대로 켜짐."""
-        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
+        super().__init__(utit_dir, port, alm_port)
 
     def log_path(self) -> Path:
         return UTIT_LOG
@@ -4053,7 +4050,7 @@ def main() -> None:
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
-    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
+    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port, args.alm_port)
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
     utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port, args.alm_port)
     atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
