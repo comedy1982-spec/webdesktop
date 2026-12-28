@@ -41,6 +41,8 @@ class PackageTest(unittest.TestCase):
             diag = repo(t / "diaginfo", {"dist/index.html": "<html>", "src/diagcal.js": "", "bin/d.js": "", "test/t.js": ""})
             tas = repo(t / "test-automation-studio", {"TestAutoStudio/swts_web_server.py": "", "TestAutoStudio/requirements.txt": "flask\n", "TestAutoStudio/.gitignore": ".venv/\n"})
             (tas / "TestAutoStudio" / ".venv").mkdir(); (tas / "TestAutoStudio" / ".venv" / "big.bin").write_bytes(b"x" * 10)      # this PC's libraries stay out
+            utit = repo(t / "sw_ut_it", {"app.py": "", "swts_integration.py": "", "requirements.txt": "flask\n", ".gitignore": "data/\n", "tests/test_studio.py": ""})
+            (utit / "data").mkdir(); (utit / "data" / "mine.json").write_text("{}", encoding="utf-8")                                  # this PC's expected values stay out
             proj = t / "proj"; (proj / ".alm" / "uploads").mkdir(parents=True)
             (proj / "alm.json").write_text('{"project": "Demo"}', encoding="utf-8")
             (proj / ".alm" / "uploads" / "SR.docx").write_bytes(b"doc")
@@ -52,7 +54,7 @@ class PackageTest(unittest.TestCase):
                               "CREATE TABLE api_tokens(tok TEXT); INSERT INTO api_tokens VALUES('tok');")
             con.commit(); con.close()
             out = t / "out"
-            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", str(alm), "--aod-dir", str(aod), "--aic-dir", str(aic), "--diag-dir", str(diag), "--tas-dir", str(tas),
+            r = subprocess.run([sys.executable, str(ROOT / "make_package.py"), "--alm-dir", str(alm), "--aod-dir", str(aod), "--aic-dir", str(aic), "--diag-dir", str(diag), "--tas-dir", str(tas), "--utit-dir", str(utit),
                                 "--out", str(out), "--no-vendor", "--project", f"Demo={proj}", "--notice", "사내에서만 쓰세요."],
                                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -62,10 +64,10 @@ class PackageTest(unittest.TestCase):
                 names = {n[len("ECU-ALM-Suite/"):] for n in z.namelist()}
                 for must in ("Start.bat", "start.sh", "Start.command", "README.txt", "VERSIONS.txt", "webdesktop/index.html", "webdesktop/launcher.py",
                              "webdesktop/start_web_desktop.bat", "Alm/ecualm/__main__.py", "Alm/requirements.txt", "pcb-viewer/dist/index.html",
-                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json", "diaginfo/dist/index.html", "diaginfo/src/diagcal.js", "test-automation-studio/TestAutoStudio/swts_web_server.py", "test-automation-studio/TestAutoStudio/requirements.txt",
+                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json", "diaginfo/dist/index.html", "diaginfo/src/diagcal.js", "test-automation-studio/TestAutoStudio/swts_web_server.py", "test-automation-studio/TestAutoStudio/requirements.txt", "sw_ut_it/app.py",
                              "Alm/projects/Demo/alm.json", "Alm/projects/Demo/.alm/alm.db", "Alm/projects/Demo/.alm/uploads/SR.docx"):
                     self.assertIn(must, names)
-                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs", "diaginfo/test/t.js", "test-automation-studio/TestAutoStudio/.venv/big.bin",
+                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs", "diaginfo/test/t.js", "test-automation-studio/TestAutoStudio/.venv/big.bin", "sw_ut_it/data/mine.json", "sw_ut_it/tests/test_studio.py",
                               "webdesktop/make_package.py", "webdesktop/tests/test_make_package.py", "webdesktop/launcher.json",
                               "Alm/projects/Demo/.alm/secrets.json", "Alm/projects/Demo/.alm/alm.db.bak-before"):
                     self.assertNotIn(never, names)
