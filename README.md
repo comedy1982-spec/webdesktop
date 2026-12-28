@@ -128,6 +128,20 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
   - 회의 계정은 회의 앱의 계정입니다(ECU ALM 계정과 따로).
 - 두 저장소 모두 `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 최신으로 받습니다. 폴더는 `ECU-ALM-Suite\voice-history`, `ECU-ALM-Suite\meeting-app` 입니다. 다른 곳에 있으면 `--voice-dir` · `--meet-dir` 또는 창에서 폴더를 지정합니다.
 
+## TestAutoStudio (SW 시험 자동화)
+
+test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 도구의 웹 대시보드(Flask, `swts_web_server.py`)입니다.
+
+- 앱 모음의 **TestAutoStudio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5000) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. **↗ 새 탭**으로 크롬에서 따로 열 수 있습니다.
+- 장비(T32 · 전원 · 릴레이)를 다루는 서버라 **이 PC 에서만** 들어오게(`127.0.0.1`) 켭니다. 팀에 공유하는 Web Terminal 은 지금처럼 그 폴더의 `run_web_terminal.bat` 으로 켭니다.
+- 그 포트에 TestAutoStudio 가 이미 켜져 있으면(`run_web.bat`) 건드리지 않고 그대로 보여 줍니다. 다른 프로그램이 쓰고 있으면 알려 주니 `--tas-port` 로 바꿉니다.
+- **라이브러리**: 그 폴더의 `.venv` → 런처의 Python 순으로 `requirements.txt` 의 것이 다 있는지 보고, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다(처음 한 번, 몇 분). 회사망에서는 ECU ALM 과 같은 순서로 다시 시도합니다. 로그는 `webdesktop\testautostudio.log`.
+- 서버가 켜질 때 브라우저 새 탭을 여는 것만 막고, TestAutoStudio 의 코드는 고치지 않고 그대로 실행합니다.
+- 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
+- 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · AI 비서 · 밝기 설정과는 아직 연결하지 않았습니다.
+
 ## GitStudio (Git · Pull Request)
 
 [git-studio](https://github.com/comedy1982-spec/git-studio) 저장소: SourceTree 처럼 쓰는 Git 화면입니다. ECU ALM 의 변경 요청(CR) · 문제 · 요구사항에서 브랜치를 만들고, 그 건으로 바뀐 코드의 pull request 초안을 ALM 내용과 연결해 씁니다.

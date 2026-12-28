@@ -1079,6 +1079,9 @@ const APPS = {
   // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
   diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag,
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
+  // TestAutoStudio (test-automation-studio 저장소의 TestAutoStudio 폴더): TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 웹 대시보드. 런처가 Flask 서버를 켬
+  tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
   // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
   safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety,
             glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M5.6 7.9l1.8 1.8 3.2-3.5"/></svg>` },
@@ -2418,6 +2421,70 @@ function mountMeet(root, opts = {}) {
 }
 
 // SW DFMEA 워크벤치: 런처가 켠 서버(기본 8790)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 사용자를 알아봄
+// TestAutoStudio: 런처가 그 폴더의 웹 대시보드(Flask, http://localhost:5000)를 켜고 창 안에 보여 줌. 처음에는 라이브러리를 설치하느라 몇 분 걸릴 수 있음.
+// 이미 켜져 있으면(run_web.bat) 그대로 보여 줌. 런처가 폴더를 못 찾았으면 경로를 받음
+function mountTas(root) {
+  let alive = true, timer = 0;
+  const app = APPS.tas, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">TestAutoStudio 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">TestAutoStudio 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\test-automation-studio\\TestAutoStudio" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe class="tasframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="TestAutoStudio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+  };
+  const fail = (s) => {
+    st.textContent = "TestAutoStudio 서버를 켜지 못했습니다";
+    msg.textContent = s.message || s.error || ""; msg.hidden = false; retry.hidden = false;
+    log.textContent = s.log || ""; log.hidden = !s.log;
+  };
+  let asked = false;
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/tas/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (!s.found) { st.textContent = "TestAutoStudio 폴더를 찾지 못했습니다 — Update.bat 으로 받거나 폴더를 지정하세요"; cfg.hidden = false; return; }
+    if (s.state === "error") return fail(s);
+    if (s.state === "running") return show(s.url);                   // 이미 켜져 있는 것(run_web.bat)도 그대로 보여 줌
+    if (!asked && s.state !== "starting" && s.state !== "installing") {
+      asked = true;
+      const r = await post("/api/tas/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) return fail(r);
+    }
+    st.textContent = s.message || "TestAutoStudio 서버를 켜는 중…";
+    log.textContent = s.state === "installing" ? s.log || "" : ""; log.hidden = !log.textContent;      // 설치하는 동안에는 진행을 보여 줌
+    timer = setTimeout(poll, 900);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; asked = true; post("/api/tas/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/tas/config", { tas_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; asked = false; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "TestAutoStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
 function mountDfmea(root, opts = {}) {
   let alive = true, timer = 0;
   const app = APPS.dfmea, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
@@ -5632,7 +5699,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {

@@ -44,6 +44,12 @@ GitStudio(git-studio 저장소)도 표준 라이브러리와 git 명령만 쓰�
 http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITSTUDIO_DIR, launcher.json 의 gitstudio_dir,
 이 폴더 옆의 git-studio 폴더 순. ECU ALM 주소를 넘겨 주고, 로그인은 브라우저의 ECU ALM 로그인을 그대로 씁니다.
 
+TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)는 Flask 로 된 웹 대시보드(swts_web_server.py)라서,
+그 창을 처음 열 때 런처가 http://localhost:5000 에 켭니다 (이 PC 에서만 들어오게 127.0.0.1). 폴더: --tas-dir, 환경 변수 TAS_DIR,
+launcher.json 의 tas_dir, 이 폴더 옆의 test-automation-studio\\TestAutoStudio · TestAutoStudio 순.
+  Python 은 그 폴더의 .venv → 런처의 Python (라이브러리가 이미 있으면) 순으로 쓰고, 둘 다 없으면 .venv 를 만들어
+  requirements.txt 를 설치합니다. 그 포트에 이미 TestAutoStudio 가 켜져 있으면 (run_web.bat) 그것을 그대로 보여 줍니다.
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -191,6 +197,24 @@ def find_gitstudio_dir(cli_value: str | None) -> Path | None:
     for c in candidates:
         if c and is_gitstudio_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
+    return None
+
+
+def tas_app_dir(p: Path) -> Path | None:
+    """TestAutoStudio 앱 폴더: 그 폴더 자체이거나, 저장소(test-automation-studio) 폴더 안의 TestAutoStudio."""
+    for c in (p, p / "TestAutoStudio"):
+        if (c / "swts_web_server.py").is_file() and (c / "requirements.txt").is_file():
+            return c
+    return None
+
+
+def find_tas_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("TAS_DIR"), load_config().get("tas_dir")]
+    candidates += [str(HERE.parent / n) for n in ("test-automation-studio", "TestAutoStudio")]
+    for c in candidates:
+        app = tas_app_dir(Path(c).expanduser()) if c else None
+        if app:
+            return app.resolve()
     return None
 
 
@@ -368,6 +392,7 @@ class VoiceSite:
 
 MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
+TAS_LOG = HERE / "testautostudio.log"
 GITSTUDIO_LOG = HERE / "gitstudio.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
 
@@ -900,6 +925,203 @@ class GitStudioManager:
             p = self.proc
             if not (p and p.poll() is None):
                 return {"ok": False, "error": "이 런처가 켠 GitStudio 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
+# ---------------------------------------------------------------- TestAutoStudio (웹 대시보드)
+# 그 Python 에 requirements.txt 의 라이브러리가 다 있는가 (TestAutoStudio 폴더에서 실행). 이 OS 에 해당하지 않는 줄(; sys_platform == "win32")은 건너뜀
+TAS_LIBS = r"""
+import os, platform, re, sys
+from importlib import metadata
+env = {"sys_platform": sys.platform, "os_name": os.name, "platform_system": platform.system(), "python_version": "%d.%d" % sys.version_info[:2]}
+for line in open("requirements.txt", encoding="utf-8"):
+    req, _, marker = line.split("#")[0].strip().partition(";")
+    name = re.match(r"[A-Za-z0-9._-]+", req.strip())
+    if not name:
+        continue
+    try:
+        if marker.strip() and not eval(marker, {"__builtins__": {}}, env):
+            continue
+    except Exception:
+        pass
+    metadata.version(name.group(0))
+"""
+TAS_MARK = b"<title>SwTS Test Dashboard</title>"             # 그 포트에서 답하는 것이 TestAutoStudio 인지
+# 서버가 켜질 때 브라우저 새 탭을 여는 것만 막고 (창 안에 보여 주므로) 나머지는 그대로 실행
+TAS_BOOT = ("import runpy, sys, webbrowser; webbrowser.open = lambda *a, **k: False; "
+            "sys.argv[0] = 'swts_web_server.py'; runpy.run_path('swts_web_server.py', run_name='__main__')")
+
+
+def tas_libs_ok(py: Path | str, cwd: Path) -> bool:
+    try:
+        return subprocess.run([str(py), "-c", TAS_LIBS], cwd=cwd, capture_output=True, timeout=120, creationflags=NO_WINDOW).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def tas_install(app: Path, py: Path, log) -> bool:
+    """requirements.txt 설치. 회사망이면 ECU ALM 과 같은 순서로 한 번씩 더: pypi 만 인증서 확인 없이(ECUALM_PIP_STRICT=1 이면 안 함) → 이 PC 의 프록시."""
+    cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(app / "requirements.txt")]
+    env, tried = {**os.environ, "PYTHONIOENCODING": "utf-8"}, set()
+    while True:
+        log.write(f"[launcher] 라이브러리 설치: {' '.join(cmd[2:])}\n"); log.flush()
+        if subprocess.run(cmd, cwd=app, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW).returncode == 0:
+            return True
+        log.flush()
+        out = tail(Path(log.name), 40) if hasattr(log, "name") else ""
+        if re.search(r"CERTIFICATE_VERIFY_FAILED|SSLError|SSL:", out) and "trusted" not in tried and os.environ.get("ECUALM_PIP_STRICT") != "1":
+            tried.add("trusted")
+            env["PIP_TRUSTED_HOST"] = "pypi.org files.pythonhosted.org"
+            log.write("[launcher] pypi.org 의 인증서를 확인하지 못했습니다 (회사망의 HTTPS 검사). pypi.org · files.pythonhosted.org 만 인증서 확인 없이 다시 시도합니다 (끄려면 ECUALM_PIP_STRICT=1).\n"); log.flush()
+            continue
+        if re.search(r"ProxyError|Max retries|ConnectTimeout|NewConnectionError|getaddrinfo|Temporary failure|timed out|Network is unreachable|No matching distribution|Could not fetch", out) \
+                and "proxy" not in tried and not env.get("HTTPS_PROXY") and system_proxy():
+            tried.add("proxy")
+            env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
+            log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
+            continue
+        log.write("[launcher] 설치하지 못했습니다. TestAutoStudio 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
+        return False
+
+
+class TasManager:
+    """TestAutoStudio 의 웹 대시보드(swts_web_server.py)를 켜고 끔. 그 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
+    장비(T32 · 전원 · 릴레이)를 다루는 서버라 이 PC 에서만 들어오게 127.0.0.1 로 켬.
+    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌."""
+
+    def __init__(self, tas_dir: Path | None, port: int):
+        self.tas_dir = tas_dir
+        self.port = port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | installing | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> bool:
+        """포트에서 답하는 것이 TestAutoStudio 의 대시보드인가."""
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/", timeout=5) as r:
+                return TAS_MARK in r.read(4096)
+        except (OSError, ValueError):
+            return False
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def found(self) -> bool:
+        return bool(self.tas_dir and tas_app_dir(self.tas_dir) == self.tas_dir)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting", "installing"):
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            return {"state": self.state, "message": self.message, "found": self.found(), "url": f"http://localhost:{self.port}/",
+                    "tas_dir": str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(TAS_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        app = tas_app_dir(Path(path.strip().strip('"')).expanduser())
+        if not app:
+            return {"ok": False, "error": "TestAutoStudio 폴더가 아닙니다 (swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.tas_dir = app.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["tas_dir"] = str(self.tas_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state in ("starting", "installing"):
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not self.found():
+                self.state, self.message = "error", "TestAutoStudio 폴더를 찾을 수 없습니다. 받기(Update.bat)로 test-automation-studio 를 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "TestAutoStudio 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def venv_python(self) -> Path:
+        return self.tas_dir / ".venv" / ("Scripts/python.exe" if IS_WIN else "bin/python")
+
+    def _python(self, log) -> Path | None:
+        """대시보드를 돌릴 Python: 그 폴더의 .venv → 런처의 Python → 없으면 .venv 를 만들어 설치. 못 하면 None (상태는 error)."""
+        d, vpy = self.tas_dir, self.venv_python()
+        if vpy.exists() and tas_libs_ok(vpy, d):
+            log.write(f"[launcher] TestAutoStudio 폴더의 .venv 사용: {vpy}\n"); log.flush()
+            return vpy
+        if tas_libs_ok(sys.executable, d):
+            log.write(f"[launcher] 런처의 Python 에 라이브러리가 있어 그대로 사용: {sys.executable}\n"); log.flush()
+            return Path(sys.executable)
+        self._set("installing", "처음 실행이라 TestAutoStudio 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
+        if vpy.exists() and subprocess.run([str(vpy), "-c", "import sys"], capture_output=True, creationflags=NO_WINDOW).returncode != 0:
+            shutil.rmtree(vpy.parent.parent, ignore_errors=True)          # Python 이 옮겨졌거나 업데이트돼 동작하지 않는 .venv
+        if not vpy.exists():
+            log.write(f"[launcher] 가상환경 생성: {sys.executable} -m venv {vpy.parent.parent}\n"); log.flush()
+            r = subprocess.run([sys.executable, "-m", "venv", str(vpy.parent.parent)], cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+            if r.returncode != 0 or not vpy.exists():
+                shutil.rmtree(vpy.parent.parent, ignore_errors=True)
+                self._set("error", "가상환경(.venv)을 만들지 못했습니다. " + venv_hint())
+                return None
+        if not tas_install(d, vpy, log) or not tas_libs_ok(vpy, d):
+            self._set("error", "TestAutoStudio 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
+            return None
+        return vpy
+
+    def _worker(self) -> None:
+        try:
+            d = self.tas_dir
+            if self.port_open():
+                if self.running_app():                                    # 사용자가 run_web.bat 으로 켜 둔 것: 그대로 씀
+                    return self._set("running", "")
+                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --tas-port 로 다른 포트를 지정하세요.")
+            with open(TAS_LOG, "w", encoding="utf-8", errors="replace") as log:
+                log.write(f"[launcher] TestAutoStudio 폴더: {d}\n"); log.flush()
+                py = self._python(log)
+            if not py:
+                return
+            self._set("starting", "TestAutoStudio 서버를 켜는 중…")
+            log = open(TAS_LOG, "a", encoding="utf-8", errors="replace")
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            self.proc = subprocess.Popen([str(py), "-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)],
+                                         cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(180):                                      # 처음에는 pandas 등을 읽느라 오래 걸릴 수 있음
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+            if self.proc.poll() is None:
+                self.proc.terminate()
+            self._set("error", "TestAutoStudio 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 TestAutoStudio 서버가 아닙니다."}
             p.terminate()
         try:
             p.wait(5)
@@ -1833,6 +2055,7 @@ class Handler(SimpleHTTPRequestHandler):
     voice: VoiceSite
     meet: MeetManager
     dfmea: DfmeaManager
+    tas: TasManager
     gitstudio: GitStudioManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
@@ -2415,6 +2638,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.meet.status())
         if path == "/api/dfmea/status":
             return self._json(self.dfmea.status())
+        if path == "/api/tas/status":
+            return self._json(self.tas.status())
         if path == "/api/gitstudio/status":
             return self._json(self.gitstudio.status())
         if path == "/api/alm/status":
@@ -2502,6 +2727,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.dfmea.stop())
         if path == "/api/dfmea/config":
             return self._json(self.dfmea.set_dir(str(data.get("dfmea_dir", ""))))
+        if path == "/api/tas/start":
+            return self._json(self.tas.start())
+        if path == "/api/tas/stop":
+            return self._json(self.tas.stop())
+        if path == "/api/tas/config":
+            return self._json(self.tas.set_dir(str(data.get("tas_dir", ""))))
         if path == "/api/gitstudio/start":
             return self._json(self.gitstudio.start())
         if path == "/api/gitstudio/stop":
@@ -2539,6 +2770,8 @@ def main() -> None:
     ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
     ap.add_argument("--dfmea-dir", help="SW DFMEA 워크벤치(swdfmea) 저장소 폴더")
     ap.add_argument("--dfmea-port", type=int, default=8790, help="SW DFMEA 서버 포트 (기본 8790)")
+    ap.add_argument("--tas-dir", help="TestAutoStudio 폴더 (swts_web_server.py 가 있는 폴더나 test-automation-studio 저장소 폴더)")
+    ap.add_argument("--tas-port", type=int, default=5000, help="TestAutoStudio 웹 대시보드 포트 (기본 5000)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
     ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
     ap.add_argument("--no-browser", action="store_true")
@@ -2558,6 +2791,8 @@ def main() -> None:
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
+    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
+    atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
@@ -2577,6 +2812,7 @@ def main() -> None:
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
+    print(f"TestAutoStudio 폴더: {tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
     print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
@@ -2595,6 +2831,8 @@ def main() -> None:
             meet.stop()
         if dfmea.proc and dfmea.proc.poll() is None:
             dfmea.stop()
+        if tas.proc and tas.proc.poll() is None:
+            tas.stop()
         if gitstudio.proc and gitstudio.proc.poll() is None:
             gitstudio.stop()
 
