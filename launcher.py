@@ -40,6 +40,10 @@ SW DFMEA 워크벤치(swdfmea 저장소)는 표준 라이브러리만 쓰는 Pyt
 http://localhost:8790 에 켭니다 (받을 라이브러리 없음). 폴더: --dfmea-dir, 환경 변수 DFMEA_DIR, launcher.json 의
 dfmea_dir, 이 폴더 옆의 swdfmea 폴더 순. 프로젝트 데이터는 그 폴더의 projects/ 에 둡니다.
 
+GitStudio(git-studio 저장소)도 표준 라이브러리와 git 명령만 쓰는 Python 서버라서, 그 창을 처음 열 때 런처가
+http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITSTUDIO_DIR, launcher.json 의 gitstudio_dir,
+이 폴더 옆의 git-studio 폴더 순. ECU ALM 주소를 넘겨 주고, 로그인은 브라우저의 ECU ALM 로그인을 그대로 씁니다.
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -173,6 +177,19 @@ def find_dfmea_dir(cli_value: str | None) -> Path | None:
     candidates += [str(HERE.parent / n) for n in ("swdfmea", "SwDFMEA")]
     for c in candidates:
         if c and is_dfmea_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_gitstudio_dir(p: Path) -> bool:
+    return (p / "gitstudio" / "__main__.py").is_file() and (p / "gitstudio" / "web" / "index.html").is_file()
+
+
+def find_gitstudio_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("GITSTUDIO_DIR"), load_config().get("gitstudio_dir")]
+    candidates += [str(HERE.parent / n) for n in ("git-studio", "gitstudio", "GitStudio")]
+    for c in candidates:
+        if c and is_gitstudio_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
 
@@ -351,6 +368,7 @@ class VoiceSite:
 
 MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
+GITSTUDIO_LOG = HERE / "gitstudio.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
 
 
@@ -756,6 +774,132 @@ class DfmeaManager:
             p = self.proc
             if not (p and p.poll() is None):
                 return {"ok": False, "error": "이 런처가 켠 SW DFMEA 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
+class GitStudioManager:
+    """GitStudio(git-studio 저장소: SourceTree 처럼 쓰는 Git 화면, ECU ALM 의 CR · 요구사항으로 브랜치 · pull request)의 서버를 켜고 끔.
+    GitStudio 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (표준 라이브러리와 git 명령만 씀).
+    ECU ALM 주소를 넘겨 주고, 로그인은 같은 브라우저의 ECU ALM 로그인(ecualm_sid)을 GitStudio 가 그대로 씀.
+    포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
+    def __init__(self, gitstudio_dir: Path | None, port: int, alm_port: int):
+        self.gitstudio_dir = gitstudio_dir
+        self.port = port
+        self.alm_port = alm_port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> dict | None:
+        """포트에서 답하는 것이 GitStudio 이면 그 /api/version, 아니면 None."""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version")
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1.5) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            return d if isinstance(d, dict) and d.get("app") == "gitstudio" else None
+        except (OSError, ValueError):
+            return None
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting"):          # 켜는 중에는 일꾼이 끝낼 때까지 그대로 (남은 서버를 끄는 중일 수 있음)
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            found = bool(self.gitstudio_dir and is_gitstudio_dir(self.gitstudio_dir))
+            return {"state": self.state, "message": self.message, "found": found, "url": f"http://localhost:{self.port}/",
+                    "gitstudio_dir": str(self.gitstudio_dir) if self.gitstudio_dir else "", "started_here": self.ours(), "log": tail(GITSTUDIO_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_gitstudio_dir(p):
+            return {"ok": False, "error": "GitStudio 폴더가 아닙니다 (gitstudio/__main__.py 가 있는 git-studio 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.gitstudio_dir = p.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["gitstudio_dir"] = str(self.gitstudio_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state == "starting":
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not (self.gitstudio_dir and is_gitstudio_dir(self.gitstudio_dir)):
+                self.state, self.message = "error", "GitStudio(git-studio) 폴더를 찾을 수 없습니다. 받기(Update.bat)로 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "GitStudio 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def _free_port(self) -> str:
+        """포트를 다른 것이 쓰고 있으면: 지난번에 남은 GitStudio 서버는 끄고 '' , 다른 프로그램이면 그 사정을 돌려줌."""
+        if not self.port_open():
+            return ""
+        if not self.running_app():
+            return f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --gitstudio-port 로 다른 포트를 지정하세요."
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/shutdown", data=b"{}", headers={"X-GitStudio": "1", "Content-Type": "application/json"})
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3).read()
+        except (OSError, ValueError):
+            pass
+        for _ in range(20):
+            if not self.port_open():
+                return ""
+            time.sleep(0.25)
+        return f"포트 {self.port} 에 남아 있는 GitStudio 서버를 끄지 못했습니다. 작업 관리자에서 끄고 다시 켜세요."
+
+    def _worker(self) -> None:
+        try:
+            d = self.gitstudio_dir
+            err = self._free_port()
+            if err:
+                return self._set("error", err)
+            if not shutil.which("git"):
+                return self._set("error", "Git 이 설치되어 있지 않습니다. Git 을 설치한 뒤 다시 켜세요 (Windows: winget install -e --id Git.Git --source winget).")
+            log = open(GITSTUDIO_LOG, "w", encoding="utf-8", errors="replace")
+            log.write(f"[launcher] GitStudio 폴더: {d}\n"); log.flush()
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            self.proc = subprocess.Popen([sys.executable, "-m", "gitstudio", "serve", "--port", str(self.port), "--no-browser",
+                                          "--alm", f"http://localhost:{self.alm_port}"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(40):
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.25)
+            self._set("error", "GitStudio 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 GitStudio 서버가 아닙니다."}
             p.terminate()
         try:
             p.wait(5)
@@ -1689,6 +1833,7 @@ class Handler(SimpleHTTPRequestHandler):
     voice: VoiceSite
     meet: MeetManager
     dfmea: DfmeaManager
+    gitstudio: GitStudioManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -2270,6 +2415,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.meet.status())
         if path == "/api/dfmea/status":
             return self._json(self.dfmea.status())
+        if path == "/api/gitstudio/status":
+            return self._json(self.gitstudio.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/auth/state":
@@ -2355,6 +2502,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.dfmea.stop())
         if path == "/api/dfmea/config":
             return self._json(self.dfmea.set_dir(str(data.get("dfmea_dir", ""))))
+        if path == "/api/gitstudio/start":
+            return self._json(self.gitstudio.start())
+        if path == "/api/gitstudio/stop":
+            return self._json(self.gitstudio.stop())
+        if path == "/api/gitstudio/config":
+            return self._json(self.gitstudio.set_dir(str(data.get("gitstudio_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
@@ -2386,6 +2539,8 @@ def main() -> None:
     ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
     ap.add_argument("--dfmea-dir", help="SW DFMEA 워크벤치(swdfmea) 저장소 폴더")
     ap.add_argument("--dfmea-port", type=int, default=8790, help="SW DFMEA 서버 포트 (기본 8790)")
+    ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
+    ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -2403,6 +2558,8 @@ def main() -> None:
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
+    gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
+    atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -2420,6 +2577,7 @@ def main() -> None:
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
+    print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
@@ -2437,6 +2595,8 @@ def main() -> None:
             meet.stop()
         if dfmea.proc and dfmea.proc.poll() is None:
             dfmea.stop()
+        if gitstudio.proc and gitstudio.proc.poll() is None:
+            gitstudio.stop()
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@
      Alm/          ← ECU ALM
      pcb-viewer/   ← AllInOneDesign (선택)
      allinonecode/ ← AllInOneCode (선택)
+     git-studio/   ← GitStudio (선택)
      webdesktop/   ← 이 저장소
    ```
 2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -126,6 +127,17 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
   - 이 PC 에서만 들어오게(127.0.0.1) 켭니다. 다른 PC 와 회의하려면 HTTPS 와 TURN 이 필요합니다 (meeting-app 의 README).
   - 회의 계정은 회의 앱의 계정입니다(ECU ALM 계정과 따로).
 - 두 저장소 모두 `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 최신으로 받습니다. 폴더는 `ECU-ALM-Suite\voice-history`, `ECU-ALM-Suite\meeting-app` 입니다. 다른 곳에 있으면 `--voice-dir` · `--meet-dir` 또는 창에서 폴더를 지정합니다.
+
+## GitStudio (Git · Pull Request)
+
+[git-studio](https://github.com/comedy1982-spec/git-studio) 저장소: SourceTree 처럼 쓰는 Git 화면입니다. ECU ALM 의 변경 요청(CR) · 문제 · 요구사항에서 브랜치를 만들고, 그 건으로 바뀐 코드의 pull request 초안을 ALM 내용과 연결해 씁니다.
+
+- 앱 모음의 **GitStudio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8770) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. Python 표준 라이브러리와 `git` 명령만 써서 받을 라이브러리가 없습니다. Git 이 없으면 창에 그렇게 나옵니다.
+- **로그인을 같이 씁니다**: 웹 데스크톱에 로그인한 ECU ALM 계정으로 GitStudio 가 ALM 을 읽고 씁니다(브라우저의 `ecualm_sid` 쿠키). 토큰을 넣을 필요가 없고, ALM 에 남는 pull request 코멘트가 그 사람 이름으로 남습니다. ECU ALM 주소는 런처가 넘깁니다.
+- 폴더는 `--gitstudio-dir` 옵션, `GITSTUDIO_DIR` 환경 변수, `launcher.json` 의 `gitstudio_dir`, 이 폴더 옆의 `git-studio` 폴더 순서로 찾고, 못 찾으면 GitStudio 창에서 경로를 입력합니다. 포트는 `--gitstudio-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 연 저장소 목록과 GitHub 토큰은 사용자 폴더의 `~/.gitstudio` 에 있어 업데이트해도 남습니다.
+- 런처 API: `GET /api/gitstudio/status`, `POST /api/gitstudio/start` · `stop` · `config`.
+- AI 비서와 총괄 화면에는 아직 연결하지 않았습니다(비서가 GitStudio 를 읽거나 시키지 못합니다).
 
 ## 창 · 작업 표시줄 · 좁은 화면
 
