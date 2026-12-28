@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- 음성 기록: a microphone with sound bars -->
+  <defs>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffc48a"/><stop offset=".45" stop-color="#ff8f3a"/><stop offset="1" stop-color="#d9480f"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aab6cb"/><stop offset="1" stop-color="#56627a"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb877"/><stop offset="1" stop-color="#f76b1c"/></linearGradient>
+    <clipPath id="c"><rect x="45" y="10" width="38" height="64" rx="19"/></clipPath>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2"/><feOffset dy="4"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g id="fit" transform="translate(64 64) scale(.9) translate(-64 -63)">
+  <g filter="url(#sh)">
+    <g fill="url(#bar)">
+      <rect x="8" y="38" width="8" height="16" rx="4"/><rect x="21" y="28" width="8" height="36" rx="4"/>
+      <rect x="99" y="28" width="8" height="36" rx="4"/><rect x="112" y="38" width="8" height="16" rx="4"/>
+    </g>
+    <path d="M33 52V57A31 31 0 0 0 95 57V52" fill="none" stroke="#3d4860" stroke-width="8" stroke-linecap="round" transform="translate(0 3)"/>
+    <path d="M33 52V57A31 31 0 0 0 95 57V52" fill="none" stroke="url(#metal)" stroke-width="8" stroke-linecap="round"/>
+    <path d="M64 88V104" stroke="url(#metal)" stroke-width="8" stroke-linecap="round"/>
+    <rect x="41" y="101" width="46" height="11" rx="5.500" fill="#3d4860" transform="translate(0 3)"/>
+    <rect x="41" y="101" width="46" height="11" rx="5.500" fill="url(#metal)"/>
+    <rect x="45" y="10" width="38" height="64" rx="19" transform="translate(0 4)" fill="#a3360a"/>
+    <rect x="45" y="10" width="38" height="64" rx="19" fill="url(#cap)"/>
+    <g clip-path="url(#c)">
+      <path d="M45 30H83M45 41H83M45 52H83" stroke="#9a3412" stroke-opacity=".4" stroke-width="3"/>
+      <rect x="52" y="14" width="9" height="50" rx="4.500" fill="#fff" opacity=".38"/>
+    </g>
+  </g>
+  </g>
+</svg>
