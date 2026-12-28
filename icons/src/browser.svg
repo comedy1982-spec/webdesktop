@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- 브라우저: a globe with a pointer -->
+  <defs>
+    <radialGradient id="ball" cx=".34" cy=".28" r=".85"><stop offset="0" stop-color="#b8d6ff"/><stop offset=".4" stop-color="#5f8ff5"/><stop offset=".78" stop-color="#6247e0"/><stop offset="1" stop-color="#3f2bb0"/></radialGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="c"><circle cx="58" cy="58" r="46"/></clipPath>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2"/><feOffset dy="4"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="psh" x="-40%" y="-40%" width="180%" height="190%"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feOffset dy="2.500"/><feComponentTransfer><feFuncA type="linear" slope=".38"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g id="fit" transform="translate(64 64) scale(.88) translate(-64 -66)">
+  <g filter="url(#sh)">
+    <circle cx="58" cy="62" r="46" fill="#2f1f8f"/>
+    <circle cx="58" cy="58" r="46" fill="url(#ball)"/>
+    <g clip-path="url(#c)" fill="none" stroke="#fff" stroke-opacity=".88" stroke-width="3.600" stroke-linecap="round">
+      <ellipse cx="58" cy="58" rx="20" ry="46"/><path d="M58 12V104"/>
+      <path d="M12 58Q58 68 104 58"/><path d="M19 36Q58 46 97 36"/><path d="M19 82Q58 92 97 82"/>
+    </g>
+    <g clip-path="url(#c)"><ellipse cx="42" cy="24" rx="40" ry="22" fill="url(#gloss)" opacity=".8"/></g>
+  </g>
+  <g filter="url(#psh)">
+    <path d="M82 70V113L92.500 103 100 119.500 109 115.500 101.500 99.500H116Z" fill="#fff" stroke="#2a2170" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M82 70V113L92.500 103 100 119.500 109 115.500 101.500 99.500H116Z" fill="#fff"/>
+  </g>
+  </g>
+</svg>

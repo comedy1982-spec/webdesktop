@@ -231,6 +231,12 @@ class LauncherAodTest(unittest.TestCase):
         _, path, headers, body = FakeAlm.seen[-1]
         self.assertEqual((path, headers["X-ECUALM"], headers["X-Project"]), ("/api/hwpkg/import", "1", "P1"))
         self.assertEqual(body, pkg.encode())
+        # the check before a send (part numbers changed in ECU-ALM) goes the same way, with the same guards
+        code, _, _ = self.req("POST", "/alm/hwpkg/check?project=P1", ok, pkg)
+        self.assertEqual(FakeAlm.seen[-1][1], "/api/hwpkg/check")
+        n = len(FakeAlm.seen)
+        code, _, _ = self.req("POST", "/alm/hwpkg/check", {k: v for k, v in ok.items() if k != "X-AOD-ALM"}, pkg)
+        self.assertEqual((code, len(FakeAlm.seen)), (403, n))
 
     # ---- /v1/*
     def test_ai_uses_launcher_key_only_for_claude(self):

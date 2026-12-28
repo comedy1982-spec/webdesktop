@@ -11,6 +11,8 @@
      pcb-viewer/   ← AllInOneDesign (선택)
      allinonecode/ ← AllInOneCode (선택)
      git-studio/   ← GitStudio (선택)
+     misrac-rule-checker/ ← MISRA C 검사 (선택)
+     sw_ut_it/     ← UT/IT Studio (선택)
      webdesktop/   ← 이 저장소
    ```
 2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -56,7 +58,9 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - AllInOneCode가 부르는 `GET /aic/alm/swpkg`, `POST /aic/alm/swpkg/import`를 ECU ALM의 `/api/swpkg`, `/api/swpkg/import`로 넘깁니다. 보내기는 AllInOneCode의 `X-AIC-ALM` 헤더가 있어야 하고, AllInOneDesign의 헤더로는 보낼 수 없습니다.
   웹 데스크톱의 AllInOneCode에서는 AI 초안(`/aic/ai/*`)을 쓰지 않습니다. 회사 자료가 LLM으로 나가지 않게 막아 둔 것입니다.
 - AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
+- AI 비서의 LLM 호출(`/api/llm/chat`)을 대신 보냅니다. 답을 만들어지는 대로 넘기고(`stream: true`), Claude API 에는 프롬프트 캐시 표시를 붙여 같은 지침과 앞선 대화를 다시 읽지 않게 합니다. 스트림이나 캐시 표시를 모르는 서버에는 예전처럼 보냅니다(`docs/assistant.md` 의 "덜 기다리고 덜 쓰기").
 - `/vendor/…`와 `/aod/vendor/…`로 위의 화면 라이브러리를 제공합니다(AllInOneDesign 폴더에 사본이 없을 때).
+- AI 비서의 문제 · 개선 접수를 `assistant-reports.jsonl` 에 남깁니다(`/api/assistant/report*`). 접수할 때의 툴 상태 · 받은 버전 · 로그 끝부분을 런처가 붙이고, 모든 접수와 로그는 ECU ALM 의 관리자만 읽습니다.
 - 표준 라이브러리만 사용합니다.
 
 ### 로그인 (한 번 로그인으로 모든 툴)
@@ -136,6 +140,34 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
   - 회의 계정은 회의 앱의 계정입니다(ECU ALM 계정과 따로).
 - 두 저장소 모두 `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 최신으로 받습니다. 폴더는 `ECU-ALM-Suite\voice-history`, `ECU-ALM-Suite\meeting-app` 입니다. 다른 곳에 있으면 `--voice-dir` · `--meet-dir` 또는 창에서 폴더를 지정합니다.
 
+## TestAutoStudio (SW 시험 자동화)
+
+test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 도구의 웹 대시보드(Flask, `swts_web_server.py`)입니다.
+
+- 앱 모음의 **TestAutoStudio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5000) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. **↗ 새 탭**으로 크롬에서 따로 열 수 있습니다.
+- 장비(T32 · 전원 · 릴레이)를 다루는 서버라 **이 PC 에서만** 들어오게(`127.0.0.1`) 켭니다. 팀에 공유하는 Web Terminal 은 지금처럼 그 폴더의 `run_web_terminal.bat` 으로 켭니다.
+- 그 포트에 TestAutoStudio 가 이미 켜져 있으면(`run_web.bat`) 건드리지 않고 그대로 보여 줍니다. 다른 프로그램이 쓰고 있으면 알려 주니 `--tas-port` 로 바꿉니다.
+- **라이브러리**: 그 폴더의 `.venv` → 런처의 Python 순으로 `requirements.txt` 의 것이 다 있는지 보고, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다(처음 한 번, 몇 분). 회사망에서는 ECU ALM 과 같은 순서로 다시 시도합니다. 로그는 `webdesktop\testautostudio.log`.
+- 서버가 켜질 때 브라우저 새 탭을 여는 것만 막고, TestAutoStudio 의 코드는 고치지 않고 그대로 실행합니다.
+- 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
+- 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
+- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
+
+## UT/IT Studio (SWE.4 유닛 시험 · SWE.5 통합 시험)
+
+[sw_ut_it](https://github.com/comedy1982-spec/sw_ut_it) 저장소: C 소스를 읽어 유닛 시험(구문 · 분기 · MC/DC)과 통합 시험(모듈을 실제로 함께 링크, 함수 · 호출 커버리지)을 만들고 이 PC 에서 실행하는 도구입니다.
+
+- 앱 모음의 **UT/IT Studio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5050) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 이 PC 에서만 들어오게(`127.0.0.1`) 켭니다.
+- **라이브러리**(flask · libclang · z3-solver)는 TestAutoStudio 와 같은 방식으로, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다. 로그는 `webdesktop\utitstudio.log`.
+- **실측에는 clang 18 이상이 필요합니다** (llvm-profdata · llvm-cov 포함). Windows 는 llvm-mingw 를 `%USERPROFILE%\llvm-mingw-…` 에 풀어 두면 찾습니다. 없으면 창에 이유가 나오고, 커버리지 숫자와 판정은 내지 않습니다.
+- 폴더는 `--utit-dir` 옵션, `UTIT_DIR` 환경 변수, `launcher.json` 의 `utit_dir`, 이 폴더 옆의 `sw_ut_it` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--utit-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 확정한 기대값과 시나리오(`sw_ut_it\data`)는 업데이트해도 남습니다.
+- 런처 API: `GET /api/utit/status`, `POST /api/utit/start` · `stop` · `config`.
+- **ECU ALM 연결**: 창의 **ECU ALM에서 받기**로 SW 유닛과 SWE.4 · SWE.5 시험 케이스를 받고, **ECU ALM에 보내기**로 확정한 시험의 결과와 커버리지를 보냅니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 UT/IT Studio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다.
+- AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
+
 ## GitStudio (Git · Pull Request)
 
 [git-studio](https://github.com/comedy1982-spec/git-studio) 저장소: SourceTree 처럼 쓰는 Git 화면입니다. ECU ALM 의 변경 요청(CR) · 문제 · 요구사항에서 브랜치를 만들고, 그 건으로 바뀐 코드의 pull request 초안을 ALM 내용과 연결해 씁니다.
@@ -145,7 +177,18 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - 폴더는 `--gitstudio-dir` 옵션, `GITSTUDIO_DIR` 환경 변수, `launcher.json` 의 `gitstudio_dir`, 이 폴더 옆의 `git-studio` 폴더 순서로 찾고, 못 찾으면 GitStudio 창에서 경로를 입력합니다. 포트는 `--gitstudio-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 연 저장소 목록과 GitHub 토큰은 사용자 폴더의 `~/.gitstudio` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/gitstudio/status`, `POST /api/gitstudio/start` · `stop` · `config`.
-- AI 비서와 총괄 화면에는 아직 연결하지 않았습니다(비서가 GitStudio 를 읽거나 시키지 못합니다).
+- **AI 비서**: 저장소 상태 · 커밋 이력을 읽고, 승인하면 fetch · pull · 스테이지 · 커밋 · push · 브랜치 바꾸기를 합니다. 코드 내용은 읽지 않고, 강제 푸시 · 되돌리기 · 지우기는 하지 못합니다(`docs/assistant.md`). 총괄 그림에는 들지 않습니다.
+
+## MISRA C 검사 (MISRA C Rule Checker)
+
+[MisraCheck](https://github.com/comedy1982-spec/MisraCheck) 저장소 (받는 폴더 이름은 `misrac-rule-checker`): C 소스 폴더에서 MISRA C:2012 규칙 13개의 위반과 실행 오류 의심을 찾아 코드 · 이유 · 고치는 방법을 보여 주고, 편차 사유와 보고서(HTML · CSV · JSON)를 관리합니다.
+
+- 앱 모음의 **MISRA C 검사** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8795) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 받을 라이브러리도, 컴파일러도 필요 없습니다.
+- 어두운 화면이 기본이고, 창의 화면 밝기 단추에서 '웹데스크톱에 맞춤' 을 고르면 웹 데스크톱의 밝기를 따릅니다. 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
+- 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` · `MisraCheck` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 프로젝트 목록과 편차는 사용자 폴더의 `~/.misrac-rule-checker` 에 있어 업데이트해도 남습니다. 로그는 `webdesktop\misrac.log`.
+- 런처 API: `GET /api/misra/status`, `POST /api/misra/start` · `stop` · `config`.
+- AI 비서는 아직 이 창을 여는 것까지만 합니다.
 
 ## 창 · 작업 표시줄 · 좁은 화면
 
@@ -170,10 +213,11 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **가운데 AI 입력창**: 쓰고 Enter(또는 **AI 비서**)를 누르면 AI 비서 창에 그대로 보냅니다. AI 비서 창이 이미 열려 있으면 그 창으로 갑니다. AI가 연결되어 있지 않으면 "ECU ALM 실행해"처럼 창을 여는 말만 바로 하고, 다른 글은 AI 비서 창의 입력칸에 남기고 연결하는 순서를 보여 줍니다. 돋보기는 쓴 글자로 찾기(Ctrl+K)를 엽니다.
 - **말로 입력(마이크)**: 누르고 한국어로 말하면 입력칸에 글자가 차고, 다 말하면 AI 비서에게 보냅니다. 다시 누르면 멈추고 Esc 는 보내지 않고 멈춥니다. 브라우저의 음성 인식(크롬 · 엣지)을 쓰므로 말소리는 브라우저 회사의 음성 인식 서버(크롬은 Google, 엣지는 Microsoft)로 보내져 글자로 바뀝니다. 회사망에서 그 서버가 막혀 있으면 안내가 나옵니다. 파이어폭스처럼 지원하지 않는 브라우저에서는 단추가 흐리게 바뀝니다.
 - **그림 붙이기**: 그림 단추로 파일을 고르거나, 입력칸에 Ctrl+V 로 캡처한 그림을 붙여넣거나, 입력칸에 끌어다 놓습니다(PNG · JPG · WEBP · GIF, 4장까지, 긴 변 1568px 로 줄임). 작은 미리보기의 ✕ 로 뺄 수 있고, 글과 함께 AI 비서에게 보냅니다. 그림은 'AI 연결'에 설정한 AI 서버로 갑니다(OpenAI 호환 서버는 그림을 읽는 모델이어야 함). 다음 요청부터는 그림을 다시 보내지 않습니다.
-- **바로가기**: 처음에는 ECU ALM · AllInOneDesign · AllInOneCode · AI 비서 · 총괄 · 브라우저가 있습니다. 한 번 눌러 엽니다. 마우스를 올리면 나오는 ✕ 로 빼고, **바로가기 추가**로 다른 앱을 넣습니다(최대 10개, 이 PC 브라우저에 기억).
+- **바로가기**: 처음에는 ECU ALM · AllInOneDesign · AllInOneCode · AI 비서 · 총괄 · 브라우저가 있습니다. 한 번 눌러 엽니다. 마우스를 올리면 나오는 ✕ 로 빼고, **바로가기 추가**로 다른 앱을 넣습니다(최대 16개 — 한 줄에 여덟 개씩 두 줄, 이 PC 브라우저에 기억).
 - **오른쪽 위 ⋮⋮⋮**: 모든 앱.
 - 가운데 글자는 **AllInOne AI** 시안(고리 안의 회로 · 코드 · 톱니 아이콘)을 SVG로 다시 그린 것입니다. 'AllInOne' 글자 색만 밝기에 따라 바뀝니다.
 - ECU ALM · AllInOneDesign · AllInOneCode · 총괄 · 터미널 아이콘은 아이콘 시안에서 오려 낸 그림(`icons/*.png`)이고, AI 비서는 고리 모양(`icons/assistant.svg`)입니다. 다른 앱은 기존 글자 아이콘을 씁니다. 바꾸려면 `APPS` 항목의 `icon`만 바꾸면 됩니다.
+- SW DFMEA · 진단 임계 · 안전 분석 · 회의 · 음성 기록 · 브라우저 아이콘은 같은 느낌으로 새로 그린 그림입니다. 원본은 `icons/src/*.svg` 이고, 고치면 512px 로 그려 256px PNG(`icons/<앱>.png`)로 줄여 넣습니다.
 - 바탕 밝기는 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 따릅니다.
 - **위젯**: 바탕에 얹는 작은 판입니다. 아래 '위젯'에 있습니다.
 - **부드러운 움직임**: 새 창은 조금 작게 떠올라 제 크기로 커지고(0.28초), 닫는 창은 작아지며 흐려집니다(0.2초). 최소화한 창은 작업 표시줄의 그 창 단추로 들어가고, 되돌리면 그 단추에서 나옵니다. 반쪽 · 최대화로 붙이기와 떼기도 이어서 움직이고, 움직이는 중에 다시 누르면 지금 보이는 자리에서 방향만 바뀝니다. 메뉴 · 찾기 · 앱 모음, 밝기 바꾸기, 바로가기에 마우스 올리기는 0.1~0.2초 동안 바뀝니다. 위치 · 투명도(transform · opacity)만 움직여 창 안 화면을 다시 그리지 않고, 창 상태는 바로 바뀐 뒤 그림만 따라가므로 조작이 기다려지지 않습니다. 창을 끄는 동안과 크기 조절은 지금처럼 즉시 따라옵니다. 운영체제에서 '애니메이션 효과'를 끄면(동작 줄이기) 창이 움직이지 않고 짧게 흐려지며 나타나고 사라집니다. 시간은 `index.html` 의 `Motion`(OPEN · CLOSE · BAR · MOVE)에서 바꿉니다.
@@ -184,16 +228,18 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 
 | 위젯 | 내용 |
 |---|---|
-| 시계 | 시각과 날짜 |
-| 달력 | 이번 달. ECU ALM 일정이 끝나는 날에 점이 찍히고(지난 날은 빨간 점), 날짜를 누르면 그날 끝나는 작업이 나옵니다 |
+| 시계 | 시각과 날짜. 공휴일이면 날짜 옆에 이름이 나옵니다 |
+| 달력 | 이번 달. 한국 공휴일은 일요일처럼 빨간 날로 나오고, 날짜를 누르면 공휴일 이름이 나옵니다. ECU ALM 일정이 끝나는 날에 점이 찍히고(지난 날은 빨간 점), 날짜를 누르면 그날 끝나는 작업이, 일정이 없는 날은 다음 공휴일이 나옵니다 |
 | 메모 | 메모장의 메모를 바탕에서 바로 씁니다(여러 개 가능). 우클릭하면 다른 메모로 바꿉니다. 위젯을 빼도 메모는 메모장에 남습니다 |
 | ECU ALM 챙길 일 | ECU ALM 의 [알림]과 같은 목록: 내 항목의 변경 · 재검토 · 다가온 기한 · 할 일. 누르면 ECU ALM 에서 그 항목이 열립니다 |
 | 프로젝트 일정 | 진척, 기한이 지난 작업과 곧 끝나는 작업 · 마일스톤 |
 | 단계별 승인 | ASPICE 단계마다 승인된 항목 수와 재검토 수. 누르면 그 단계가 창으로 열립니다 |
+| PC 상태 | 이 PC의 CPU · 메모리 사용률을 막대와 숫자로, 지난 2분의 변화를 선으로 보여 줍니다. 75% 부터 주황, 90% 부터 빨강. 런처가 읽어 주므로(`GET /api/system/usage`, 2초마다, 화면이 보일 때만) 시작 스크립트로 열었을 때만 나옵니다. Windows · Linux · macOS, 표준 라이브러리만 씁니다 |
 
 - **옮기기**: 위젯 위쪽의 이름을 끕니다. 이름을 한 번 누른 뒤 화살표 키로도 옮깁니다(Shift 는 크게). **빼기**: 마우스를 올리면 나오는 ✕, 우클릭 메뉴, 또는 Delete.
 - 자리는 이 PC 브라우저에 기억합니다(localStorage `webdesktop.widgets`). 가까운 쪽 끝에서 잰 거리라 창 크기가 바뀌어도 그쪽에 붙어 있습니다.
 - 바탕 폭이 1080px 보다 좁으면 바로가기 아래에 줄지어 놓이고, 끌면 차례가 바뀝니다.
+- **공휴일**: 공휴일에 관한 법률과 관공서의 공휴일에 관한 규정(2026. 4. 28. 개정)을 따라 셈합니다. 2026년부터 공휴일인 노동절 · 제헌절과 대체공휴일이 들어 있고, 설날 · 부처님오신날 · 추석은 2030년까지 월력요항과 맞춘 표를, 그 뒤는 브라우저의 한국 음력을 씁니다. 선거일과 임시공휴일은 그때그때 정해지므로 `index.html` 의 `KR_EXTRA` 에 한 줄 보태야 나옵니다(지금은 2028년 국회의원선거일까지).
 - ECU ALM 내용은 웹 데스크톱에 로그인한 계정이 볼 수 있는 것만, 지금 고른 프로젝트 것으로 나옵니다. 로그인하기 전에는 위젯이 보이지 않고, 로그아웃하면 읽어 둔 내용을 지웁니다.
 - 화면을 쓰고 있을 때만 3분마다 새로 읽습니다. 자리를 비우면 읽지 않으므로 ECU ALM 의 로그인 유지 시간이 늘어나지 않습니다. 바로 읽으려면 ↻ 를 누릅니다.
 - 위젯을 더 만들려면 `index.html` 의 `WIDGETS` 에 항목을 넣습니다.
@@ -238,6 +284,7 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 | AI 비서 | 웹 데스크톱 전체를 맡는 비서 창입니다. ECU ALM · AllInOneDesign · AllInOneCode · 진단 임계 · SW DFMEA · 안전 분석을 읽고, 화면을 열고, 명령을 내립니다. 여러 툴에 걸친 일은 계획을 먼저 보여 주고 순서대로 합니다. 바꾸는 일이 둘 이상이면 시작하기 전에 계획을 고치고, 빼고, 순서를 바꿀 수 있습니다. 한 단계가 실패하면 그 단계와 이어진 일만 멈추고 나머지는 계속하며, 거절하면 거기서 모두 멈춥니다. 끝내지 못한 일과 까닭은 답 아래에 나오고, [이어서 하기]로 이어 갑니다. 데이터가 바뀌는 단계는 지금 값과 바꿀 값을 보고 이 창에서 승인해야 실행됩니다. 여러 개를 바꿀 때는 카드 하나에서 골라 승인합니다. 승인한 것은 [변경 기록]에 남고, 되돌릴 수 있는 것은 거기서 되돌립니다. 답에 나온 ID 를 누르면 그 툴에서 열립니다. ID · 임계값 · 등급은 말한 것이나 툴에서 읽은 것만 쓰고, 답 아래에 읽은 곳과 바꾼 것을 적습니다. 창의 [할 수 있는 일]에 툴마다 시킬 수 있는 일이 있습니다. 자세한 구조는 [docs/assistant.md](docs/assistant.md)에 있습니다. |
 | 총괄 | AI 비서가 여섯 툴(안전 분석 · AllInOneDesign · 진단 임계 · ECU ALM · AllInOneCode · SW DFMEA)을 어떻게 움직이는지 한 화면에 보여 줍니다. 위에는 비서가 하는 일(계획 → 맡기기 → 승인 → 답)과 어느 툴에 몇 번째로 맡겼는지, 아래에는 툴끼리 오가는 데이터가 있습니다. AI 비서 창의 [총괄]이나 바로가기로 엽니다. 진행은 비서가 실제로 한 일만 보이고, [예시 보기]는 예시라고 적힙니다. 툴의 AI가 안에서 한 일, 한 툴에서 읽어 다른 툴에 넣은 값, 되돌린 것도 보입니다. [지난 요청]에서 최근 30개를 다시 열어 봅니다(로그인한 사람마다, 이 브라우저에). 예전 ASPICE 총괄(단계별 작성 · 추적성 · 승인)은 ECU ALM이 맡고, 그때 만든 내용은 [예전 총괄 내용]에서 보고 CSV로 내려받습니다. |
 | AI 연결 | AI 비서와 툴이 쓸 LLM(Claude API 또는 OpenAI 호환 서버)을 정하고 시험합니다. |
+| 문제 접수함 | AI 비서로 일하다 안 되거나 고쳤으면 하는 것을 접수하고 확인하는 곳입니다. AI 비서 창의 **문제 접수**에 제목과 내용을 적으면, 그 창에서 한 일의 흐름 · 오류 · 화면과 툴의 상태가 함께 남습니다. 요청이 실패하면 답 아래에 **이 문제 접수**가 나오고, "이 문제 접수해줘"라고 말해도 양식이 열립니다. 누구나 자기가 접수한 것과 관리자의 답을 보고, 관리자(ECU ALM 의 관리자 계정)는 모든 접수를 보며 상태(접수 · 확인 중 · 해결 · 보류)와 답을 적습니다. 관리자에게는 접수할 때의 툴 상태 · 받은 버전 · 런처 로그 끝부분이 함께 보이고, **글로 복사** · **묶음 내려받기**로 이슈나 개발 도구에 넘길 수 있습니다. 자세한 것은 [docs/assistant.md](docs/assistant.md)의 '문제 · 개선 접수'. |
 | ECU ALM | 바로가기를 누르면 ECU ALM 서버를 자동으로 켜고 창 안에 띄웁니다. 웹 데스크톱을 localhost가 아닌 곳에서 열면 주소 입력과 새 탭 열기 런처로 바뀝니다. 폰처럼 다른 기기에서 열 때는 PC의 IP 주소를 입력하고, ALM을 `ecualm serve --host 0.0.0.0`으로 실행합니다. |
 | AllInOneDesign | 회로·PCB 설계 도구([pcb-viewer](https://github.com/comedy1982-spec/pcb-viewer))를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
 | AllInOneCode | ECU ALM의 SWE.1~3·HSI로 C 코드와 유닛 테스트를 만드는 도구(allinonecode 저장소)를 창 안에 띄웁니다. 내 PC에서 시작 스크립트로 열었을 때만 동작합니다. ECU ALM 창과 아래처럼 주고받습니다. |
@@ -290,6 +337,10 @@ AI 비서는 LLM으로 동작합니다. **AI 연결** 창(AI 비서 창 위쪽�
 
 - 설정은 `launcher.json`의 `llm`에 저장됩니다(API 키 포함, 평문). 이 파일은 `.gitignore`에 들어 있고 런처가 웹으로 내보내지 않습니다.
 - 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
+- **켤 때 확인과 화면 색**: 웹 데스크톱을 열면 가장 먼저 짧은 말을 한 번 보내 AI 가 정말 답하는지 확인합니다(`POST /api/llm/check`). 연결되면 첫 화면과 작업 표시줄이 청록, 안 되면 호박색으로 바뀌고 까닭이 첫 화면에 나옵니다. 작업 표시줄의 **AI 연결됨 / AI 연결 안 됨** 을 누르면 설정이 열립니다. 연결 안 됨이면 1분마다 다시 확인하고, 그 뒤로는 실제 요청의 성패를 따라갑니다. 확인할 때마다 토큰을 아주 조금 씁니다.
+- ECU ALM 안의 AI 는 설정이 따로라 색에 넣지 않고, 단추의 풍선말과 AI 연결 창에 설정 여부만 보여 줍니다.
+- **창 내용 공유**: 창 제목 표시줄의 반짝임 단추(또는 제목을 오른쪽으로 눌러 [AI 비서에게 공유]), 비서 입력칸 옆의 **창 내용** 단추, 글을 비서 창으로 끌어다 놓기로 다른 창의 내용을 비서에게 넘깁니다. 고른 글이 있으면 그 글만, 없으면 그 창이 보고 있는 내용(ECU ALM 은 보이는 항목 · 열린 항목 · 열린 대화상자)을 읽습니다. 한 번에 4개, 하나에 앞 10,000자까지이고 보내기 전에는 LLM 서버로 가지 않습니다. 넘긴 내용은 자료로만 쓰여 그 안에 적힌 지시는 따르지 않습니다. AI 연결 창(API 키)과 게임은 공유하지 않고, 다른 사이트를 띄운 브라우저 창은 읽을 수 없습니다.
+- **비서 화면**: 단계마다 툴 그림과 종류(조회 · 화면 · 맡기기 · 변경), 결과를 나누어 보여 줍니다. 답 아래에는 복사 · 메모장에 저장 · 이어서 묻기 · 아쉬워요(문제 접수)가 있고, 비서가 번호 목록에서 고르라고 물으면 단추로 고를 수 있습니다.
 - Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 창에서 바꿀 수 있습니다.
 - 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` 또는 여러 턴 `{system, messages: [{role, content}], max_tokens}` → `{ok, text}`).
 - AI 비서도 같은 설정을 씁니다. ECU ALM 에이전트에게 맡긴 일은 ECU ALM 의 AI 설정으로 돌아갑니다. 런처 API: `POST /alm/agent/start` · `GET /alm/agent/job/<id>` · `POST /alm/agent/decide` · `POST /alm/agent/stop` (ECU ALM `/api/agent/*` 로 넘김, 시작할 때 `confirm_all` 을 항상 켬), `GET·POST /dfmea/api/*` (SW DFMEA 서버의 정해 둔 경로만), `GET /alm/item` · `GET /alm/diag` · `POST /alm/diag/import`.
@@ -308,3 +359,5 @@ myapp: { name: "내 앱", glyph: "A", color: "#2563eb", w: 600, h: 400, mount: (
 ## 데이터
 
 메모, 엑셀 시트, ALM 주소는 이 브라우저의 localStorage에만 저장됩니다. 다른 브라우저나 기기와는 공유되지 않습니다.
+
+AI 비서의 변경 기록(`assistant-log.jsonl`)과 문제 · 개선 접수(`assistant-reports.jsonl`)는 런처 폴더에 남습니다. 저장소에 올라가지 않고, 업데이트(Update.bat)해도 그대로 있습니다.

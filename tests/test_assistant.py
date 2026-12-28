@@ -113,7 +113,9 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
   const t = asstTrim(c), again = asstTrim([...t, ...c.slice(3)]);
   eq("memory", { len: t.length, first: t[0].content, talks: asstKnown(again).user, tools: again.filter(m => m.kind === "tool").length, ends: again.at(-1).role });
 }
-eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 14 }, () => [{ role: "assistant", content: "{}" }, { role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }]).flat()]).filter(m => m.role === "user").map(m => [m.content.length > 2000, Object.keys(m).join()]));
+const wireOf = n => asstWire([{ role: "user", content: "q" }, ...Array.from({ length: n }, (_, i) => [{ role: "assistant", content: "{}" }, { role: "user", kind: "tool", source: "s", content: String(i % 10).repeat(5000) }]).flat()]);
+eq("wire", wireOf(20).filter(m => m.role === "user").map(m => [m.content.length > 2000, Object.keys(m).join()]));
+eq("wire_stable", [13, 17, 18, 19, 23, 24].map(n => { const a = wireOf(n), b = wireOf(n + 1); return a.every((m, i) => m.content === b[i].content); }));
 eq("wire_group", asstWire([{ role: "user", content: "q" }, { role: "assistant", content: "{}" }, ...["a", "b", "c"].map(content => ({ role: "user", kind: "tool", source: "s", content }))]).map(m => [m.role, m.content.split("\n\n").length]));
 // 앞에서 읽어 답에 적은 ID 와 값은, 도구 결과가 대화에서 빠진 뒤에도 앞에서 읽은 것
 {
@@ -299,6 +301,20 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   eq("md_date", asstMd("12. 16. 에 보낸 것\n1. 가\n2. 1.5 V"));
   eq("md", { table: asstMd("결과\n\n| ID | 값 |\n|---|--:|\n| SWE3-0001 | <b>5</b> |\n| a\\|b |\n\n끝"), list: asstMd("- **가**: `x`\n  이어짐\n- 나\n\n2. 둘\n3. 셋"), code: asstMd("```\n<x> SWE3-0001\n```"), evil: asstMd('<img src=x onerror=1> SWE3-"onclick=1 "vbat.uv"', ["vbat.uv"]), plain: asstMd("한 줄\n둘째 줄"), pipe: asstMd("a | b 는 둘 중 하나"),
     links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }]) });
+  // 어느 ECU ALM 프로젝트를 읽는가
+  { const S = (current, ...ps) => ({ current, projects: ps.map(([id, items]) => ({ id, name: id, items })) }), pick = (...a) => { try { const r = asstProjectPick(...a); return [r.id, r.by]; } catch (e) { return e.message; } };
+    eq("project", { asked: pick("DADU", S("default", ["default", 0], ["DADU", 9])), unknown: pick("NOPE", S("default", ["default", 0], ["DADU", 9])),
+      pin: pick("", S("default", ["default", 5], ["DADU", 9], ["B", 3]), { pin: "B" }), pin_gone: pick("", S("DADU", ["DADU", 9]), { pin: "B" }),
+      current: pick("", S("DADU", ["default", 0], ["DADU", 9], ["B", 3]), { last: "B" }), last: pick("", S("default", ["default", 0], ["DADU", 9], ["B", 3]), { last: "B" }),
+      last_gone: pick("", S("default", ["default", 0], ["DADU", 9]), { last: "B" }), only: pick("", S("default", ["default", 0], ["DADU", 9])),
+      several: pick("", S("default", ["default", 0], ["DADU", 9], ["B", 3])), all_empty: pick("", S("default", ["default", 0], ["DADU", 0])),
+      old_alm: pick("", { current: "default", projects: [{ id: "default" }, { id: "DADU" }] }), none: pick("", { projects: [] }) }); }
+  // 찾은 것, 그리고 ECU ALM 이 AI 없이 만든 답
+  eq("found", { deep: asstFound("DADU", "과전류 보호", { items: [{ id: "SWE1-SAFE-0049", type: "SWE1", title: "과전류 검출", status: "draft", cover: 1, where: "…과전류 임계…" }, { id: "IF-0021", type: "IF", title: "ALERT", status: "draft", cover: 0.51, where: "" }], found: 65, more: true, total: 2207 }),
+    nothing: asstFound("DADU", "zz", { items: [], found: 0, more: false, total: 2207 }), empty: asstFound("default", "CAN", { items: [], found: 0, more: false, total: 0 }, null, ["DADU"]),
+    partial: asstFound("DADU", "a b", { items: [{ id: "X-1", type: "SWE1", title: "t", status: "draft", cover: 0.4, where: "w" }], found: 1, more: false, total: 5 }),
+    old: asstFound("DADU", "CAN", null, { items: [{ id: "SYSR-00001", title: "CAN", stage: "SYS2" }], more: false }) });
+  eq("instant", { ai: asstInstant({ llm: true, instant: { reply: "열었습니다" } }, "DADU"), old: asstInstant({ instant: { reply: "열었습니다" } }, "DADU"), rule: asstInstant({ llm: false, instant: { reply: "**관련 아이템** …" } }, "DADU") });
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -319,6 +335,42 @@ class AssistantCoreTest(unittest.TestCase):
     def test_core_uses_no_page_objects(self):
         for name in ("document.", "window.", "WM.", "Bridge.", "fetch(", "localStorage"):
             self.assertNotIn(name, core_js(), name)
+
+    def test_which_project_the_assistant_reads(self):
+        p = self.o["project"]
+        self.assertEqual(p["asked"], ["DADU", "asked"])                       # 요청에 적힌 것이 먼저
+        self.assertIn("NOPE 프로젝트가 없습니다", p["unknown"])
+        self.assertEqual(p["pin"], ["B", "pin"])                              # 비서 창에서 고른 것: ECU ALM 창이 무엇을 보든
+        self.assertEqual(p["pin_gone"], ["DADU", "current"])                  # 고른 프로젝트가 없어졌으면 현재 프로젝트
+        self.assertEqual(p["current"], ["DADU", "current"])                   # 항목이 있는 현재 프로젝트는 그대로 (마지막으로 읽은 것이 달라도)
+        self.assertEqual(p["last"], ["B", "last"])                            # 현재 프로젝트가 비어 있으면 마지막으로 읽은 것
+        self.assertEqual(p["last_gone"], ["DADU", "only"])
+        self.assertEqual(p["only"], ["DADU", "only"])                         # 처음: 항목이 있는 프로젝트가 하나뿐이면 그것
+        self.assertRegex(p["several"], r"현재 프로젝트\(default\)에는 항목이 없습니다.*DADU, B")     # 여럿이면 묻게 함 (빈 프로젝트를 읽고 "없다"고 하지 않음)
+        self.assertEqual(p["all_empty"], ["default", "current"])
+        self.assertEqual(p["old_alm"], ["default", "current"])                # 항목 수를 모르는 예전 ECU ALM: 전과 같이
+        self.assertIn("정해 주세요", p["none"])
+
+    def test_find_reads_text_and_says_what_it_searched(self):
+        f = self.o["found"]
+        d = f["deep"]
+        self.assertEqual(d["items"], [{"id": "SWE1-SAFE-0049", "type": "SWE1", "title": "과전류 검출", "status": "draft", "where": "…과전류 임계…"},
+                                      {"id": "IF-0021", "type": "IF", "title": "ALERT", "status": "draft", "part": True}])
+        self.assertEqual((d["found"], d["more"], d["searched"], d["_summary"]), (65, True, "ID · 제목 · 본문 · 속성", "65개 중 2개 · 일부만 맞음 1"))
+        self.assertNotIn("note", d)
+        self.assertIn("다른 말이나 더 짧은 낱말", f["nothing"]["note"])                 # 못 찾음: 다시 찾아볼 길을 알림
+        self.assertEqual((f["empty"]["note"], f["empty"]["_summary"]), ("default 프로젝트에는 아직 항목이 없습니다. 항목이 있는 프로젝트: DADU", "빈 프로젝트"))
+        self.assertIn("일부만 맞은 항목", f["partial"]["note"])
+        self.assertIn("ID · 제목만", f["old"]["searched"]); self.assertIn("제목만", f["old"]["_summary"])     # 예전 ECU ALM: 무엇을 못 찾았는지 알림
+
+    def test_an_answer_ecu_alm_made_without_an_ai_is_marked(self):
+        i = self.o["instant"]
+        self.assertEqual(i["ai"], {"answer": "열었습니다", "mode": "바로 처리(명령)", "source": "ECU ALM DADU · 명령의 답", "_summary": "답 받음"})
+        self.assertEqual(i["old"], i["ai"])                                   # llm 을 알리지 않는 예전 ECU ALM: 전과 같이
+        r = i["rule"]
+        self.assertTrue(r["unverified"]); self.assertIn("AI 가 분석한 답이 아닙니다", r["note"]); self.assertIn("alm.find", r["note"])
+        self.assertIn("규칙", r["mode"]); self.assertIn("규칙", r["_summary"])
+        self.assertIn("unverified", core_js().split("# 규칙")[1])            # 비서에게 주는 규칙에도 적혀 있음
 
     def test_parse(self):
         o = self.o
@@ -360,14 +412,16 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["run_events"], ["alm.delete_all:refused", "alm.status:running", "alm.status:done",
                                            "aic.open:running", "aic.open:waiting", "aic.open:refused", "undefined:undefined",      # 거절 → 끊김(halt)
                                            "final:현재 프로젝트는 **DADU** 입니다."])
-        self.assertEqual(o["run_feedback"], ["지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])
+        self.assertEqual(o["run_feedback"], ["[쓰는 법: a", "지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])   # 맨 앞: 요청에 나온 툴(AllInOneCode)의 도구 설명
         self.assertFalse(o["run_no_summary_to_model"])
 
     def test_every_tool_can_be_read_shown_and_told(self):
         o = self.o
-        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety"])
-        for name, read, view, act in o["agents"][1:]:
+        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety", "tas", "gitstudio", "meet", "voice"])
+        for name, read, view, act in o["agents"][1:7]:
             self.assertTrue(read and view and act, name)
+        for name, read, view, act in o["agents"][7:]:                          # the apps asked through their servers: read at least (the window is opened by desktop.open)
+            self.assertTrue(read, name)
         self.assertEqual(o["described"], [])                                    # 도구마다 사람이 읽는 말이 있음
         self.assertEqual(o["check_kinds"], [0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1])
         preview = HTML[HTML.index("const ASST_PREVIEW = {"):HTML.index("// ECU ALM 에이전트에게 맡기고")]
@@ -532,7 +586,9 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_long_runs_fit_the_llm(self):
         w = self.o["wire"]
-        self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 12)       # 마지막 12개는 줄이지 않음 (한 번에 읽을 수 있는 수)
+        self.assertEqual([x[0] for x in w], [False] * 7 + [True] * 14)                 # 앞의 6개만 줄임: 마지막 12~17개는 줄이지 않음 (한 번에 읽을 수 있는 수가 12)
+        # 줄이는 경계는 6개씩 옮김: 그 사이에는 앞에 보낸 글이 그대로라 LLM 서버의 캐시를 씀
+        self.assertEqual(self.o["wire_stable"], [True, False, True, True, False, True])
         self.assertEqual(self.o["wire_group"], [["user", 1], ["assistant", 1], ["user", 3]])        # 한 번에 읽은 결과는 한 말로
         self.assertEqual({x[1] for x in w}, {"role,content"})
         self.assertGreaterEqual(launcher.MAX_CHAT_TURNS, 30 + 2 * 24 + 1)

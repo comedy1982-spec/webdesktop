@@ -46,15 +46,32 @@ GitStudio(git-studio 저장소)도 표준 라이브러리와 git 명령만 쓰�
 http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITSTUDIO_DIR, launcher.json 의 gitstudio_dir,
 이 폴더 옆의 git-studio 폴더 순. ECU ALM 주소를 넘겨 주고, 로그인은 브라우저의 ECU ALM 로그인을 그대로 씁니다.
 
+MISRA C Rule Checker(misrac-rule-checker 저장소)도 받을 것이 없는 Python 서버라서, MISRA C 검사 창을 처음 열 때 런처가
+http://localhost:8795 에 켭니다. 폴더: --misra-dir, 환경 변수 MISRA_DIR, launcher.json 의 misra_dir,
+이 폴더 옆의 misrac-rule-checker · MisraCheck 폴더 순. GitHub 저장소 이름은 MisraCheck.
+
+TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)는 Flask 로 된 웹 대시보드(swts_web_server.py)라서,
+그 창을 처음 열 때 런처가 http://localhost:5000 에 켭니다 (이 PC 에서만 들어오게 127.0.0.1). 폴더: --tas-dir, 환경 변수 TAS_DIR,
+launcher.json 의 tas_dir, 이 폴더 옆의 test-automation-studio\\TestAutoStudio · TestAutoStudio 순.
+  Python 은 그 폴더의 .venv → 런처의 Python (라이브러리가 이미 있으면) 순으로 쓰고, 둘 다 없으면 .venv 를 만들어
+  requirements.txt 를 설치합니다. 그 포트에 이미 TestAutoStudio 가 켜져 있으면 (run_web.bat) 그것을 그대로 보여 줍니다.
+
+UT/IT Studio(sw_ut_it 저장소, SWE.4 유닛 · SWE.5 통합 시험)도 Flask 서버라서 같은 방식으로, 그 창을 처음 열 때 런처가
+http://localhost:5050 에 켭니다. 폴더: --utit-dir, 환경 변수 UTIT_DIR, launcher.json 의 utit_dir, 이 폴더 옆의 sw_ut_it 폴더 순.
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
 
 import argparse
 import atexit
+import ctypes
+import hmac
 import json
 import os
+import platform
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -205,6 +222,50 @@ def find_gitstudio_dir(cli_value: str | None) -> Path | None:
     for c in candidates:
         if c and is_gitstudio_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
+    return None
+
+
+def is_misra_dir(p: Path) -> bool:
+    return (p / "misrac_checker" / "server.py").is_file() and (p / "misrac_checker" / "web" / "index.html").is_file()
+
+
+def find_misra_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("MISRA_DIR"), load_config().get("misra_dir")]
+    candidates += [str(HERE.parent / n) for n in ("misrac-rule-checker", "MisraCheck", "misracheck")]
+    for c in candidates:
+        if c and is_misra_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def tas_app_dir(p: Path) -> Path | None:
+    """TestAutoStudio 앱 폴더: 그 폴더 자체이거나, 저장소(test-automation-studio) 폴더 안의 TestAutoStudio."""
+    for c in (p, p / "TestAutoStudio"):
+        if (c / "swts_web_server.py").is_file() and (c / "requirements.txt").is_file():
+            return c
+    return None
+
+
+def find_tas_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("TAS_DIR"), load_config().get("tas_dir")]
+    candidates += [str(HERE.parent / n) for n in ("test-automation-studio", "TestAutoStudio")]
+    for c in candidates:
+        app = tas_app_dir(Path(c).expanduser()) if c else None
+        if app:
+            return app.resolve()
+    return None
+
+
+def utit_app_dir(p: Path) -> Path | None:
+    """UT/IT Studio(sw_ut_it 저장소) 폴더."""
+    return p if all((p / n).is_file() for n in ("app.py", "swts_integration.py", "requirements.txt")) else None
+
+
+def find_utit_dir(cli_value: str | None) -> Path | None:
+    for c in (cli_value, os.environ.get("UTIT_DIR"), load_config().get("utit_dir"), str(HERE.parent / "sw_ut_it")):
+        app = utit_app_dir(Path(c).expanduser()) if c else None
+        if app:
+            return app.resolve()
     return None
 
 
@@ -406,7 +467,10 @@ class VoiceSite:
 
 MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
+TAS_LOG = HERE / "testautostudio.log"
+UTIT_LOG = HERE / "utitstudio.log"
 GITSTUDIO_LOG = HERE / "gitstudio.log"
+MISRA_LOG = HERE / "misrac.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
 
 
@@ -850,6 +914,18 @@ class GitStudioManager:
         except (OSError, ValueError):
             return None
 
+    def token(self, fresh: bool = False) -> str:
+        """GitStudio 가 제 화면에 심어 주는 요청 토큰 (서버가 다시 켜지면 바뀜). AI 비서의 요청을 런처가 대신 보낼 때 씀."""
+        if fresh or not getattr(self, "_token", ""):
+            self._token = ""
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/", timeout=5) as r:
+                    m = re.search(r'<meta name="gs-token" content="([A-Za-z0-9_-]{8,200})"', r.read(8192).decode("utf-8", "replace"))
+                self._token = m.group(1) if m else ""
+            except (OSError, ValueError):
+                pass
+        return self._token
+
     def ours(self) -> bool:
         return bool(self.proc and self.proc.poll() is None)
 
@@ -945,6 +1021,477 @@ class GitStudioManager:
             p.kill()
         self._set("stopped", "")
         return {"ok": True}
+
+
+class MisraManager:
+    """MISRA C Rule Checker(misrac-rule-checker 저장소: C 소스 폴더에서 MISRA C:2012 규칙 위반을 찾는 화면)의 서버를 켜고 끔.
+    MISRA C 검사 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (받을 라이브러리도, 컴파일러도 없음).
+    포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
+    def __init__(self, misra_dir: Path | None, port: int):
+        self.misra_dir = misra_dir
+        self.port = port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> dict | None:
+        """포트에서 답하는 것이 MISRA C 검사이면 그 /api/version, 아니면 None."""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version")
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1.5) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            return d if isinstance(d, dict) and d.get("app") == "misrac-rule-checker" else None
+        except (OSError, ValueError):
+            return None
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting"):          # 켜는 중에는 일꾼이 끝낼 때까지 그대로 (남은 서버를 끄는 중일 수 있음)
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            found = bool(self.misra_dir and is_misra_dir(self.misra_dir))
+            return {"state": self.state, "message": self.message, "found": found, "url": f"http://localhost:{self.port}/",
+                    "misra_dir": str(self.misra_dir) if self.misra_dir else "", "started_here": self.ours(), "log": tail(MISRA_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_misra_dir(p):
+            return {"ok": False, "error": "MISRA C 검사 폴더가 아닙니다 (misrac_checker/server.py 가 있는 misrac-rule-checker 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.misra_dir = p.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["misra_dir"] = str(self.misra_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state == "starting":
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not (self.misra_dir and is_misra_dir(self.misra_dir)):
+                self.state, self.message = "error", "MISRA C 검사(misrac-rule-checker) 폴더를 찾을 수 없습니다. 받기(Update.bat)로 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "MISRA C 검사 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def _free_port(self) -> str:
+        """포트를 다른 것이 쓰고 있으면: 지난번에 남은 MISRA C 검사 서버는 끄고 '' , 다른 프로그램이면 그 사정을 돌려줌."""
+        if not self.port_open():
+            return ""
+        if not self.running_app():
+            return f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --misra-port 로 다른 포트를 지정하세요."
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/shutdown", data=b"{}", headers={"X-MisraC": "1", "Content-Type": "application/json"})
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3).read()
+        except (OSError, ValueError):
+            pass
+        for _ in range(20):
+            if not self.port_open():
+                return ""
+            time.sleep(0.25)
+        return f"포트 {self.port} 에 남아 있는 MISRA C 검사 서버를 끄지 못했습니다. 작업 관리자에서 끄고 다시 켜세요."
+
+    def _worker(self) -> None:
+        try:
+            d = self.misra_dir
+            err = self._free_port()
+            if err:
+                return self._set("error", err)
+            log = open(MISRA_LOG, "w", encoding="utf-8", errors="replace")
+            log.write(f"[launcher] MISRA C 검사 폴더: {d}\n"); log.flush()
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            self.proc = subprocess.Popen([sys.executable, "-m", "misrac_checker", "serve", "--port", str(self.port), "--no-browser"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(40):
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.25)
+            self._set("error", "MISRA C 검사 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 MISRA C 검사 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
+# ---------------------------------------------------------------- TestAutoStudio (웹 대시보드)
+# 그 Python 에 requirements.txt 의 라이브러리가 다 있는가 (TestAutoStudio 폴더에서 실행). 이 OS 에 해당하지 않는 줄(; sys_platform == "win32")은 건너뜀
+TAS_LIBS = r"""
+import os, platform, re, sys
+from importlib import metadata
+env = {"sys_platform": sys.platform, "os_name": os.name, "platform_system": platform.system(), "python_version": "%d.%d" % sys.version_info[:2]}
+for line in open("requirements.txt", encoding="utf-8"):
+    req, _, marker = line.split("#")[0].strip().partition(";")
+    name = re.match(r"[A-Za-z0-9._-]+", req.strip())
+    if not name:
+        continue
+    try:
+        if marker.strip() and not eval(marker, {"__builtins__": {}}, env):
+            continue
+    except Exception:
+        pass
+    metadata.version(name.group(0))
+"""
+TAS_MARK = b"<title>SwTS Test Dashboard</title>"             # 그 포트에서 답하는 것이 TestAutoStudio 인지
+# 서버가 켜질 때 브라우저 새 탭을 여는 것만 막고 (창 안에 보여 주므로) 나머지는 그대로 실행
+TAS_BOOT = ("import runpy, sys, webbrowser; webbrowser.open = lambda *a, **k: False; "
+            "sys.argv[0] = 'swts_web_server.py'; runpy.run_path('swts_web_server.py', run_name='__main__')")
+
+
+def tas_libs_ok(py: Path | str, cwd: Path) -> bool:
+    try:
+        return subprocess.run([str(py), "-c", TAS_LIBS], cwd=cwd, capture_output=True, timeout=120, creationflags=NO_WINDOW).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def tas_install(app: Path, py: Path, log) -> bool:
+    """requirements.txt 설치. 회사망이면 ECU ALM 과 같은 순서로 한 번씩 더: pypi 만 인증서 확인 없이(ECUALM_PIP_STRICT=1 이면 안 함) → 이 PC 의 프록시."""
+    cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(app / "requirements.txt")]
+    env, tried = {**os.environ, "PYTHONIOENCODING": "utf-8"}, set()
+    while True:
+        log.write(f"[launcher] 라이브러리 설치: {' '.join(cmd[2:])}\n"); log.flush()
+        if subprocess.run(cmd, cwd=app, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW).returncode == 0:
+            return True
+        log.flush()
+        out = tail(Path(log.name), 40) if hasattr(log, "name") else ""
+        if re.search(r"CERTIFICATE_VERIFY_FAILED|SSLError|SSL:", out) and "trusted" not in tried and os.environ.get("ECUALM_PIP_STRICT") != "1":
+            tried.add("trusted")
+            env["PIP_TRUSTED_HOST"] = "pypi.org files.pythonhosted.org"
+            log.write("[launcher] pypi.org 의 인증서를 확인하지 못했습니다 (회사망의 HTTPS 검사). pypi.org · files.pythonhosted.org 만 인증서 확인 없이 다시 시도합니다 (끄려면 ECUALM_PIP_STRICT=1).\n"); log.flush()
+            continue
+        if re.search(r"ProxyError|Max retries|ConnectTimeout|NewConnectionError|getaddrinfo|Temporary failure|timed out|Network is unreachable|No matching distribution|Could not fetch", out) \
+                and "proxy" not in tried and not env.get("HTTPS_PROXY") and system_proxy():
+            tried.add("proxy")
+            env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
+            log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
+            continue
+        log.write(f"[launcher] 설치하지 못했습니다. {app} 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
+        return False
+
+
+class TasManager:
+    """TestAutoStudio 의 웹 대시보드(swts_web_server.py)를 켜고 끔. 그 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
+    장비(T32 · 전원 · 릴레이)를 다루는 서버라 이 PC 에서만 들어오게 127.0.0.1 로 켬.
+    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌.
+    같은 모양의 다른 Flask 도구는 아래 이름들과 folder_of · log_path · command · running_app 만 바꿔 씀 (UtitManager)."""
+    NAME, KEY, OPT, REPO = "TestAutoStudio", "tas_dir", "--tas-port", "test-automation-studio"
+    NEEDS = "swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더"
+
+    STDIN = None                    # PIPE 면 런처가 어떻게 끝나든 서버가 알아채고 같이 끝남
+
+    folder_of = staticmethod(tas_app_dir)
+
+    def log_path(self) -> Path:
+        return TAS_LOG
+
+    def more_env(self) -> dict:
+        return {}
+
+    def command(self) -> list:
+        return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
+
+    def __init__(self, tas_dir: Path | None, port: int):
+        self.tas_dir = tas_dir
+        self.port = port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | installing | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> bool:
+        """포트에서 답하는 것이 TestAutoStudio 의 대시보드인가."""
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/", timeout=5) as r:
+                return TAS_MARK in r.read(4096)
+        except (OSError, ValueError):
+            return False
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def found(self) -> bool:
+        return bool(self.tas_dir and self.folder_of(self.tas_dir) == self.tas_dir)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting", "installing"):
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            return {"state": self.state, "message": self.message, "found": self.found(), "url": f"http://localhost:{self.port}/",
+                    self.KEY: str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(self.log_path(), 20)}
+
+    def set_dir(self, path: str) -> dict:
+        app = self.folder_of(Path(path.strip().strip('"')).expanduser())
+        if not app:
+            return {"ok": False, "error": f"{self.NAME} 폴더가 아닙니다 ({self.NEEDS}를 지정하세요)."}
+        with self.lock:
+            self.tas_dir = app.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg[self.KEY] = str(self.tas_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state in ("starting", "installing"):
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not self.found():
+                self.state, self.message = "error", f"{self.NAME} 폴더를 찾을 수 없습니다. 받기(Update.bat)로 {self.REPO} 를 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", f"{self.NAME} 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def venv_python(self) -> Path:
+        return self.tas_dir / ".venv" / ("Scripts/python.exe" if IS_WIN else "bin/python")
+
+    def _python(self, log) -> Path | None:
+        """대시보드를 돌릴 Python: 그 폴더의 .venv → 런처의 Python → 없으면 .venv 를 만들어 설치. 못 하면 None (상태는 error)."""
+        d, vpy = self.tas_dir, self.venv_python()
+        if vpy.exists() and tas_libs_ok(vpy, d):
+            log.write(f"[launcher] {self.NAME} 폴더의 .venv 사용: {vpy}\n"); log.flush()
+            return vpy
+        if tas_libs_ok(sys.executable, d):
+            log.write(f"[launcher] 런처의 Python 에 라이브러리가 있어 그대로 사용: {sys.executable}\n"); log.flush()
+            return Path(sys.executable)
+        self._set("installing", f"처음 실행이라 {self.NAME} 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
+        if vpy.exists() and subprocess.run([str(vpy), "-c", "import sys"], capture_output=True, creationflags=NO_WINDOW).returncode != 0:
+            shutil.rmtree(vpy.parent.parent, ignore_errors=True)          # Python 이 옮겨졌거나 업데이트돼 동작하지 않는 .venv
+        if not vpy.exists():
+            log.write(f"[launcher] 가상환경 생성: {sys.executable} -m venv {vpy.parent.parent}\n"); log.flush()
+            r = subprocess.run([sys.executable, "-m", "venv", str(vpy.parent.parent)], cwd=d, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+            if r.returncode != 0 or not vpy.exists():
+                shutil.rmtree(vpy.parent.parent, ignore_errors=True)
+                self._set("error", "가상환경(.venv)을 만들지 못했습니다. " + venv_hint())
+                return None
+        if not tas_install(d, vpy, log) or not tas_libs_ok(vpy, d):
+            self._set("error", f"{self.NAME} 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
+            return None
+        return vpy
+
+    def _worker(self) -> None:
+        try:
+            d = self.tas_dir
+            if self.port_open():
+                if self.running_app():                                    # 사용자가 run_web.bat 으로 켜 둔 것: 그대로 씀
+                    return self._set("running", "")
+                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 {self.OPT} 로 다른 포트를 지정하세요.")
+            with open(self.log_path(), "w", encoding="utf-8", errors="replace") as log:
+                log.write(f"[launcher] {self.NAME} 폴더: {d}\n"); log.flush()
+                py = self._python(log)
+            if not py:
+                return
+            self._set("starting", f"{self.NAME} 서버를 켜는 중…")
+            log = open(self.log_path(), "a", encoding="utf-8", errors="replace")
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", **self.more_env()}
+            self.proc = subprocess.Popen([str(py), *self.command()], stdin=self.STDIN, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(180):                                      # 처음에는 pandas 등을 읽느라 오래 걸릴 수 있음
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+            if self.proc.poll() is None:
+                self.proc.terminate()
+            self._set("error", f"{self.NAME} 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": f"이 런처가 켠 {self.NAME} 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
+class UtitManager(TasManager):
+    """UT/IT Studio(sw_ut_it 저장소의 app.py): SWE.4 유닛 · SWE.5 통합 시험. 소스 폴더를 읽고 C 를 빌드하는 서버라 이 PC 에서만."""
+    NAME, KEY, OPT, REPO = "UT/IT Studio", "utit_dir", "--utit-port", "sw_ut_it"
+    NEEDS = "app.py 와 swts_integration.py 가 있는 sw_ut_it 저장소 폴더"
+
+    STDIN = subprocess.PIPE         # 실행 창을 닫아 런처가 바로 꺼져도 옛 서버가 남지 않게 (남으면 업데이트한 뒤에도 옛 화면이 나옴)
+
+    folder_of = staticmethod(utit_app_dir)
+
+    def __init__(self, utit_dir: Path | None, port: int, alm_port: int = 8765):
+        super().__init__(utit_dir, port)
+        self.alm_port = alm_port
+
+    def more_env(self) -> dict:
+        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
+        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 UT/IT Studio 도 그대로 켜짐."""
+        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
+
+    def log_path(self) -> Path:
+        return UTIT_LOG
+
+    def command(self) -> list:
+        return ["-u", "app.py", "--host", "127.0.0.1", "--port", str(self.port), "--with-parent"]
+
+    def running_app(self) -> bool:
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/api/ping", timeout=5) as r:
+                return json.loads(r.read(4096)).get("app") == "ut-it-studio"
+        except (OSError, ValueError, AttributeError):
+            return False
+
+
+# ---------------------------------------------------------------- AI 비서: ECU ALM 의 일정 · 추적성 · 감사 · 기록을 읽을 만큼만 추림
+# ECU ALM 의 답은 화면용이라 크다 (감사 · 추적성은 수백 KB). 비서에게는 요약과 고른 줄만 넘기고, 몇 건을 뺐는지 적음.
+ALM_ROWS = 60
+
+
+def _alm_cut(rows: list, n: int = ALM_ROWS) -> tuple[list, int]:
+    return rows[:n], max(0, len(rows) - n)
+
+
+def alm_plan_digest(j: dict, only: str = "") -> dict:
+    """일정(MAN.3): 지표, 상태별 수, 늦은 일, 마일스톤. only: late(늦은 것) · open(끝나지 않은 것, 기본) · milestones · all."""
+    tasks = [t for t in j.get("tasks") or [] if not t.get("summary")]
+    pick = lambda t: {k: t[k] for k in ("id", "wbs", "name", "process", "stage", "owner", "start", "finish", "progress", "status", "milestone", "flags", "slip_days")
+                      if k in t and (t[k] not in (None, "", [], False, 0, 0.0) or k in ("id", "name", "status"))}
+    late = [t for t in tasks if t.get("flags") and t.get("status") != "done"]
+    rows = {"late": late, "milestones": [t for t in tasks if t.get("milestone")], "all": tasks}.get(only, [t for t in tasks if t.get("status") != "done"])
+    rows = sorted(rows, key=lambda t: (t.get("finish") or "9999", t.get("id") or ""))
+    shown, more = _alm_cut(rows)
+    by: dict = {}
+    for t in tasks:
+        by[t.get("status") or "?"] = by.get(t.get("status") or "?", 0) + 1
+    return {"today": j.get("today", ""), "metrics": j.get("metrics") or {}, "counts": {"tasks": len(tasks), **by, "late": len(late)}, "statuses": j.get("statuses") or {},
+            "only": only or "open", "tasks": [pick(t) for t in shown], "more": more}
+
+
+def alm_trace_digest(j: dict, stage: str = "", rule: str = "") -> dict:
+    """추적성: 단계 · 규칙마다 빠진 수와, 고른 단계 · 규칙의 빠진 항목. rule: no_upstream · unallocated · unverified."""
+    at = {n.get("id"): n for n in j.get("nodes") or []}
+    rows = [d for d in j.get("defects") or [] if (not rule or d.get("rule") == rule) and (not stage or (at.get(d.get("id")) or {}).get("stage") == stage)]
+    shown, more = _alm_cut(rows)
+    return {"summary": j.get("summary") or {}, "rules": {k: v.get("label", k) for k, v in (j.get("rules") or {}).items()},
+            "checks": [{k: c.get(k) for k in ("stage", "process", "name", "rule", "total", "missing")} for c in j.get("checks") or [] if c.get("missing")],
+            "stage": stage, "rule": rule, "suspect_links": sum(1 for e in j.get("edges") or [] if e.get("suspect")),
+            "missing": [{"id": d.get("id"), "stage": (at.get(d.get("id")) or {}).get("stage", ""), "rule": d.get("rule"), "msg": str(d.get("msg") or "")[:200]} for d in shown], "more": more}
+
+
+def alm_audit_digest(j: dict, sev: str = "", rule: str = "", item: str = "") -> dict:
+    """감사: 요약 · 커버리지 · 규칙마다 건수와, 고른 것의 경고. sev 를 비우면 error 와 warning (info 는 sev=info 일 때만)."""
+    fs = j.get("findings") or []
+    by: dict = {}
+    for f in fs:
+        k = (f.get("sev") or "", f.get("rule") or "")
+        by[k] = by.get(k, 0) + 1
+    order = {"error": 0, "warning": 1, "warn": 1, "info": 2}
+    want = lambda f: (f.get("sev") == sev if sev else f.get("sev") != "info") and (not rule or f.get("rule") == rule) and (not item or f.get("item") == item or item in (f.get("related") or []))
+    rows = sorted((f for f in fs if want(f)), key=lambda f: order.get(f.get("sev"), 3))
+    shown, more = _alm_cut(rows)
+    return {"summary": j.get("summary") or {}, "coverage": j.get("coverage") or {},
+            "by_rule": [{"sev": s, "rule": r, "count": n} for (s, r), n in sorted(by.items(), key=lambda x: (order.get(x[0][0], 3), -x[1]))],
+            "sev": sev, "rule": rule, "item": item,
+            "findings": [{"sev": f.get("sev"), "rule": f.get("rule"), "item": f.get("item"), "msg": str(f.get("msg") or "")[:240], "related": (f.get("related") or [])[:4]} for f in shown], "more": more}
+
+
+def alm_records_digest(j: dict, kind: str = "", open_only: bool = False) -> dict:
+    """지원 프로세스의 기록: 변경 요청(CR) · 문제(PR) · 리스크(RSK) · 릴리스(REL) … kind 를 비우면 전부."""
+    kinds = j.get("kinds") or {}
+    done = lambda r: r.get("status") in ((kinds.get(r.get("kind")) or {}).get("terminal") or [])
+    recs = j.get("records") or []
+    counts: dict = {}
+    for r in recs:
+        c = counts.setdefault(r.get("kind") or "?", {"total": 0, "open": 0})
+        c["total"] += 1
+        c["open"] += 0 if done(r) else 1
+    rows = [r for r in recs if (not kind or r.get("kind") == kind) and not (open_only and done(r))]
+    shown, more = _alm_cut(rows)
+    day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t)) if isinstance(t, (int, float)) and t else ""
+    return {"kinds": {k: {"label": v.get("label", k), "process": v.get("process", ""), "statuses": v.get("statuses") or {}} for k, v in kinds.items() if k in counts or k == kind},
+            "counts": counts, "kind": kind, "open_only": open_only, "today": j.get("today", ""),
+            "records": [{**{k: r.get(k) for k in ("id", "kind", "title", "status", "status_label", "owner", "due", "priority", "severity", "safety", "source", "items", "overdue", "created_by")
+                            if r.get(k) not in (None, "", False)}, "created": day(r.get("created")), "updated": day(r.get("updated"))} for r in shown], "more": more}
+
+
+def alm_record_digest(j: dict) -> dict:
+    """기록 하나: 내용 · 걸린 항목 · 이력 · 다음에 갈 수 있는 상태와 막는 것. 화면용 안내 글은 뺌."""
+    day = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if isinstance(t, (int, float)) and t else ""
+    out = {k: j.get(k) for k in ("id", "kind", "title", "status", "status_label", "owner", "due", "overdue", "fields", "created_by", "updated_by", "next", "blockers") if k in j}
+    out["created"], out["updated"] = day(j.get("created")), day(j.get("updated"))
+    out["items"] = [{k: r.get(k) for k in ("id", "role", "type", "title", "status", "version", "result") if r.get(k) not in (None, "")} for r in (j.get("item_rows") or [])[:80]]
+    out["refs"] = [{k: r.get(k) for k in ("id", "kind", "title", "status") if r.get(k) not in (None, "")} for r in (j.get("ref_rows") or [])[:40]]
+    out["history"] = [{"at": day(h.get("at")), "by": h.get("by", ""), "action": h.get("action", ""), "from": h.get("from_status", ""), "to": h.get("to_status", ""), "comment": str(h.get("comment") or "")[:300]}
+                      for h in (j.get("history") or [])[-30:]]
+    return out
+
+
+# ---------------------------------------------------------------- AI 비서: 서버로 도는 다른 앱에 묻고 시키는 길 (/asst/<앱>/…)
+# 정해 둔 경로 · 명령만 넘김. 바꾸는 것(POST · GitStudio 의 True)은 화면에서 사용자가 승인한 뒤에 비서가 부름.
+ASST_APPS = {
+    "tas": {"name": "TestAutoStudio", "GET": {"/api/status", "/api/device_status", "/api/results", "/api/accumulated", "/api/history", "/api/specs"},
+            "POST": {"/api/run", "/api/stop"}},
+    "meet": {"name": "회의", "GET": {"/api/me", "/api/meetings"}, "POST": {"/api/meetings"}},
+}
+MEET_ONE = re.compile(r"^/api/meetings/[\w-]{6,40}(/record\.md)?$")
+# GitStudio 의 명령과 넘길 값. 강제 푸시 · 되돌리기 · 지우기 · 버리기 · amend 는 비서에게 주지 않음 (넘길 값에 없어 보내도 빠짐)
+GITSTUDIO_OPS = {
+    "config.get": (False, ()), "state": (False, ("repo",)), "log": (False, ("repo", "limit", "grep", "author", "path")), "commit.detail": (False, ("repo", "sha")),
+    "fetch": (True, ("repo", "remote")), "pull": (True, ("repo", "rebase")), "push": (True, ("repo", "branch", "remote")), "stage": (True, ("repo", "paths")),
+    "commit": (True, ("repo", "message")), "checkout": (True, ("repo", "name")), "branch.create": (True, ("repo", "name", "start", "checkout")),
+}
+
+
+def meet_cookie(cookie: str) -> str:
+    """회의 앱의 로그인 쿠키만 (같은 PC 의 다른 포트라 브라우저가 런처에도 보냄). 다른 쿠키는 넘기지 않음."""
+    m = re.search(r"(?:^|;\s*)(mtg_session=[A-Za-z0-9_.~+/=-]{8,200})", cookie or "")
+    return m.group(1) if m else ""
 
 
 # ---------------------------------------------------------------- 브라우저 라이브러리 (vendor/)
@@ -1075,6 +1622,7 @@ class AlmManager:
         self.state = "stopped"      # stopped | installing | starting | running | error
         self.message = ""
         self.lock = threading.Lock()
+        self.desk_port: int | None = None      # 웹 데스크톱의 포트: ECU ALM 이 AI 연결을 함께 쓰는 주소 (share_env)
 
     # -- 상태
     def port_open(self) -> bool:
@@ -1183,7 +1731,7 @@ class AlmManager:
             self.proc = subprocess.Popen(
                 [str(py), "-u", "-m", "ecualm", "serve", "--host", "127.0.0.1", "--port", str(self.port)],
                 cwd=self.alm_dir, stdout=log, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=NO_WINDOW,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8", **(share_env(self.desk_port) if self.desk_port else {})}, creationflags=NO_WINDOW,
             )
             for _ in range(60):
                 if self.port_open():
@@ -1440,6 +1988,7 @@ def llm_status() -> dict:
     # Claude API 는 키가 필수, OpenAI 호환(로컬·사내)은 모델 이름만 있으면 됨
     s["configured"] = bool(key) if s["provider"] == "anthropic" else bool(s["model"])
     s["has_key"] = bool(key)
+    s["share_alm"] = (load_config().get("llm") or {}).get("share_alm", True) is not False      # ECU ALM 도 이 연결을 씀 (끄지 않았으면)
     return s
 
 
@@ -1460,9 +2009,76 @@ def llm_set_config(data: dict) -> dict:
         "base_url": base_url,
         "model": str(data.get("model") or "").strip(),
         "api_key": new_key or (old.get("api_key", "") if same_target else ""),
+        "share_alm": bool(data["share_alm"]) if "share_alm" in data else old.get("share_alm", True) is not False,
     }
     save_config(cfg)
     return {"ok": True, **llm_status()}
+
+
+# ---- ECU ALM 과 AI 연결 함께 쓰기
+# AI 설정이 없는 ECU ALM 프로젝트(공급자 none)는 여기의 연결을 씁니다 (ecualm/desktop_llm.py).
+#   런처가 ECU ALM 을 켤 때 주소(ECUALM_DESKTOP_LLM)와 토큰(ECUALM_DESKTOP_LLM_TOKEN)을 넘기고, ECU ALM 은 그 주소로
+#   Claude API · OpenAI 호환 요청을 그대로 보내며 키 자리에 토큰을 넣습니다. 런처가 토큰을 확인하고 진짜 키로 바꿔 LLM 서버에 넘깁니다.
+#   키는 런처 밖으로 나가지 않습니다. 토큰은 이 컴퓨터 안에서만 뜻이 있고 launcher.json 에 두어, 런처를 다시 켜도
+#   켜져 있던 ECU ALM 이 그대로 씁니다. 'AI 연결' 창에서 함께 쓰기를 끄면 ECU ALM 에는 연결이 없다고 답합니다.
+SHARE_PATH = "/api/llm/shared"
+_share_token = ""
+
+
+def share_token() -> str:
+    global _share_token
+    if not _share_token:
+        cfg = load_config()
+        t = cfg.get("share_token")
+        if not (isinstance(t, str) and re.fullmatch(r"[0-9a-f]{48}", t)):
+            t = cfg["share_token"] = secrets.token_hex(24)
+            save_config(cfg)
+        _share_token = t
+    return _share_token
+
+
+def share_env(port: int) -> dict:
+    return {"ECUALM_DESKTOP_LLM": f"http://127.0.0.1:{port}{SHARE_PATH}", "ECUALM_DESKTOP_LLM_TOKEN": share_token()}
+
+
+def share_info() -> dict:
+    s = llm_status()
+    return {"configured": bool(s["configured"] and s["share_alm"]),
+            "provider": "anthropic" if s["provider"] == "anthropic" else "openai_compatible", "model": s["model"]}
+
+
+def share_forward(path: str, body: bytes, version: str) -> tuple[int, bytes]:
+    """ECU ALM 이 만든 요청을 연결된 LLM 서버로. 모델은 연결에 정해 둔 것만 쓰고, 공급자와 맞지 않는 길은 받지 않음."""
+    err = lambda code, msg: (code, json.dumps({"type": "error", "error": {"type": "shared", "message": msg}}, ensure_ascii=False).encode("utf-8"))  # noqa: E731
+    s = llm_settings()
+    if not share_info()["configured"]:
+        return err(401, "웹 데스크톱에 AI 가 연결되지 않았거나 ECU ALM 과 함께 쓰기가 꺼져 있습니다.")
+    try:
+        data = json.loads(body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, UnicodeDecodeError):
+        return err(400, "JSON 요청이 아닙니다.")
+    data["model"] = s["model"]
+    data.pop("stream", None)
+    headers = {"content-type": "application/json"}
+    if s["provider"] == "anthropic" and path == "/v1/messages":
+        url = s["base_url"] + "/v1/messages"
+        headers.update({"x-api-key": s["api_key"], "anthropic-version": version or ANTHROPIC_VERSION})
+    elif s["provider"] == "openai" and path == "/v1/chat/completions":
+        url = s["base_url"] + "/chat/completions"
+        if s["api_key"]:
+            headers["Authorization"] = "Bearer " + s["api_key"]
+    else:
+        return err(404, "웹 데스크톱의 AI 연결과 맞지 않는 요청입니다.")
+    req = urllib.request.Request(url, data=json.dumps(data, ensure_ascii=False).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:  # noqa: BLE001
+        return err(502, f"LLM 서버에 연결할 수 없습니다: {e}")
 
 
 MAX_CHAT_TURNS = 200                # AI 비서: 앞서 한 말 60번과 그 답 + 최근 대화 30 + 한 요청의 단계 24 (주고받아 두 배)
@@ -1564,9 +2180,19 @@ def llm_error_text(body: str) -> str:
     return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
 
 
-def llm_chat(data: dict) -> dict:
+# 프롬프트 캐시 (Claude API): 긴 지침과 앞선 대화에 표시(cache_control)를 붙이면, 서버가 거기까지를 5분 동안 기억해 두고
+# 다음 호출에서는 다시 읽지 않습니다 (읽는 값은 보통 입력의 5~10%, 처음 올릴 때만 1.25배). AI 비서는 한 요청에 같은 지침을
+# 여러 번(단계마다) 보내므로 그만큼 싸지고 빨라집니다. OpenAI 호환 서버는 앞부분이 같으면 스스로 캐시하므로 붙일 것이 없습니다.
+CACHE_MIN = 2000                    # 이보다 짧은 지침에는 붙이지 않음 (캐시에 올라가는 최소 길이에 못 미침)
+NO_CACHE: set[str] = set()          # cache_control 을 받지 않는 서버 (base_url). 한 번 거절하면 이 실행 동안 붙이지 않음
+NO_STREAM: set[str] = set()         # stream 이 되지 않는 서버. 이 실행 동안 한꺼번에 받음
+STREAM_FAILS: dict[str, int] = {}   # 스트림으로는 못 받고 한꺼번에는 받은 횟수 (두 번이면 NO_STREAM. 거절이라고 분명히 말하면 바로)
+_CACHE_REFUSED = re.compile(r"cache|extra|unknown|unexpected|unrecogni|not permitted|additional propert", re.I)
+
+
+def llm_prepare(data: dict):
+    """요청에서 (설정, 지침, 대화, 답 길이 한도) 를 꺼냄. 보낼 수 없으면 화면에 줄 오류 dict."""
     s = llm_settings()
-    system = str(data.get("system") or "")
     turns = chat_messages(data)
     if isinstance(turns, str):
         return {"ok": False, "error": turns}
@@ -1574,34 +2200,72 @@ def llm_chat(data: dict) -> dict:
         max_tokens = max(1, min(8000, int(data.get("max_tokens") or 2000)))
     except (TypeError, ValueError):
         max_tokens = 2000
+    if s["provider"] == "anthropic" and not s["api_key"]:
+        return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    if s["provider"] != "anthropic" and not s["model"]:
+        return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    return s, str(data.get("system") or ""), turns, max_tokens
+
+
+def llm_cached(s: dict, system: str) -> bool:
+    return s["provider"] == "anthropic" and len(system) >= CACHE_MIN and s["base_url"] not in NO_CACHE
+
+
+def llm_request(s: dict, system: str, turns: list[dict], max_tokens: int, stream: bool = False, cache: bool = True) -> tuple[str, dict, dict]:
+    """LLM 서버에 보낼 (주소, 헤더, 본문)."""
     headers = {"content-type": "application/json"}
     if s["provider"] == "anthropic":
-        if not s["api_key"]:
-            return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/v1/messages"
         headers.update({"x-api-key": s["api_key"], "anthropic-version": ANTHROPIC_VERSION})
-        body = {"model": s["model"], "max_tokens": max_tokens, "messages": provider_turns(turns, "anthropic")}
-        if system:
+        msgs = provider_turns(turns, "anthropic")
+        body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
+        if system and cache and llm_cached(s, system):
+            mark = {"cache_control": {"type": "ephemeral"}}
+            body["system"] = [{"type": "text", "text": system, **mark}]           # 표시 1: 지침 (단계마다 · 요청마다 같음)
+            # 말은 모두 글 블록으로: 표시가 붙었던 말이 다음 단계에서 다른 꼴로 가면 앞부분이 달라 보일 수 있음
+            msgs = [{"role": m["role"], "content": m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]} for m in msgs]
+            last = msgs[-1]["content"]
+            if last[-1].get("type") == "text" and last[-1].get("text", "").strip():
+                msgs[-1]["content"] = last[:-1] + [{**last[-1], **mark}]          # 표시 2: 대화의 끝 (다음 단계가 여기까지를 캐시에서 읽음)
+            body["messages"] = msgs
+        elif system:
             body["system"] = system
     else:
-        if not s["model"]:
-            return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/chat/completions"
         if s["api_key"]:
             headers["Authorization"] = "Bearer " + s["api_key"]
         msgs = ([{"role": "system", "content": system}] if system else []) + provider_turns(turns, "openai")
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            out = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
-        # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
-        return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
-                "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
-    except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
-        return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+    if stream:
+        body["stream"] = True
+    return url, headers, body
+
+
+def _num(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def llm_usage(provider: str, u) -> dict | None:
+    """서버가 알려 준 토큰 수를 한 꼴로: in(캐시에 없어 새로 읽은 입력) · out · cache_read(캐시에서 읽음) · cache_write(캐시에 올림)."""
+    if not isinstance(u, dict):
+        return None
+    if provider == "anthropic":
+        return {"in": _num(u.get("input_tokens")), "out": _num(u.get("output_tokens")),
+                "cache_read": _num(u.get("cache_read_input_tokens")), "cache_write": _num(u.get("cache_creation_input_tokens"))}
+    d = u.get("prompt_tokens_details")
+    hit = _num(d.get("cached_tokens")) if isinstance(d, dict) else 0
+    return {"in": max(0, _num(u.get("prompt_tokens")) - hit), "out": _num(u.get("completion_tokens")), "cache_read": hit, "cache_write": 0}
+
+
+def llm_http_error(e: urllib.error.HTTPError, detail: str | None = None) -> dict:
+    detail = llm_error_text(e.read(20000).decode("utf-8", "replace")) if detail is None else detail
+    # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
+    return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
+            "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
+
+
+def llm_answer(s: dict, out: dict) -> dict:
+    """한꺼번에 받은 답(JSON)에서 글 · 잘렸는지 · 토큰 수."""
     try:
         if s["provider"] == "anthropic":
             text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
@@ -1611,9 +2275,227 @@ def llm_chat(data: dict) -> dict:
             cut = out["choices"][0].get("finish_reason") == "length"
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
+    return llm_done(s, text, cut, llm_usage(s["provider"], out.get("usage")))
+
+
+def llm_done(s: dict, text: str, cut: bool, usage: dict | None) -> dict:
     if not text:
-        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다."}
-    return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다.", "empty": True}
+    out = {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+    if usage:
+        out["usage"] = usage
+    return out
+
+
+def llm_chat(data: dict, timeout: float = 180) -> dict:
+    """한꺼번에 받기. 답: {ok, text, model, cut, usage?} 또는 {ok: False, error, busy?, retry_after?, status?}"""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, cache=cache)
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):      # 캐시 표시를 모르는 서버: 빼고 다시 보냄
+                NO_CACHE.add(s["base_url"])
+                continue
+            return llm_http_error(e, detail)
+        except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
+            return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+        return llm_answer(s, out)
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+class StreamStopped(Exception):
+    """받는 쪽(브라우저)이 끊음: LLM 서버에서 더 받지 않음."""
+
+
+def sse_events(r):
+    """SSE 응답에서 data 를 하나씩 (JSON 으로 읽은 것). "[DONE]" 과 읽지 못한 줄은 건너뜀."""
+    buf: list[str] = []
+    for raw in r:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line.startswith("data:"):
+            buf.append(line[5:].lstrip(" "))
+            continue
+        if line or not buf:
+            continue                                  # event: · id: · 주석(:) 줄은 쓰지 않음
+        data, buf = "\n".join(buf), []
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            continue
+        try:
+            j = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(j, dict):
+            yield j
+    if buf:                                           # 빈 줄 없이 끝난 마지막 것
+        data = "\n".join(buf)
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            return
+        try:
+            j = json.loads(data)
+            if isinstance(j, dict):
+                yield j
+        except ValueError:
+            pass
+
+
+def llm_stream(data: dict, emit, timeout: float = 180) -> dict:
+    """만들어지는 대로 받기: 글 조각마다 emit(조각) 을 부르고, 끝나면 llm_chat 과 같은 답을 돌려줌.
+    emit 이 StreamStopped 를 던지면(받는 쪽이 끊음) 바로 그만 받음.
+    스트림으로 받지 못하면(서버나 사이의 프록시가 모름) 한꺼번에 받아 한 조각으로 넘기고, 그런 서버는 다음부터 묻지 않음.
+    글이 오다가 끊기면 busy 로 알림 (화면이 받던 글을 지우고 다시 보냄)."""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    base = s["base_url"]
+    if base in NO_STREAM:
+        return llm_whole(data, emit, timeout)
+    sent = [0]
+
+    def out(text: str) -> None:
+        sent[0] += 1
+        emit(text)
+
+    def whole(refused: bool) -> dict:
+        res = llm_whole(data, emit, timeout)
+        if res.get("ok"):
+            STREAM_FAILS[base] = STREAM_FAILS.get(base, 0) + 1
+            if refused or STREAM_FAILS[base] >= 2:
+                NO_STREAM.add(base)
+        return res
+
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, stream=True, cache=cache)
+        headers["accept"] = "text/event-stream"
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                if "event-stream" not in (r.headers.get("Content-Type") or "").lower():      # stream 을 무시하고 한꺼번에 답한 서버
+                    res = llm_answer(s, json.loads(r.read().decode("utf-8")))
+                    if res.get("ok"):
+                        emit(res["text"])
+                    return res
+                return llm_read_stream(s, r, out)
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):
+                NO_CACHE.add(base)
+                continue
+            if e.code in LLM_BUSY or e.code in (401, 403):                # 바쁨 · 키 문제는 한꺼번에 받아도 같음
+                return llm_http_error(e, detail)
+            res = whole(bool(re.search(r"stream", detail, re.I)))
+            return res if res.get("ok") else llm_http_error(e, detail)
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+        except Exception as e:  # noqa: BLE001 - 연결 실패 · 도중에 끊김 · 읽지 못한 답
+            if sent[0]:
+                return {"ok": False, "busy": True, "error": f"AI 의 답을 받다가 끊겼습니다: {e}"}
+            try:
+                return whole(False)
+            except StreamStopped:
+                return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+def llm_whole(data: dict, emit, timeout: float) -> dict:
+    res = llm_chat(data, timeout)
+    if res.get("ok"):
+        try:
+            emit(res["text"])
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return res
+
+
+def llm_read_stream(s: dict, r, emit) -> dict:
+    """SSE 를 끝까지 읽음. Claude: content_block_delta 의 text_delta · message_start/message_delta 의 usage 와 stop_reason · error.
+    OpenAI 호환: choices[0].delta.content · finish_reason · (있으면) usage.
+    끝났다는 표시(message_stop · stop_reason · finish_reason · [DONE]) 없이 끊기면 다 받은 것이 아님 (busy 로 알림)."""
+    parts: list[str] = []
+    cut, raw, ended = False, {}, False
+    for ev in sse_events(r):
+        if s["provider"] == "anthropic":
+            t = ev.get("type")
+            if t == "content_block_delta":
+                d = ev.get("delta") or {}
+                if d.get("type") == "text_delta" and d.get("text"):
+                    parts.append(d["text"])
+                    emit(d["text"])
+            elif t == "message_start":
+                raw.update((ev.get("message") or {}).get("usage") or {})
+            elif t == "message_delta":
+                raw.update(ev.get("usage") or {})
+                stop = (ev.get("delta") or {}).get("stop_reason")
+                cut, ended = cut or stop == "max_tokens", ended or bool(stop)
+            elif t == "message_stop":
+                ended = True
+            elif t == "error":
+                e = ev.get("error") or {}
+                kind = str(e.get("type") or "")
+                return {"ok": False, "error": f"LLM 서버 오류: {' '.join(str(e.get('message') or kind or '알 수 없는 오류').split())[:300]}",
+                        "busy": kind in ("overloaded_error", "rate_limit_error", "api_error", "timeout_error")}
+        else:
+            if ev.get("[DONE]"):
+                ended = True
+                continue
+            if isinstance(ev.get("error"), (dict, str)):
+                return {"ok": False, "error": f"LLM 서버 오류: {llm_error_text(json.dumps(ev))}"}
+            if isinstance(ev.get("usage"), dict):
+                raw = ev["usage"]
+            for c in (ev.get("choices") or [])[:1]:
+                text = (c.get("delta") or {}).get("content")
+                if isinstance(text, str) and text:
+                    parts.append(text)
+                    emit(text)
+                cut, ended = cut or c.get("finish_reason") == "length", ended or bool(c.get("finish_reason"))
+    if not ended:
+        return {"ok": False, "busy": True, "error": "AI 의 답이 도중에 끊겼습니다."}
+    return llm_done(s, "".join(parts), cut, llm_usage(s["provider"], raw) if raw else None)
+
+
+class LlmCheck:
+    """AI 연결 확인 (POST /api/llm/check): 아주 짧은 말을 한 번 보내 정말 답이 오는지 봄.
+    키 · 모델 이름 · 서버 주소 · 사용 한도가 모두 맞아야 답이 오므로, 설정만 보는 llm_status 와 달리 '쓸 수 있는지'를 앎.
+    같은 설정이면 KEEP 초 동안 앞의 답을 그대로 줌(창을 여러 번 열거나 새로고침해도 다시 보내지 않게). force 는 MIN_GAP 초만 지킴."""
+    KEEP, MIN_GAP, TIMEOUT = 45.0, 3.0, 20.0
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.key: tuple | None = None
+        self.at = 0.0
+        self.out: dict = {}
+
+    def run(self, force: bool = False) -> dict:
+        with self.lock:                                   # 한꺼번에 물어도 한 번만 보냄
+            s = llm_settings()
+            st = llm_status()
+            if not st["configured"]:
+                return {"ok": False, "state": "setup", "error": "AI 연결 설정이 없습니다"}
+            key = (s["provider"], s["base_url"], s["model"], s["api_key"])
+            if key == self.key and time.monotonic() - self.at < (self.MIN_GAP if force else self.KEEP):
+                return self.out
+            t0 = time.monotonic()
+            r = llm_chat({"prompt": "‘연결됨’이라고만 답하세요.", "max_tokens": 16}, timeout=self.TIMEOUT)
+            ok = bool(r.get("ok") or r.get("empty"))      # 생각하는 모델은 짧은 한도에서 글 없이 끝나기도 함: 답은 온 것
+            self.out = {"ok": ok, "state": "ok" if ok else "fail", "model": s["model"], "error": "" if ok else r.get("error") or "알 수 없는 오류",
+                        "ms": round((time.monotonic() - t0) * 1000)}
+            self.key, self.at = key, time.monotonic()
+            return self.out
+
+
+LLM_CHECK = LlmCheck()
 
 
 # ---------------------------------------------------------------- AI 비서의 변경 기록 (assistant-log.jsonl)
@@ -1662,6 +2544,218 @@ def assistant_log_list(user: str, limit: int = 200) -> dict:
         return {"ok": False, "error": f"변경 기록을 읽지 못했습니다: {e}"}
     rows = list(out.values())
     return {"ok": True, "entries": rows[-limit:][::-1], "total": len(rows)}
+
+
+# ---------------------------------------------------------------- AI 비서의 문제 · 개선 접수 (assistant-reports.jsonl)
+# AI 비서로 일하다 안 되거나 고쳤으면 하는 것을 사용자가 접수함. 화면이 보낸 진단 정보(한 일의 흐름 · 오류 · 화면 상태)에
+# 런처가 그때의 툴 상태 · 받은 버전 · 로그 끝부분을 붙여 한 줄로 덧붙임. 누가 · 언제 · 접수 번호는 화면이 보낸 값이 아니라 여기서 적음.
+# 자기가 접수한 것은 누구나 보고(런처 쪽 정보는 빼고), 모든 접수와 런처 로그는 ECU ALM 의 관리자만 봄.
+# 관리자의 상태 · 답은 같은 id 의 뒷줄로 덧붙이고, 지울 때만 파일을 다시 씀. API 키 · 비밀번호 · 로그인 쿠키로 보이는 글은 가려서 저장.
+ASST_REPORTS = HERE / "assistant-reports.jsonl"
+REPORT_KINDS = ("trouble", "idea")                       # 문제 · 오류 / 개선 제안
+REPORT_STATES = ("new", "checking", "done", "hold")      # 접수 · 확인 중 · 해결 · 보류
+REPORT_ID = re.compile(r"^R\d{6}-\d{3,6}$")
+REPORT_BODY_MAX = 512 * 1024         # 화면이 보내는 요청 하나
+REPORT_CONTEXT_MAX = 200 * 1024      # 그 안의 진단 정보
+REPORT_SUMMARY = ("id", "at", "user", "name", "role", "kind", "title", "state", "note", "updated_at", "by")
+REPORT_TOOLS = (("alm", "alm_dir"), ("aod", "aod_dir"), ("aic", "aic_dir"), ("diag", "diag_dir"), ("safety", "safety_dir"),
+                ("voice", "voice_dir"), ("meet", "meet_dir"), ("dfmea", "dfmea_dir"))
+_REPORT_LOCK = threading.Lock()
+_SECRETS = (
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "sk-***"),
+    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{8,}"), r"\1 ***"),
+    (re.compile(r"(?i)\b(ecualm_sid|x-api-key|api[_-]?key|authorization|password|passwd|secret|token)(\\?\"?\s*[:=]\s*\\?\"?)[^\s\"',;&\\]{4,}"), r"\1\2***"),
+)
+
+
+def mask_secrets(v):
+    """글 · 목록 · 사전 안의 모든 글에서 API 키 · 토큰 · 비밀번호 · 로그인 쿠키로 보이는 값을 *** 로."""
+    if isinstance(v, str):
+        for rx, to in _SECRETS:
+            v = rx.sub(to, v)
+        return v
+    if isinstance(v, list):
+        return [mask_secrets(x) for x in v]
+    if isinstance(v, dict):
+        return {str(k): mask_secrets(x) for k, x in v.items()}
+    return v
+
+
+def git_rev(folder) -> str:
+    """그 폴더가 받은 저장소의 커밋 (앞 12자). git 을 부르지 않고 .git 만 읽음. 저장소가 아니거나 모르면 ''."""
+    try:
+        g = Path(folder) / ".git"
+        if g.is_file():                                  # worktree: "gitdir: 경로"
+            t = g.read_text(encoding="utf-8", errors="replace").strip()
+            if not t.startswith("gitdir:"):
+                return ""
+            g = (Path(folder) / t[7:].strip()).resolve()
+        head = (g / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+        if head.startswith("ref:"):
+            ref = head[4:].strip()
+            if not re.fullmatch(r"refs/[A-Za-z0-9._/\-]+", ref) or ".." in ref:
+                return ""
+            if (g / ref).is_file():
+                head = (g / ref).read_text(encoding="utf-8", errors="replace").strip()
+            else:
+                packed = (g / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines()
+                head = next((ln.split(" ")[0] for ln in packed if ln.endswith(" " + ref)), "")
+        return head[:12] if re.fullmatch(r"[0-9a-f]{40,64}", head) else ""
+    except OSError:
+        return ""
+
+
+def report_logs() -> dict:
+    """런처가 남기는 로그의 끝부분 (ECU ALM · SW DFMEA · 회의 서버가 찍은 것). 비밀로 보이는 글은 가림."""
+    return {name: mask_secrets(tail(path, n)) for name, path, n in (("alm.log", LOG, 200), ("swdfmea.log", DFMEA_LOG, 120), ("meeting.log", MEET_LOG, 80))}
+
+
+def report_server_info(h) -> dict:
+    """지금 런처 쪽 사정: 툴마다 상태 · 폴더 · 받은 버전, AI 연결(키는 빼고), 로그 끝부분. 접수할 때 함께 적고, 관리자가 다시 볼 수도 있음."""
+    tools = {}
+    for name, key in REPORT_TOOLS:
+        obj = getattr(h, name, None)
+        if obj is None:
+            continue
+        try:
+            st = obj.status()
+        except Exception as e:  # noqa: BLE001
+            st = {"error": str(e)[:200]}
+        folder = str(st.get(key) or "")
+        tools[name] = {**{k: st[k] for k in ("state", "message", "found", "started_here", "error") if st.get(k) not in (None, "")},
+                       "dir": folder, "rev": git_rev(folder) if folder else ""}
+    llm = llm_status()
+    return {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "launcher": {"rev": git_rev(HERE), "dir": str(HERE), "python": sys.version.split()[0], "os": f"{platform.system()} {platform.release()}".strip()},
+            "tools": tools, "llm": {k: llm.get(k) for k in ("provider", "base_url", "model", "configured", "has_key", "key_source")},
+            "logs": report_logs()}
+
+
+def _report_rows() -> dict:
+    """id -> 접수 (뒷줄의 상태 · 답이 더해진 것). 깨진 줄과 바탕 줄이 없는 뒷줄은 건너뜀. 부르는 쪽이 잠금을 잡음."""
+    out: dict[str, dict] = {}
+    try:
+        with open(ASST_REPORTS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    rid = row["id"]
+                    if rid in out:
+                        out[rid] = {**out[rid], **{k: row[k] for k in ("state", "note", "updated_at", "by") if k in row}}
+                    elif row.get("kind") in REPORT_KINDS:
+                        out[rid] = row
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def report_add(data, user: dict | None, server: dict | None) -> dict:
+    """접수 하나를 적음. user: 로그인한 사람(모르면 None), server: report_server_info 의 결과."""
+    if not isinstance(data, dict) or data.get("kind") not in REPORT_KINDS:
+        return {"ok": False, "error": "접수 종류가 올바르지 않습니다"}
+    title = " ".join(str(data.get("title") or "").split())[:200] if isinstance(data.get("title"), str) else ""
+    detail = data.get("detail").strip()[:8000] if isinstance(data.get("detail"), str) else ""
+    if not title:
+        return {"ok": False, "error": "제목을 적어 주세요"}
+    ctx = mask_secrets(data.get("context")) if isinstance(data.get("context"), dict) else {}
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode("utf-8"))      # noqa: E731
+    if size(ctx) > REPORT_CONTEXT_MAX and "talk" in ctx:                         # 너무 크면 대화부터 뺌
+        ctx = {**{k: v for k, v in ctx.items() if k != "talk"}, "cut": "너무 커서 대화 내용을 뺐습니다"}
+    if size(ctx) > REPORT_CONTEXT_MAX:
+        ctx = {"cut": "진단 정보가 너무 커서 싣지 못했습니다"}
+    u = user or {}
+    row = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "user": str(u.get("username") or ""), "name": str(u.get("name") or ""),
+           "role": str(u.get("role_label") or u.get("role") or ""), "kind": data["kind"], "title": mask_secrets(title), "detail": mask_secrets(detail),
+           "state": "new", "context": ctx, "server": server or {}}
+    try:
+        with _REPORT_LOCK:
+            day = "R" + time.strftime("%y%m%d") + "-"
+            n = 1 + max((int(i[len(day):]) for i in _report_rows() if i.startswith(day)), default=0)
+            row = {"id": f"{day}{n:03d}", **row}
+            with open(ASST_REPORTS, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 저장하지 못했습니다: {e}"}
+    return {"ok": True, "id": row["id"], "at": row["at"]}
+
+
+def report_list(user: str, admin: bool, full: bool = False) -> dict:
+    """접수 목록, 새것부터. 관리자는 모두, 아니면 자기가 접수한 것만. full(관리자만): 진단 정보 · 로그까지 통째로."""
+    try:
+        with _REPORT_LOCK:
+            rows = list(_report_rows().values())
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 읽지 못했습니다: {e}"}
+    if not admin:
+        rows = [r for r in rows if r.get("user") == user]
+    counts = {s: sum(1 for r in rows if r.get("state") == s) for s in REPORT_STATES}
+    if not (full and admin):
+        rows = [{**{k: r[k] for k in REPORT_SUMMARY if k in r}, "trouble": ((r.get("context") or {}).get("trouble") or [])[:3]} for r in rows]
+    return {"ok": True, "admin": admin, "user": user, "reports": rows[::-1], "counts": counts}
+
+
+def report_get(rid: str, user: str, admin: bool) -> dict:
+    """접수 하나. 남의 것은 관리자만. 런처 쪽 정보(툴 폴더 · 로그)는 관리자에게만 줌."""
+    try:
+        with _REPORT_LOCK:
+            row = _report_rows().get(rid)
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 읽지 못했습니다: {e}"}
+    if not row or not (admin or row.get("user") == user):
+        return {"ok": False, "error": "없는 접수입니다"}
+    return {"ok": True, "admin": admin, "report": row if admin else {k: v for k, v in row.items() if k != "server"}}
+
+
+def report_update(rid: str, data, by: str) -> dict:
+    """관리자가 상태를 바꾸거나 답을 적음. 뒷줄로 덧붙임."""
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "바꿀 내용이 없습니다"}
+    new: dict = {}
+    if "state" in data:
+        if data["state"] not in REPORT_STATES:
+            return {"ok": False, "error": "없는 상태입니다"}
+        new["state"] = data["state"]
+    if "note" in data:
+        if not isinstance(data["note"], str):
+            return {"ok": False, "error": "답은 글이어야 합니다"}
+        new["note"] = mask_secrets(data["note"].strip()[:4000])
+    if not new:
+        return {"ok": False, "error": "바꿀 내용이 없습니다"}
+    new.update(updated_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), by=by)
+    try:
+        with _REPORT_LOCK:
+            if rid not in _report_rows():
+                return {"ok": False, "error": "없는 접수입니다"}
+            with open(ASST_REPORTS, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"id": rid, **new}, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 고치지 못했습니다: {e}"}
+    return {"ok": True, **new}
+
+
+def report_delete(rid: str) -> dict:
+    """관리자가 접수 하나를 지움 (그 접수의 줄을 모두 뺌). 다른 줄은 그대로."""
+    try:
+        with _REPORT_LOCK:
+            if rid not in _report_rows():
+                return {"ok": False, "error": "없는 접수입니다"}
+            keep = []
+            with open(ASST_REPORTS, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    try:
+                        if json.loads(line).get("id") == rid:
+                            continue
+                    except (ValueError, AttributeError):
+                        pass
+                    keep.append(line if line.endswith("\n") else line + "\n")
+            tmp = ASST_REPORTS.with_name("assistant-reports.tmp.jsonl")       # .jsonl 로 끝나야 화면에 내보내지 않음
+            tmp.write_text("".join(keep), encoding="utf-8")
+            os.replace(tmp, ASST_REPORTS)
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 지우지 못했습니다: {e}"}
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- AllInOne ↔ ECU ALM (/alm/*)
@@ -1860,6 +2954,134 @@ def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:
                                ensure_ascii=False).encode("utf-8")
 
 
+# ---------------------------------------------------------------- PC 상태 (위젯)
+# 'PC 상태' 위젯이 2초마다 GET /api/system/usage 로 읽는, 이 PC의 CPU · 메모리 사용량. 표준 라이브러리만 씀.
+#   Windows: kernel32 의 GetSystemTimes · GlobalMemoryStatusEx      Linux: /proc/stat · /proc/meminfo
+#   macOS  : host_statistics(HOST_CPU_LOAD_INFO) · sysctl hw.memsize · vm_stat
+# 읽지 못하는 PC에서는 그 값만 null 로 주고, 위젯이 "읽을 수 없습니다"로 보여 줌.
+
+class FILETIME(ctypes.Structure):                 # Windows 의 FILETIME (100ns 단위 64비트를 둘로 나눔)
+    _fields_ = [("lo", ctypes.c_uint32), ("hi", ctypes.c_uint32)]
+
+
+class MEMORYSTATUSEX(ctypes.Structure):           # Windows 의 MEMORYSTATUSEX (64바이트)
+    _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+
+
+def parse_proc_stat(text: str) -> tuple[float, float]:
+    """/proc/stat 첫 줄 → (쉰 시간, 전체 시간). user nice system idle iowait irq softirq steal 순서."""
+    f = [float(x) for x in text.split("\n", 1)[0].split()[1:9]]
+    return f[3] + (f[4] if len(f) > 4 else 0.0), sum(f)
+
+
+def parse_meminfo(text: str) -> tuple[int, int]:
+    """/proc/meminfo → (전체, 쓸 수 있는) 바이트. MemAvailable 이 없는 옛 커널은 Free+Buffers+Cached."""
+    kb = {}
+    for ln in text.splitlines():
+        k, _, v = ln.partition(":")
+        if v.split():
+            kb[k.strip()] = int(v.split()[0])
+    avail = kb["MemAvailable"] if "MemAvailable" in kb else kb.get("MemFree", 0) + kb.get("Buffers", 0) + kb.get("Cached", 0)
+    return kb["MemTotal"] * 1024, avail * 1024
+
+
+def parse_vm_stat(text: str) -> int:
+    """macOS vm_stat → 쓸 수 있는 바이트 (free + inactive + speculative 쪽)."""
+    m = re.search(r"page size of (\d+) bytes", text)
+    page = int(m.group(1)) if m else 4096
+    n = {k.strip(): int(v.strip().rstrip(".")) for k, _, v in (ln.partition(":") for ln in text.splitlines()) if v.strip().rstrip(".").isdigit()}
+    return (n.get("Pages free", 0) + n.get("Pages inactive", 0) + n.get("Pages speculative", 0)) * page
+
+
+def cpu_times() -> tuple[float, float] | None:
+    """켠 뒤로 쌓인 (쉰 시간, 전체 시간). 두 번 재서 그 사이의 비율로 사용률을 셈. 읽지 못하면 None."""
+    try:
+        if IS_WIN:
+            idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                return None
+            v = lambda f: (f.hi << 32) | f.lo  # noqa: E731
+            return float(v(idle)), float(v(kernel) + v(user))        # kernel 시간에 idle 이 들어 있음
+        if sys.platform == "darwin":
+            import ctypes.util
+            libc = ctypes.CDLL(ctypes.util.find_library("c"))
+            libc.mach_host_self.restype = ctypes.c_uint
+            ticks, n = (ctypes.c_uint * 4)(), ctypes.c_uint(4)      # user, system, idle, nice
+            if libc.host_statistics(libc.mach_host_self(), 3, ticks, ctypes.byref(n)) != 0:   # 3 = HOST_CPU_LOAD_INFO
+                return None
+            return float(ticks[2]), float(sum(ticks))
+        return parse_proc_stat(Path("/proc/stat").read_text())
+    except Exception:  # noqa: BLE001 - 읽지 못하는 PC에서는 값 없이
+        return None
+
+
+_MAC_MEM = {"total": 0, "at": 0.0, "value": None}   # macOS 는 명령을 띄워 읽으므로 5초마다만
+
+
+def mem_info() -> tuple[int, int] | None:
+    """(전체, 쓸 수 있는) 물리 메모리 바이트. 읽지 못하면 None."""
+    try:
+        if IS_WIN:
+            m = MEMORYSTATUSEX()
+            m.dwLength = ctypes.sizeof(m)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return None
+            return int(m.ullTotalPhys), int(m.ullAvailPhys)
+        if sys.platform == "darwin":
+            if time.monotonic() - _MAC_MEM["at"] >= 5 or _MAC_MEM["value"] is None:
+                if not _MAC_MEM["total"]:
+                    _MAC_MEM["total"] = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout)
+                out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=3).stdout
+                _MAC_MEM.update(at=time.monotonic(), value=(_MAC_MEM["total"], min(_MAC_MEM["total"], parse_vm_stat(out))))
+            return _MAC_MEM["value"]
+        return parse_meminfo(Path("/proc/meminfo").read_text())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class SysMon:
+    """CPU 사용률은 '앞에 잰 때부터 지금까지'의 비율. 위젯이 2초마다 물으면 지난 2초의 평균이 됨.
+    - 처음이거나 오래(STALE) 묻지 않았으면 0.2초 간격으로 두 번 재서 바로 답함
+    - 너무 자주(MIN_GAP 안에) 물으면 앞의 답을 그대로 줌 (창을 여러 개 띄워도 값이 흔들리지 않게)"""
+    MIN_GAP, STALE, FIRST = 0.5, 10.0, 0.2
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.prev: tuple[float, float] | None = None
+        self.at = 0.0
+        self.cpu: float | None = None
+        self.clock, self.sleep = time.monotonic, time.sleep       # 시험에서 바꿔 끼움
+
+    def usage(self) -> dict:
+        with self.lock:
+            now = self.clock()
+            if self.prev is None or now - self.at >= self.MIN_GAP:
+                if self.prev is None or now - self.at > self.STALE:
+                    self.prev = cpu_times()
+                    self.sleep(self.FIRST)
+                cur = cpu_times()
+                if cur and self.prev and cur[1] > self.prev[1]:
+                    busy = 1 - (cur[0] - self.prev[0]) / (cur[1] - self.prev[1])
+                    self.cpu = round(max(0.0, min(100.0, busy * 100)), 1)
+                elif not cur:
+                    self.cpu = None
+                self.prev, self.at = cur, self.clock()
+            cpu = self.cpu
+        mem = mem_info()
+        out: dict = {"ok": cpu is not None or bool(mem), "cpu": cpu, "cores": os.cpu_count() or 0, "mem": None}
+        if mem and mem[0] > 0:
+            total, used = mem[0], max(0, mem[0] - mem[1])
+            out["mem"] = {"total": total, "used": used, "percent": round(used * 100 / total, 1)}
+        return out
+
+
+SYSMON = SysMon()
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1872,7 +3094,10 @@ class Handler(SimpleHTTPRequestHandler):
     voice: VoiceSite
     meet: MeetManager
     dfmea: DfmeaManager
+    tas: TasManager
+    utit: UtitManager
     gitstudio: GitStudioManager
+    misra: MisraManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -1984,6 +3209,46 @@ class Handler(SimpleHTTPRequestHandler):
     def _need_login(self):
         return self._json({"error": "웹 데스크톱에 로그인하세요", "login": True}, 401)
 
+    def _llm_stream(self, data: dict):
+        """AI 의 답을 만들어지는 대로 넘김. 한 줄에 JSON 하나: {"d": 글 조각} … 마지막 줄은 llm_chat 과 같은 답({ok, text, …}).
+        받는 쪽(화면)이 끊으면 LLM 서버에서도 그만 받음 (중지하면 그 뒤의 글 값을 내지 않게)."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def line(obj: dict) -> None:
+            try:
+                self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n")
+                self.wfile.flush()
+            except OSError as e:                      # 끊긴 연결에 씀
+                raise StreamStopped() from e
+        out = llm_stream(data, lambda text: line({"d": text}))
+        try:
+            line(out)
+        except StreamStopped:
+            pass
+
+    def _llm_shared(self, method: str, path: str):
+        """ECU ALM 이 부르는 길 (share_forward). 브라우저가 부르는 길이 아니라서 쿠키 · Origin 이 아니라 토큰으로 확인함:
+        이 컴퓨터에서 왔고, 브라우저가 붙이는 Origin · Sec-Fetch-Site 가 없고, 토큰이 맞아야 함."""
+        auth = self.headers.get("Authorization") or ""
+        tok = self.headers.get("x-api-key") or (auth[7:] if auth[:7].lower() == "bearer " else "")
+        if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Host", "") not in self.allowed_hosts
+                or self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site") is not None
+                or not hmac.compare_digest(tok.encode("utf-8"), share_token().encode("utf-8"))):
+            return self._json({"type": "error", "error": {"type": "forbidden", "message": "forbidden"}}, 403)
+        rest = path[len(SHARE_PATH):]
+        if method == "GET":
+            return self._json(share_info()) if rest == "/info" else self._json({"error": {"message": "없는 경로입니다"}}, 404)
+        body = self._body(16 * 1024 * 1024)
+        if body is None:
+            return self._json({"type": "error", "error": {"type": "too_large", "message": "요청이 너무 큽니다"}}, 413)
+        code, out = share_forward(rest, body, self.headers.get("anthropic-version", ""))
+        return self._raw(code, out)
+
     def _alm_get(self, path: str, query: str):
         if not self._same_site():
             return self._json({"error": "ECU-ALM 연결은 이 컴퓨터의 웹 데스크톱 주소로 연 페이지에서만 씁니다"}, 403)
@@ -2007,7 +3272,7 @@ class Handler(SimpleHTTPRequestHandler):
             if code == 200:
                 j = json.loads(body.decode("utf-8"))
                 out["current"] = j.get("current", "")
-                out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id")} for p in j.get("projects", [])]
+                out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id"), "items": p.get("items")} for p in j.get("projects", [])]     # items: 빈 프로젝트를 가리려고
                 try:   # 웹 데스크톱에 로그인한 사람 (AllInOne 화면의 ECU-ALM 단추에 이름을 보여 줌)
                     c2, a, _ = alm_auth_call(self._alm_base(), "/api/auth/state?peek=1", cookie, timeout=5)
                     out["user"] = public_user(a.get("user")) if c2 == 200 else None
@@ -2062,6 +3327,13 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path == "/alm/find":
+            # AI 비서의 항목 찾기: ECU ALM 의 검색으로 제목 · 본문 · 속성에서 찾음 (맞은 자리와 함께). 예전 ECU ALM 은 이 길을 몰라
+            # 404 로 답하고, 화면이 ID · 제목 찾기(/alm/search)로 돌아감
+            text = " ".join((q.get("q") or [""])[0].split())[:200]
+            if not text:
+                return self._json({"items": [], "found": 0, "more": False})
+            return self._alm_forward("GET", "/api/find?" + urlencode({"q": text, "limit": "30"}), cookie, project, timeout=30, old=True)
         if path == "/alm/search":
             # 작업 표시줄의 찾기(Ctrl+K): ECU ALM 창에서 로그인한 계정으로 항목을 ID · 제목으로 찾음. ID · 제목 · 단계만 돌려줌
             text = " ".join((q.get("q") or [""])[0].split())[:80].casefold()
@@ -2102,8 +3374,35 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_forward("GET", "/api/diag", cookie, project, timeout=60)
         if path == "/alm/sends":     # AI 비서: 다른 툴이 ECU ALM 에 보낸 것과 되돌릴 수 있는지
             return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
+        g = lambda k: (q.get(k) or [""])[0]
+        if path == "/alm/plan":      # AI 비서: 일정 (MAN.3) — 지표 · 늦은 일 · 마일스톤
+            return self._alm_digest("/api/plan", cookie, project, lambda j: alm_plan_digest(j, g("only") if g("only") in ("late", "open", "milestones", "all") else ""))
+        if path == "/alm/trace":     # AI 비서: 추적성 — 단계마다 빠진 연결
+            if (g("stage") and not PROJECT_RE.match(g("stage"))) or (g("rule") and not PROJECT_RE.match(g("rule"))):
+                return self._json({"error": "단계 · 규칙 이름 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/trace", cookie, project, lambda j: alm_trace_digest(j, g("stage"), g("rule")), timeout=120)
+        if path == "/alm/audit":     # AI 비서: 감사 경고 — 규칙마다 건수와 고른 것
+            if any(g(k) and not PROJECT_RE.match(g(k)) for k in ("sev", "item")) or (g("rule") and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", g("rule"))):
+                return self._json({"error": "정도 · 규칙 · 항목 ID 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/audit", cookie, project, lambda j: alm_audit_digest(j, g("sev"), g("rule"), g("item")), timeout=120)
+        if path == "/alm/records":   # AI 비서: 변경 요청(CR) · 문제(PR) · 리스크 … 의 목록
+            if g("kind") and not re.fullmatch(r"[A-Z]{2,4}", g("kind")):
+                return self._json({"error": "기록 종류 형식이 아닙니다 (CR · PR · RSK …)"}, 400)
+            return self._alm_digest("/api/sup", cookie, project, lambda j: alm_records_digest(j, g("kind"), g("open") == "1"))
+        if path == "/alm/record":    # AI 비서: 기록 하나 (CR-001)
+            if not PROJECT_RE.match(g("id")):
+                return self._json({"error": "기록 ID 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/sup/" + quote(g("id")), cookie, project, alm_record_digest)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
+        if path == "/alm/ai":                        # ECU ALM 안의 AI 가 쓸 수 있는 상태인지 (프로젝트의 AI 설정, 없으면 함께 쓰는 이 연결)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/ai/status", cookie, timeout=5)
+                j = json.loads(body.decode("utf-8")) if code == 200 else {}
+            except Exception:  # noqa: BLE001 - 꺼져 있음
+                j = {}
+            sh = j.get("shared") if isinstance(j.get("shared"), dict) else None      # 프로젝트에 AI 설정이 없어 이 연결을 함께 쓰는 중
+            return self._json({"mode": j.get("mode") or "", "model": (sh or j).get("model") or "", **({"shared": True} if sh else {})})
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -2181,6 +3480,98 @@ class Handler(SimpleHTTPRequestHandler):
         if code != 200:
             return self._json({"error": alm_error(code, out)}, code)
         return self._raw(200, out)
+
+    def _alm_digest(self, upstream: str, cookie: str, project: str, digest, timeout: float = 60):
+        """ECU ALM 에서 읽어 비서가 볼 만큼만 추려서 줌. 읽기만."""
+        try:
+            code, out = alm_call(self._alm_base(), "GET", upstream, cookie, project, timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code != 200:
+            return self._json({"error": alm_error(code, out)}, code)
+        try:
+            return self._json(digest(json.loads(out.decode("utf-8"))))
+        except (ValueError, AttributeError, TypeError) as e:
+            return self._json({"error": f"ECU ALM 의 답을 읽지 못했습니다 ({type(e).__name__}). ECU ALM 을 업데이트하세요."}, 502)
+
+    def _asst_app(self, method: str, path: str, query: str):
+        """AI 비서가 TestAutoStudio · 회의 · GitStudio 서버에 묻고 시키는 길 (/asst/<앱>/…). 웹 데스크톱 화면에서 온, 정해 둔 경로만 넘김.
+        바꾸는 요청은 웹 데스크톱에 로그인한 사람만. 회의는 그 앱의 로그인(mtg_session)으로 그 사람의 회의만 보임."""
+        if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        kind, _, rest = path[len("/asst/"):].partition("/")
+        api, body = "/" + rest, None
+        if method == "POST":
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                return self._json({"error": "JSON 만 받습니다"}, 415)
+            body = self._body(64 * 1024)
+            if body is None:
+                return self._json({"error": "요청이 너무 큽니다"}, 413)
+        if kind == "gitstudio":
+            return self._asst_git(rest, body)
+        spec = ASST_APPS.get(kind)
+        if not spec or not (api in spec[method] or (kind == "meet" and method == "GET" and MEET_ONE.match(api))):
+            return self._json({"error": "없는 경로입니다"}, 404)
+        if method == "POST" and self._login_needed():
+            return self._need_login()
+        mgr = self.tas if kind == "tas" else self.meet
+        if not mgr.port_open() or (kind == "tas" and not mgr.running_app()):
+            return self._json({"error": f"{spec['name']} 서버가 꺼져 있습니다. 그 창을 먼저 여세요.", "off": True}, 503)
+        headers = {"Accept": "application/json"}
+        if kind == "meet":
+            headers["Cookie"] = meet_cookie(self.headers.get("Cookie", ""))
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"http://127.0.0.1:{mgr.port}{api}", data=body, headers=headers, method=method)
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as r:
+                out = r.read(4 * 1024 * 1024)
+        except urllib.error.HTTPError as e:
+            try:
+                j = json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                j = {}
+            msg = (j.get("error") or j.get("message") or f"오류 {e.code}") if isinstance(j, dict) else f"오류 {e.code}"
+            if kind == "meet" and e.code == 401:
+                msg = "회의 앱에 로그인하지 않았습니다. 회의 창에서 로그인하세요."
+            return self._json({"error": msg}, e.code)
+        except (OSError, ValueError) as e:
+            return self._json({"error": f"{spec['name']} 서버에 닿지 않습니다 ({e})"}, 502)
+        if api.endswith("/record.md"):
+            return self._json({"text": out.decode("utf-8", "replace")})
+        return self._raw(200, out)
+
+    def _asst_git(self, op: str, body: bytes | None):
+        if op not in GITSTUDIO_OPS or body is None:
+            return self._json({"error": "없는 GitStudio 명령입니다"}, 404)
+        change, keys = GITSTUDIO_OPS[op]
+        if change and self._login_needed():
+            return self._need_login()
+        try:
+            b = json.loads(body.decode("utf-8") or "{}")
+        except ValueError:
+            b = None
+        if not isinstance(b, dict):
+            return self._json({"error": "JSON 객체가 아닙니다"}, 400)
+        b = {k: b[k] for k in keys if k in b}
+        if op == "log":
+            n = b.get("limit")
+            b["limit"] = max(1, min(n, 100)) if isinstance(n, int) and not isinstance(n, bool) else 30
+        gs = self.gitstudio
+        if not gs.port_open() or not gs.running_app():
+            return self._json({"error": "GitStudio 서버가 꺼져 있습니다. 그 창을 먼저 여세요.", "off": True}, 503)
+        for fresh in (False, True):                       # 서버가 다시 켜졌으면 토큰이 바뀌었으니 한 번 새로 읽음
+            req = urllib.request.Request(f"http://127.0.0.1:{gs.port}/api/{op}", data=json.dumps(b).encode("utf-8"), method="POST",
+                                         headers={"Content-Type": "application/json", "X-GS-Token": gs.token(fresh), "Cookie": alm_cookie(self.headers.get("Cookie", ""))})
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=180) as r:
+                    return self._raw(200, r.read())
+            except urllib.error.HTTPError as e:
+                if e.code == 403 and not fresh:
+                    continue
+                return self._raw(e.code, e.read())
+            except (OSError, ValueError) as e:
+                return self._json({"error": f"GitStudio 서버에 닿지 않습니다 ({e})"}, 502)
 
     def _alm_undo_send(self, query: str):
         """AI 비서가 ECU ALM 에 보낸 것 하나를 되돌림. apply 가 없으면 무엇이 되돌아가는지만 (승인 카드에 보일 것).
@@ -2328,7 +3719,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
         # 진단 임계 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
-        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
+        # /alm/hwpkg/check: 보내기 전에 ECU-ALM 에서 고친 부품 번호와 설계가 다른 블록 (아무것도 쓰지 않음)
+        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/hwpkg/check": ("X-AOD-ALM", "/api/hwpkg/check"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
                   "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
@@ -2390,9 +3782,57 @@ class Handler(SimpleHTTPRequestHandler):
         except (OSError, ValueError) as e:
             return self._json({"error": f"SW DFMEA 서버에 닿지 않습니다 ({e})"}, 502)
 
+    def _asst_who(self) -> tuple[bool, dict, bool]:
+        """(로그인해야 하는데 안 했는지, 로그인한 사람, 관리자인지). 관리자는 ECU ALM 의 역할로 정함 (로그인을 끈 ECU ALM 은 모두 관리자).
+        ECU ALM 이 꺼져 있으면 누구인지 모름: 접수는 이름 없이 받고, 관리자 일은 하지 못함."""
+        st = self._auth_state()
+        user = st["user"] or {}
+        return bool(st["available"] and st["enabled"] and not st["user"]), user, bool(st["available"] and user.get("role") == "admin")
+
+    def _reports_get(self, path: str, query: str):
+        """AI 비서의 문제 · 개선 접수를 읽음. 자기 것은 누구나, 모든 접수 · 런처 쪽 정보 · 지금 로그는 관리자만."""
+        if not self._trusted():
+            return self._json({"error": "forbidden"}, 403)
+        need, user, admin = self._asst_who()
+        if need:
+            return self._need_login()
+        name, q = user.get("username") or "", parse_qs(query)
+        if path == "/api/assistant/reports":
+            full = (q.get("full") or [""])[0] == "1"
+            if full and not admin:
+                return self._json({"ok": False, "error": "관리자만 모두 내려받을 수 있습니다"}, 403)
+            return self._json(report_list(name, admin, full))
+        if path == "/api/assistant/logs":
+            if not admin:
+                return self._json({"ok": False, "error": "관리자만 볼 수 있습니다"}, 403)
+            return self._json({"ok": True, **report_server_info(self)})
+        rid = (q.get("id") or [""])[0]
+        if not REPORT_ID.fullmatch(rid):
+            return self._json({"ok": False, "error": "접수 번호 형식이 아닙니다"}, 400)
+        out = report_get(rid, name, admin)
+        return self._json(out, 200 if out["ok"] else 404)
+
+    def _reports_post(self, path: str, data):
+        """접수하기(누구나) · 상태와 답 적기 · 지우기(관리자만)."""
+        need, user, admin = self._asst_who()
+        if need:
+            return self._need_login()
+        if path == "/api/assistant/report":
+            out = report_add(data, user, report_server_info(self))
+            return self._json(out, 200 if out["ok"] else 400)
+        if not admin:
+            return self._json({"ok": False, "error": "관리자만 할 수 있습니다"}, 403)
+        rid = data.get("id") if isinstance(data, dict) else None
+        if not isinstance(rid, str) or not REPORT_ID.fullmatch(rid):
+            return self._json({"ok": False, "error": "접수 번호 형식이 아닙니다"}, 400)
+        out = report_delete(rid) if path.endswith("/delete") else report_update(rid, data, user.get("username") or "")
+        return self._json(out, 200 if out["ok"] else 400)
+
     def do_GET(self):
         u = urlparse(self.path)
         path = u.path
+        if path.startswith(SHARE_PATH + "/"):
+            return self._llm_shared("GET", path)
         if path == "/aod":
             self.send_response(301); self.send_header("Location", "/aod/"); self.end_headers(); return None
         if path.startswith("/aod/"):
@@ -2406,7 +3846,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
         if path.startswith("/dfmea/"):
             return self._dfmea("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith("/asst/"):
+            return self._asst_app("GET", path, u.query)
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file", "/aic/alm/find")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -2472,14 +3914,24 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.meet.status())
         if path == "/api/dfmea/status":
             return self._json(self.dfmea.status())
+        if path == "/api/tas/status":
+            return self._json(self.tas.status())
+        if path == "/api/utit/status":
+            return self._json(self.utit.status())
         if path == "/api/gitstudio/status":
             return self._json(self.gitstudio.status())
+        if path == "/api/misra/status":
+            return self._json(self.misra.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/auth/state":
             return self._json(self._auth_state())
         if path == "/api/llm/status":
             return self._json(llm_status())
+        if path == "/api/system/usage":              # PC 상태 위젯: 이 PC의 CPU · 메모리 사용량 (웹 데스크톱 화면에서 온 요청만)
+            if not self._same_site() or not self._trusted():
+                return self._json({"error": "forbidden"}, 403)
+            return self._json(SYSMON.usage())
         if path == "/api/assistant/log":             # AI 비서의 변경 기록: 로그인한 사람 자기 것만
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
@@ -2487,6 +3939,8 @@ class Handler(SimpleHTTPRequestHandler):
             if st["available"] and st["enabled"] and not st["user"]:
                 return self._need_login()
             return self._json(assistant_log_list((st["user"] or {}).get("username") or ""))
+        if path in ("/api/assistant/reports", "/api/assistant/report", "/api/assistant/logs"):
+            return self._reports_get(path, u.query)
         if path.startswith("/api/"):
             return self._json({"error": "not found"}, 404)
         plain = unquote(path).lower()                # %2E 처럼 적거나 대문자로 적은 이름도 같은 파일
@@ -2496,10 +3950,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path.startswith(SHARE_PATH + "/"):
+            return self._llm_shared("POST", u.path)
         if u.path.startswith("/alm/"):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
             return self._dfmea("POST", u.path, u.query)
+        if u.path.startswith("/asst/"):
+            return self._asst_app("POST", u.path, u.query)
         if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
@@ -2523,6 +3981,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "forbidden"}, 403)
         path = u.path
         length = int(self.headers.get("Content-Length") or 0)
+        if path.startswith("/api/assistant/report") and length > REPORT_BODY_MAX:
+            left = min(length, 16 * REPORT_BODY_MAX)             # 읽지 않고 끊으면 화면이 답을 받지 못하므로, 버리면서 읽음
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            return self._json({"ok": False, "error": "접수 내용이 너무 큽니다. 진단 정보를 빼고 다시 보내 주세요."}, 413)
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -2561,21 +4027,43 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.dfmea.stop())
         if path == "/api/dfmea/config":
             return self._json(self.dfmea.set_dir(str(data.get("dfmea_dir", ""))))
+        if path == "/api/tas/start":
+            return self._json(self.tas.start())
+        if path == "/api/tas/stop":
+            return self._json(self.tas.stop())
+        if path == "/api/tas/config":
+            return self._json(self.tas.set_dir(str(data.get("tas_dir", ""))))
+        if path == "/api/utit/start":
+            return self._json(self.utit.start())
+        if path == "/api/utit/stop":
+            return self._json(self.utit.stop())
+        if path == "/api/utit/config":
+            return self._json(self.utit.set_dir(str(data.get("utit_dir", ""))))
         if path == "/api/gitstudio/start":
             return self._json(self.gitstudio.start())
         if path == "/api/gitstudio/stop":
             return self._json(self.gitstudio.stop())
         if path == "/api/gitstudio/config":
             return self._json(self.gitstudio.set_dir(str(data.get("gitstudio_dir", ""))))
+        if path == "/api/misra/start":
+            return self._json(self.misra.start())
+        if path == "/api/misra/stop":
+            return self._json(self.misra.stop())
+        if path == "/api/misra/config":
+            return self._json(self.misra.set_dir(str(data.get("misra_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
-            return self._json(llm_chat(data))
+            return self._llm_stream(data) if data.get("stream") is True else self._json(llm_chat(data))
+        if path == "/api/llm/check":                 # 켜자마자(로그인 전에) 부름: 정해 둔 말만 보내고 KEEP 초에 한 번이라 로그인을 요구하지 않음
+            return self._json(LLM_CHECK.run(data.get("force") is True))
         if path == "/api/assistant/log":
             st = self._auth_state()
             if st["available"] and st["enabled"] and not st["user"]:
                 return self._need_login()
             return self._json(assistant_log_add(data, (st["user"] or {}).get("username") or ""))
+        if path in ("/api/assistant/report", "/api/assistant/report/update", "/api/assistant/report/delete"):
+            return self._reports_post(path, data)
         return self._json({"error": "not found"}, 404)
 
 
@@ -2599,8 +4087,14 @@ def main() -> None:
     ap.add_argument("--meet-port", type=int, default=8780, help="회의 서버 포트 (기본 8780)")
     ap.add_argument("--dfmea-dir", help="SW DFMEA 워크벤치(swdfmea) 저장소 폴더")
     ap.add_argument("--dfmea-port", type=int, default=8790, help="SW DFMEA 서버 포트 (기본 8790)")
+    ap.add_argument("--tas-dir", help="TestAutoStudio 폴더 (swts_web_server.py 가 있는 폴더나 test-automation-studio 저장소 폴더)")
+    ap.add_argument("--tas-port", type=int, default=5000, help="TestAutoStudio 웹 대시보드 포트 (기본 5000)")
+    ap.add_argument("--utit-dir", help="UT/IT Studio(sw_ut_it) 저장소 폴더")
+    ap.add_argument("--utit-port", type=int, default=5050, help="UT/IT Studio 서버 포트 (기본 5050)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
     ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
+    ap.add_argument("--misra-dir", help="MISRA C Rule Checker(misrac-rule-checker) 저장소 폴더")
+    ap.add_argument("--misra-port", type=int, default=8795, help="MISRA C 검사 서버 포트 (기본 8795)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -2609,6 +4103,7 @@ def main() -> None:
     atexit.register(lambda: alm.proc and alm.proc.poll() is None and alm.proc.terminate())
 
     Handler.alm = alm
+    alm.desk_port = args.port
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))
@@ -2619,8 +4114,14 @@ def main() -> None:
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
+    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
+    atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
+    utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port, args.alm_port)
+    atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
+    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port)
+    atexit.register(lambda: misra.proc and misra.proc.poll() is None and misra.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -2639,7 +4140,10 @@ def main() -> None:
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
+    print(f"TestAutoStudio 폴더: {tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
+    print(f"UT/IT Studio 폴더: {utit.tas_dir or '찾지 못함 (sw_ut_it)'}")
     print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
+    print(f"MISRA C 검사 폴더: {misra.misra_dir or '찾지 못함 (misrac-rule-checker)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
@@ -2657,8 +4161,14 @@ def main() -> None:
             meet.stop()
         if dfmea.proc and dfmea.proc.poll() is None:
             dfmea.stop()
+        if tas.proc and tas.proc.poll() is None:
+            tas.stop()
+        if utit.proc and utit.proc.poll() is None:
+            utit.stop()
         if gitstudio.proc and gitstudio.proc.poll() is None:
             gitstudio.stop()
+        if misra.proc and misra.proc.poll() is None:
+            misra.stop()
 
 
 if __name__ == "__main__":
