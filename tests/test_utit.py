@@ -67,6 +67,16 @@ class UtitManagerTest(unittest.TestCase):
         self.assertTrue((self.t / "utit.log").is_file()); self.assertFalse((self.t / "tas.log").exists())     # its own log
         self.assertTrue(m.stop()["ok"]); self.assertFalse(m.port_open())
 
+    def test_is_told_where_ecu_alm_is(self):
+        """시험을 받고 결과를 보낼 주소. 실행 인자는 그대로라 예전 UT/IT Studio 도 켜짐."""
+        d = make_repo(self.t); f = d / "app.py"
+        f.write_text(f.read_text(encoding="utf-8").replace("ThreadingHTTPServer((", "import os; open('url.txt', 'w').write(os.environ.get('ECUALM_URL', ''))\nThreadingHTTPServer(("), encoding="utf-8")
+        m = launcher.UtitManager(d, free_port(), 9123); self.addCleanup(lambda: m.proc and m.proc.poll() is None and m.proc.kill())
+        self.assertNotIn("9123", " ".join(m.command()))
+        m.start(); self.assertEqual(wait(m, "running")["state"], "running"); m.stop()
+        self.assertEqual((d / "url.txt").read_text(), "http://127.0.0.1:9123")
+        self.assertEqual(launcher.TasManager(None, 1).more_env(), {})
+
     def test_another_program_on_the_port_is_left_alone(self):
         port = free_port()
 
@@ -85,6 +95,8 @@ class UtitManagerTest(unittest.TestCase):
     def test_window_routes_and_packaging(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for part in ('utit: { name: "UT/IT Studio"', "function mountUtit(", "/api/utit/status", "/api/utit/start", "/api/utit/config", 'class="utitframe"', 'utit: ["UT/IT Studio"'):
+            self.assertIn(part, html)
+        for part in ('Bridge.attach(opts.pid, "utit"', 'd.type === "utit.ready"', 'if (d.type === "utit.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });', "misra: [], utit: []"):
             self.assertIn(part, html)
         src = (ROOT / "launcher.py").read_text(encoding="utf-8")
         for part in ('"/api/utit/status"', '"/api/utit/start"', '"/api/utit/stop"', '"/api/utit/config"', '"--utit-dir"', 'default=5050'):
