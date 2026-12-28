@@ -3,7 +3,7 @@
 
   python suite_sync.py [묶음 폴더]        기본: 이 파일이 있는 webdesktop 의 윗 폴더
 
-묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, diaginfo 진단 임계, safety-analysis 안전 분석, voice-history 음성 기록, meeting-app 회의)를 하나씩:
+묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, diaginfo 진단 임계, eol-studio EOL 스튜디오, safety-analysis 안전 분석, voice-history 음성 기록, meeting-app 회의)를 하나씩:
   - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서는 받지 않음)
   - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 꺼내 놓음. 있는데 저장소의 것이 바뀌었으면 알리고 물은 뒤
     바꿈 (이 PC 의 것은 Alm/projects_old 로 옮겨 둠; ECUALM_PROJECT_UPDATE=1 이면 묻지 않고 바꿈, 0 이면 그대로)
@@ -39,13 +39,14 @@ REPOS = {
     "pcb-viewer": ("pcb-viewer", ("test/*", ".github/*", "examples/*", "docs/*", "package-lock.json", ".gitignore", ".gitattributes")),
     "allinonecode": ("allinonecode", ("test/*", ".github/*", ".gitignore", ".gitattributes")),
     "diaginfo": ("diaginfo", ("test/*", ".github/*", ".gitignore", ".gitattributes")),
+    "eol-studio": ("eol-studio", ("test/*", ".github/*", ".gitignore", ".gitattributes")),
     "safety-analysis": ("safety-analysis", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),
     "voice-history": ("voice-history", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),
     "meeting-app": ("meeting-app", ("test/*", "Dockerfile", ".gitignore", ".gitattributes")),
     "swdfmea": ("swdfmea", ("tests/*", "docs/*", ".github/*", ".gitignore", ".gitattributes")),       # 프로젝트 데이터(projects/)는 저장소에 없어 그대로 남음
     "git-studio": ("git-studio", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),          # 설정 · 토큰은 사용자 폴더(~/.gitstudio)에 있어 그대로 남음
 }
-PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web", "diaginfo": "dist", "safety-analysis": "dadusafety",
+PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web", "diaginfo": "dist", "eol-studio": "dist", "safety-analysis": "dadusafety",
            "voice-history": "recognizer.js", "meeting-app": "server", "swdfmea": "swdfmea", "git-studio": "gitstudio"}      # 이것이 있으면 '푼 폴더'
 START_BAT = "@echo off\r\nrem ECU-ALM Suite: Web Desktop + ECU ALM + AllInOneDesign + AllInOneCode\r\ncd /d \"%~dp0webdesktop\"\r\ncall start_web_desktop.bat %*\r\n"
 UPDATE_BAT = "@echo off\r\nrem ECU-ALM Suite: get the latest programs with git, then start\r\ncall \"%~dp0webdesktop\\get_suite.bat\"\r\n"

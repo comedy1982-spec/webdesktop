@@ -21,6 +21,7 @@ FILES = {
     "pcb-viewer": {"dist/index.html": "<html>v1", "src/a.js": "", "examples/e/big.bin": "x" * 100, "docs/D.md": ""},
     "allinonecode": {"web/index.html": "<html>", "src/a.js": "", "test/t.mjs": ""},
     "diaginfo": {"dist/index.html": "<html>", "src/diagcal.js": "", "test/t.js": "", ".github/workflows/p.yml": ""},
+    "eol-studio": {"dist/index.html": "<html>", "src/eolrules.js": "", "test/t.js": "", ".github/workflows/p.yml": ""},
     "safety-analysis": {"web/index.html": "<html>", "dadusafety/asil.py": "", "tests/t.py": "", ".github/workflows/t.yml": ""},
     "voice-history": {"index.html": "<html>", "recognizer.js": "", "store.js": "", "tests/t.mjs": "", ".github/workflows/p.yml": ""},
     "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
@@ -111,7 +112,7 @@ class SyncTest(unittest.TestCase):
             self.assertTrue(s.sync(), s.lines)
             r = s.root
             self.assertEqual((r / "Alm/ecualm/__main__.py").read_text(), "v1\n")
-            for gone in ("Alm/tests", "Alm/projects", "pcb-viewer/examples", "pcb-viewer/docs", "allinonecode/test", "diaginfo/test", "diaginfo/.github", "safety-analysis/tests", "webdesktop/tests", "webdesktop/make_package.py"):
+            for gone in ("Alm/tests", "Alm/projects", "pcb-viewer/examples", "pcb-viewer/docs", "allinonecode/test", "diaginfo/test", "diaginfo/.github", "eol-studio/test", "eol-studio/.github", "safety-analysis/tests", "webdesktop/tests", "webdesktop/make_package.py"):
                 self.assertFalse((r / gone).exists(), gone)                              # not needed to run: not in the folder
             self.assertTrue((r / "Alm/samples/a.txt").exists())
             self.assertIn("받음", s.line("Alm"))

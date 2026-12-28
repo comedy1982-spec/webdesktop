@@ -26,6 +26,8 @@ AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같
 
 진단 임계 툴(diaginfo 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
   1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
+EOL 스튜디오(eol-studio 저장소)는 /eol/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일). 화면은 /alm/hwpkg · /alm/hwpkg/design 으로 ECU ALM 의 요구사항과 받아 둔 설계 결과를 읽습니다.
+  1) --eol-dir 옵션   2) 환경 변수 EOL_DIR   3) launcher.json 의 eol_dir   4) 이 폴더 옆의 eol-studio / eolstudio 폴더
 안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
   1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
   ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/import 로 한 번에 넣습니다 (예전 ECU ALM 에는 /alm/safety/save 로 하나씩).
@@ -123,6 +125,18 @@ def find_aic_dir(cli_value: str | None) -> Path | None:
     candidates += [str(HERE.parent / n) for n in ("allinonecode", "AllInOneCode", "AllinOneCode")]
     for c in candidates:
         if c and is_aic_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_eol_dir(p: Path) -> bool:
+    return (p / "dist" / "index.html").is_file() and (p / "src" / "eolrules.js").is_file()
+
+
+def find_eol_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("EOL_DIR"), load_config().get("eol_dir")] + [str(HERE.parent / n) for n in ("eol-studio", "eolstudio")]
+    for c in candidates:
+        if c and is_eol_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
 
@@ -301,6 +315,30 @@ class DiagSite:
         if url_path not in ("/diag/", "/diag/index.html") or not self.diag_dir or not is_diag_dir(self.diag_dir):
             return None
         return self.diag_dir / "dist" / "index.html"
+
+
+class EolSite:
+    """EOL 스튜디오(eol-studio)의 화면을 /eol/ 로 제공. 화면은 dist/index.html 한 파일이고 다른 파일은 내보내지 않음."""
+
+    def __init__(self, eol_dir: Path | None):
+        self.eol_dir = eol_dir
+
+    def status(self) -> dict:
+        ok = bool(self.eol_dir and is_eol_dir(self.eol_dir))
+        return {"found": ok, "eol_dir": str(self.eol_dir) if self.eol_dir else "", "url": "/eol/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_eol_dir(p):
+            return {"ok": False, "error": "EOL 스튜디오 폴더가 아닙니다 (dist/index.html 과 src/eolrules.js 가 있는 eol-studio 저장소 폴더를 지정하세요)."}
+        self.eol_dir = p.resolve()
+        cfg = load_config(); cfg["eol_dir"] = str(self.eol_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        if url_path not in ("/eol/", "/eol/index.html") or not self.eol_dir or not is_eol_dir(self.eol_dir):
+            return None
+        return self.eol_dir / "dist" / "index.html"
 
 
 class SafetySite:
@@ -1829,6 +1867,7 @@ class Handler(SimpleHTTPRequestHandler):
     aod: AodSite
     aic: AicSite
     diag: DiagSite
+    eol: EolSite
     safety: SafetySite
     voice: VoiceSite
     meet: MeetManager
@@ -1983,6 +2022,15 @@ class Handler(SimpleHTTPRequestHandler):
             sub = "/api/hwpkg" + ("?blocks=" + quote(",".join(blocks)) if blocks else "")
             try:
                 code, body = alm_call(self._alm_base(), "GET", sub, cookie, project)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            return self._raw(200, body)
+        if path == "/alm/hwpkg/design":
+            # EOL 스튜디오: ECU-ALM 이 받아 둔 마지막 설계 결과 (부품 · 넷 · 레일 · 시험점, 파일 내용은 없음). 읽기만
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/hwpkg/design", cookie, project)
             except Exception as e:  # noqa: BLE001
                 return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
             if code != 200:
@@ -2378,6 +2426,13 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self._json({"error": "진단 임계 툴을 찾지 못했습니다. 받기(Update.bat)로 diaginfo 를 받거나 폴더를 지정하세요."}, 404)
             return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
+        if path == "/eol":
+            self.send_response(301); self.send_header("Location", "/eol/"); self.end_headers(); return None
+        if path.startswith("/eol/"):
+            f = self.eol.file(path)
+            if not f:
+                return self._json({"error": "EOL 스튜디오를 찾지 못했습니다. 받기(Update.bat)로 eol-studio 를 받거나 폴더를 지정하세요."}, 404)
+            return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
         if path == "/safety":
             self.send_response(301); self.send_header("Location", "/safety/"); self.end_headers(); return None
         if path.startswith("/safety/"):
@@ -2407,6 +2462,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.status())
         if path == "/api/diag/status":
             return self._json(self.diag.status())
+        if path == "/api/eol/status":
+            return self._json(self.eol.status())
         if path == "/api/safety/status":
             return self._json(self.safety.status())
         if path == "/api/voice/status":
@@ -2486,6 +2543,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
         if path == "/api/diag/config":
             return self._json(self.diag.set_dir(str(data.get("diag_dir", ""))))
+        if path == "/api/eol/config":
+            return self._json(self.eol.set_dir(str(data.get("eol_dir", ""))))
         if path == "/api/safety/config":
             return self._json(self.safety.set_dir(str(data.get("safety_dir", ""))))
         if path == "/api/voice/config":
@@ -2533,6 +2592,7 @@ def main() -> None:
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
     ap.add_argument("--diag-dir", help="진단 임계 툴(diaginfo) 저장소 폴더")
+    ap.add_argument("--eol-dir", help="EOL 스튜디오(eol-studio) 저장소 폴더")
     ap.add_argument("--safety-dir", help="안전 분석(safety-analysis) 저장소 폴더")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
@@ -2552,6 +2612,7 @@ def main() -> None:
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))
+    Handler.eol = EolSite(find_eol_dir(args.eol_dir))
     Handler.safety = SafetySite(find_safety_dir(args.safety_dir))
     Handler.voice = VoiceSite(find_voice_dir(args.voice_dir))
     meet = Handler.meet = MeetManager(find_meet_dir(args.meet_dir), args.meet_port, args.port)
@@ -2573,6 +2634,7 @@ def main() -> None:
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     print(f"진단 임계 툴 폴더: {Handler.diag.diag_dir or '찾지 못함 (diaginfo)'}")
+    print(f"EOL 스튜디오 폴더: {Handler.eol.eol_dir or '찾지 못함 (eol-studio)'}")
     print(f"안전 분석 폴더: {Handler.safety.safety_dir or '찾지 못함 (safety-analysis)'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
