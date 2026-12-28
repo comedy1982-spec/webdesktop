@@ -473,6 +473,7 @@
   .asst .msg.ai p { margin: 0 0 6px; } .asst .msg.ai p:last-child { margin: 0; } .asst .msg.ai ul, .asst .msg.ai ol { margin: 0 0 6px; padding-left: 20px; } .asst .msg.ai pre { margin: 0 0 6px; padding: 8px; background: #0f172a; border-radius: 6px; overflow: auto; font-size: 11.5px; }
   .asst .tbl { overflow-x: auto; margin: 0 0 6px; } .asst .tbl table { border-collapse: collapse; font-size: 12px; } .asst .tbl th, .asst .tbl td { border: 1px solid #334155; padding: 3px 8px; text-align: left; vertical-align: top; } .asst .tbl th { background: #0f172a; font-weight: 600; } .asst .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
   .asst .resume { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .resume:empty { display: none; } .asst .resume .go { background: #4f46e5; border-color: #4f46e5; } .asst .resume small { color: #94a3b8; }
+  .asst .msg.ai.draft { opacity: .65; outline: 1px dashed #475569; outline-offset: -1px; pointer-events: none; } .asst .usage { align-self: flex-start; color: #64748b; font-size: 11px; font-variant-numeric: tabular-nums; }
   .asst .wait { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid #1e293b; color: #cbd5e1; font-size: 12px; } .asst .wait[hidden], .asst .logs[hidden] { display: none; } .asst .wait .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .asst .wait .s { color: #94a3b8; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .asst .spin { width: 10px; height: 10px; flex: none; border: 2px solid #475569; border-top-color: #a5b4fc; border-radius: 50%; animation: asst-spin 1s linear infinite; } @keyframes asst-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .asst .spin { animation: none; } }
   .asst .logs { flex: 3; min-height: 0; overflow: auto; border-top: 1px solid #334155; background: #0b1220; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #cbd5e1; }
@@ -4337,21 +4338,21 @@ const LLM = {
   },
   // 여러 턴의 대화 (AI 비서): messages = [{role: user|assistant, content}], 마지막은 user
   // signal: 중지하면 바로 끊음 · onWait({left, n, of}): 서버가 바빠 다시 보내기까지 남은 초 (끝나면 null)
+  // onText(지금까지 받은 글): 주면 답을 만들어지는 대로 받음 (다시 보낼 때는 "" 로 한 번 부름) · onUsage({in, out, cache_read, cache_write}): 서버가 알려 준 토큰 수
   // 서버가 바쁘면(429 · 5xx) 세 번까지 기다렸다 다시 보내고, 답이 길이 한도에서 잘리면 한도를 늘려 한 번 더 받음
   BUSY_WAIT: [3, 8, 20],
-  async chat(system, messages, maxTokens = 2000, { signal, onWait = () => {} } = {}) {
+  async chat(system, messages, maxTokens = 2000, { signal, onWait = () => {}, onText = null, onUsage = () => {} } = {}) {
     if (this.mode === "launcher") {
       for (let n = 0, max = maxTokens; ;) {
-        const r = await fetch("/api/llm/chat", {
-          method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
-          body: JSON.stringify({ system, messages, max_tokens: max }), signal,
-        });
-        const j = await r.json();
+        if (onText) onText("");
+        const j = await this._send({ system, messages, max_tokens: max }, signal, onText);
+        if (j.usage) onUsage(j.usage);
         if (j.ok && !j.cut) return j.text;
         if (j.ok) { if (max >= 8000) throw new Error("AI 의 답이 너무 길어 잘렸습니다. 일을 나누어 요청해 주세요."); max = 8000; continue; }
         const wait = j.retry_after || this.BUSY_WAIT[n];
         if (!j.busy || n >= this.BUSY_WAIT.length || wait > 60) throw new Error((j.error || "LLM 오류") + (j.busy ? ` (${n ? `${n}번 다시 보냈지만 계속 바쁩니다. ` : ""}${j.retry_after ? `${j.retry_after}초 뒤에 ` : "잠시 뒤에 "}다시 해 주세요)` : ""));
         n++;
+        if (onText) onText("");
         for (let left = wait; left > 0; left--) { signal?.throwIfAborted(); onWait({ left, n, of: this.BUSY_WAIT.length }); await new Promise(f => setTimeout(f, 1000)); }
         signal?.throwIfAborted(); onWait(null);
       }
@@ -4359,6 +4360,29 @@ const LLM = {
     // 아티팩트 모드는 한 번에 글 하나만 보내므로 대화를 이어 붙여 보냄
     const talk = messages.map(m => (m.role === "user" ? "[사용자 쪽]\n" : "[비서 쪽]\n") + m.content).join("\n\n");
     return this.ask(system, talk + "\n\n[비서 쪽]\n", maxTokens);
+  },
+  // 런처에 보냄. onText 가 있으면 줄마다 JSON 하나로 받음: {"d": 글 조각} … 마지막 줄이 답({ok, text, cut, usage} 또는 {ok: false, …})
+  async _send(body, signal, onText) {
+    const r = await fetch("/api/llm/chat", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+      body: JSON.stringify(onText ? { ...body, stream: true } : body), signal,
+    });
+    if (!onText || !r.body || !/ndjson/.test(r.headers.get("Content-Type") || "")) return r.json();
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", text = "", last = null;
+    const take = line => {
+      if (!line.trim()) return;
+      let j; try { j = JSON.parse(line); } catch { return; }
+      if (typeof j.d === "string") { text += j.d; onText(text); } else last = j;
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      for (let i; (i = buf.indexOf("\n")) >= 0; buf = buf.slice(i + 1)) take(buf.slice(0, i));
+    }
+    take(buf + dec.decode());
+    return last || { ok: false, busy: true, error: "AI 의 답이 도중에 끊겼습니다." };
   },
   async ask(system, prompt, maxTokens = 2000) {
     if (this.mode === "launcher") {
@@ -4988,6 +5012,7 @@ const ASST_AGENTS = [
   { id: "desktop", name: "웹 데스크톱", about: "창을 열고, 지금 열린 창을 봄", tools: [
     { name: "desktop.windows", kind: "read", args: {}, desc: "지금 열린 창 목록" },
     { name: "desktop.open", kind: "view", args: { app: "app" }, desc: "앱 창을 엶 (app: 앱 ID)" },
+    { name: "desktop.tools", kind: "read", inner: true, args: { agents: "ids" }, desc: "이름만 적힌 툴의 도구 설명(인자 · 쓰는 법)을 읽음. agents: 툴 ID 여럿 (예: [\"aod\", \"diag\"])" },
     { name: "desktop.changes", kind: "read", args: {}, desc: "이 비서로 승인한 변경 기록 (최근 30개): 언제 · 무엇을 · 전과 후 · 되돌릴 수 있는지. id 는 desktop.undo 에 씀" },
     { name: "desktop.undo", kind: "change", batch: true, args: { change: "id" }, desc: "변경 기록의 하나를 되돌림 (change: desktop.changes 의 id). ECU ALM 에 보낸 것, 지우거나 만든 DFMEA 행도 됨. 되돌릴 수 있다고 나온 것만. 여럿이면 batch 하나에 모두, 나중에 바꾼 것부터" },
   ] },
@@ -5193,6 +5218,7 @@ function asstDescribe(tool, a = {}) {
   const CON = { system: "시스템", schematic: "회로도", pcb: "PCB", cad: "기구 CAD" };
   const map = {
     "desktop.windows": () => "열린 창 확인",
+    "desktop.tools": () => `도구 설명 읽기: ${(Array.isArray(a.agents) ? a.agents : []).map(id => ASST_AGENT_NAME[id] || id).join(" · ")}`,
     "desktop.open": () => `${a.app} 창 열기`,
     "desktop.changes": () => "변경 기록 보기",
     "desktop.undo": () => "승인했던 변경 하나 되돌리기",
@@ -5281,15 +5307,62 @@ function asstDescribe(tool, a = {}) {
   return (Object.hasOwn(map, tool) ? map[tool] : () => tool)();
 }
 
-function asstSystemPrompt(apps = []) {
-  const agents = ASST_AGENTS.map(a => `## ${a.name} (${a.id})\n${a.about}\n` + a.tools.map(t =>
-    `- ${t.name} [${t.kind}] ${JSON.stringify(Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v === "app" ? apps.join("|") : v.replace(/^one:/, "")])))}: ${t.desc}`).join("\n")).join("\n\n");
+/* ---- 도구 설명을 필요한 만큼만 ----
+   지침(system)에는 늘 쓰는 에이전트(ASST_ALWAYS)의 도구만 자세히 싣고, 나머지 툴은 도구 이름만 실음. 그 툴의 인자와 쓰는 법은
+   쓸 때 대화에 [쓰는 법: 툴] 로 붙임 (asstToolsNote): 요청에 그 툴 이야기가 있거나(asstNeeds) 비서가 desktop.tools 로 읽을 때.
+   - 단계마다 보내는 지침이 짧아짐 (모든 도구를 실으면 지침의 2/3 가 도구 설명)
+   - 지침 자체는 요청이 달라도 같은 글이라, LLM 서버가 기억해 둔 것(캐시)을 계속 씀. 붙인 설명도 대화의 일부라 다음 단계부터 캐시에서 읽음 */
+const ASST_ALWAYS = ["desktop", "alm"];
+const asstToolLine = (t, apps = []) => `- ${t.name} [${t.kind}] ${JSON.stringify(Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v === "app" ? apps.join("|") : v.replace(/^one:/, "")])))}: ${t.desc}`;
+const asstAgentText = (a, apps = []) => `## ${a.name} (${a.id})\n${a.about}\n` + a.tools.map(t => asstToolLine(t, apps)).join("\n");
+// 이름만: 종류별로 (계획을 세울 때 읽는 일인지 바꾸는 일인지는 알아야 함)
+const ASST_KIND_NAME = { read: "읽기", view: "보기", delegate: "맡기기", change: "바꾸기" };
+const asstAgentBrief = a => `## ${a.name} (${a.id})\n${a.about}\n` + Object.entries(ASST_KIND_NAME).map(([k, n]) => [n, a.tools.filter(t => t.kind === k).map(t => t.name)]).filter(([, l]) => l.length).map(([n, l]) => `- ${n}: ${l.join(" · ")}`).join("\n");
+const ASST_TOOLS_MARK = "[쓰는 법: ";
+// 대화에 붙이는 도구 설명. 도구 결과가 아니라 화면이 비서에게 하는 말(note)이라, 여기 적힌 예시 값은 근거가 되지 않음
+function asstToolsNote(ids, apps = []) {
+  const list = ASST_AGENTS.filter(a => ids.includes(a.id));
+  return `${ASST_TOOLS_MARK}${list.map(a => a.id).join(" · ")}]\n아래 툴의 도구 설명입니다 (자료가 아니라 쓰는 법). 이 뒤로는 이 툴의 도구를 바로 부를 수 있습니다.\n\n` + list.map(a => asstAgentText(a, apps)).join("\n\n");
+}
+// 대화에 도구 설명이 이미 와 있는 툴 (오래돼 대화에서 빠진 것은 다시 붙여야 함)
+function asstTaught(convo) {
+  const out = new Set(ASST_ALWAYS);
+  for (const m of convo) if (m.kind === "note" && String(m.content).startsWith(ASST_TOOLS_MARK)) String(m.content).slice(ASST_TOOLS_MARK.length, String(m.content).indexOf("]")).split(" · ").forEach(id => { if (ASST_AGENT_NAME[id]) out.add(id); });
+  return out;
+}
+// 이 요청에 쓸 만한 툴: 요청 글에 그 툴 이야기가 있거나, 그 창이 열려 있거나, 가까운 대화에서 그 툴을 썼을 때. 놓쳐도 비서가 desktop.tools 로 읽음
+const ASST_HINT = {
+  aod: /회로|PCB|기판|아트워크|부품|소자|배선|블록도|데이터\s*시트|datasheet|핀\s*맵|net\b|넷|HWE|HSI|HWPART|하드웨어|AllInOne\s*Design|올인원\s*디자인|\bAOD\b/i,
+  aic: /코드|유닛|함수|헤더|소스|컴파일|빌드|단위\s*시험|유닛\s*테스트|MCAL|SWE\.?\s?3|AllInOne\s*Code|올인원\s*코드|\bAIC\b/i,
+  diag: /진단|임계|디바운스|\bDTC\b|freeze|프리즈|억제|공차|threshold|FTTI/i,
+  dfmea: /FMEA|고장\s*모드|S\s*\/\s*O\s*\/\s*D|심각도|발생도|검출도|\bAP\b|안전\s*메커니즘|FTTI/i,
+  safety: /안전\s*(분석|목표|요구)|ASIL|HARA|위험원|FTTI|FDTI|FRTI|\b(TSR|FSR|HZ|SG|SM)-|기능\s*안전/i,
+  tas: /TestAutoStudio|\bTAS\b|TRACE32|CANoe|CANape|SwTS|시험\s*(을\s*)?(자동|실행|돌|결과|이력)|자동\s*시험|테스트\s*(를\s*)?(자동|실행|돌)/i,
+  gitstudio: /\bgit\b|깃|GitStudio|커밋|commit|푸시|push|\bpull\b|브랜치|branch|저장소|스테이지|stage/i,
+  meet: /회의|미팅|meeting/i,
+  voice: /음성|받아\s*[쓰쓴썼적]|녹음/i,
+};
+function asstNeeds(text, convo = [], isOpen = () => false) {
+  const t = String(text || ""), out = new Set();
+  for (const a of ASST_AGENTS) {
+    if (ASST_ALWAYS.includes(a.id)) continue;
+    if ((ASST_HINT[a.id] && ASST_HINT[a.id].test(t)) || t.includes(a.name) || new RegExp(`\\b${a.id}\\.`).test(t)) out.add(a.id);
+    else { try { if (isOpen(a.id)) out.add(a.id); } catch { /* 창을 알 수 없으면 넘어감 */ } }
+  }
+  for (const m of convo.slice(-30)) if (m.kind === "tool" && m.agent && ASST_AGENT_NAME[m.agent] && !ASST_ALWAYS.includes(m.agent)) out.add(m.agent);
+  return ASST_AGENTS.map(a => a.id).filter(id => out.has(id));
+}
+
+// full: 모든 도구를 지침에 실음 (예전 방식. 비교 · 시험용)
+function asstSystemPrompt(apps = [], { full = false } = {}) {
+  const agents = ASST_AGENTS.map(a => (full || ASST_ALWAYS.includes(a.id) ? asstAgentText(a, apps) : asstAgentBrief(a))).join("\n\n");
   return `당신은 웹 데스크톱의 AI 비서입니다. 사용자는 자동차 ECU 개발자이고, 웹 데스크톱 안에서 ECU ALM(ASPICE 산출물 관리),
 AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), 진단 임계(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 쓰고, TestAutoStudio(SW 시험 자동 실행), GitStudio(Git), 회의, 음성 기록도 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
 
 # 툴별 에이전트와 도구
 [read] 는 읽기만, [view] 는 화면을 열거나 내려받기, [delegate] 는 그 툴의 에이전트에게 맡기기, [change] 는 바꾸기(사용자가 승인해야 실행)입니다. ? 가 붙은 인자는 없어도 됩니다.
-${agents}
+${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 도구는 아래에 인자와 설명이 있습니다. 다른 툴은 도구 이름만 있고, 인자와 쓰는 법은 대화에 "${ASST_TOOLS_MARK}툴 ID]" 로 옵니다. 쓰려는 툴의 설명이 대화에 아직 없으면 desktop.tools 로 먼저 읽습니다 (여러 툴이면 agents 에 함께). 인자를 짐작해서 부르지 않습니다.
+`}${agents}
 
 # 답하는 형식
 매번 JSON 하나만 답합니다. 다른 글은 쓰지 않습니다.
@@ -5404,6 +5477,74 @@ function asstParse(raw) {
   return { error: "JSON 이 끝나지 않음" };
 }
 
+// 만들어지는 중인 답(아직 끝나지 않은 JSON)에서 지금까지 온 것: {say, final, more, tool, plan(계획을 쓰는 중인지)}. 맨 바깥 객체의 글 값만 봄
+function asstPeek(text) {
+  const s = String(text || ""), n = s.length, out = {};
+  let i = s.indexOf("{") + 1;
+  if (!i) return out;
+  const ws = () => { while (i < n && /\s/.test(s[i])) i++; };
+  const str = () => {                              // s[i] 가 여는 따옴표. 닫는 따옴표가 아직 안 왔으면 온 데까지 (done: false)
+    let v = "";
+    for (i++; i < n; ) {
+      const c = s[i];
+      if (c === '"') { i++; return { v, done: true }; }
+      if (c !== "\\") { v += c; i++; continue; }
+      const e = s[i + 1];
+      if (e === undefined) break;                  // 이스케이프가 덜 옴
+      if (e === "u") { const h = s.slice(i + 2, i + 6); if (h.length < 4) break; if (/^[0-9a-fA-F]{4}$/.test(h)) v += String.fromCharCode(parseInt(h, 16)); i += 6; continue; }
+      v += { n: "\n", t: "\t", r: "", b: "", f: "" }[e] ?? e; i += 2;
+    }
+    i = n;
+    return { v, done: false };
+  };
+  const skip = () => {                             // 글이 아닌 값 하나(객체 · 배열 · 수 · true · null)를 건너뜀. 끝까지 오지 않았으면 false
+    for (let depth = 0; i < n; ) {
+      const c = s[i];
+      if (c === '"') { if (!str().done) return false; continue; }
+      if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") { if (!depth) return true; if (!--depth) { i++; return true; } }
+      else if (c === "," && !depth) return true;
+      i++;
+    }
+    return false;
+  };
+  for (;;) {
+    ws();
+    if (s[i] === ",") { i++; continue; }
+    if (s[i] !== '"') break;
+    const k = str();
+    if (!k.done) break;
+    ws();
+    if (s[i] !== ":") break;
+    i++; ws();
+    if (i >= n) { if (k.v === "plan") out.plan = true; break; }
+    if (s[i] === '"') { const v = str(); if (["say", "final", "more", "tool"].includes(k.v)) out[k.v] = v.v; if (!v.done) break; }
+    else { if (k.v === "plan") out.plan = true; if (!skip()) break; }
+  }
+  return out;
+}
+
+// 쓰는 중인 답을 미리 보일 글: 아직 닫히지 않은 굵게 표시(**)는 빼고 보임 (닫히면 굵게 보임)
+function asstDraft(text) {
+  let t = String(text || "");
+  if ((t.match(/\*\*/g) || []).length % 2) { const i = t.lastIndexOf("**"); t = t.slice(0, i) + t.slice(i + 2); }
+  return t.replace(/\*$/, "");
+}
+
+// 한 요청에서 AI 서버가 알려 준 토큰 수를 더함. text(): "AI 5번 · 입력 61,200토큰 (78% 는 캐시에서 읽음) · 출력 560토큰". 알려 준 것이 없으면 ""
+function asstUsage() {
+  const u = { calls: 0, in: 0, out: 0, cache_read: 0, cache_write: 0 };
+  return {
+    u,
+    add(x) { if (!x || typeof x !== "object") return; u.calls++; for (const k of ["in", "out", "cache_read", "cache_write"]) u[k] += Number.isFinite(x[k]) && x[k] > 0 ? x[k] : 0; },
+    text(sec = 0) {
+      const all = u.in + u.cache_read + u.cache_write;
+      if (!u.calls || !(all + u.out)) return "";
+      return `AI ${u.calls}번 · 입력 ${all.toLocaleString("en-US")}토큰${u.cache_read ? ` (${Math.round(u.cache_read / all * 100)}% 는 캐시에서 읽음)` : ""} · 출력 ${u.out.toLocaleString("en-US")}토큰${sec >= 1 ? ` · ${Math.round(sec)}초` : ""}`;
+    },
+  };
+}
+
 // 다음 요청에 넘길 대화. 최근 30개는 그대로, 그보다 앞은 사용자가 한 말과 그때의 마무리 답만 남김: 도구 결과가 길어도 사용자가 말한 값은 잊지 않음
 // (말 60번까지. 마무리 답은 짧게 줄이되 가까운 10개는 넉넉히). 마무리 답에는 그때 확인된 ID 와 값(ok)이 붙어 있어, 도구 결과가 사라져도 앞에서 읽은 것인지 앎.
 // 사용자 말로 시작하고 비서 말로 끝나게 함 (중지돼 끝이 사용자 쪽이면 표시를 붙임)
@@ -5425,13 +5566,17 @@ function asstTrim(convo, n = 30, keep = 60) {
 
 const asstClip = (v, n = 10000) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t.length > n ? t.slice(0, n) + " …(잘림)" : t; };
 
-// LLM 에 보낼 꼴: 역할 · 글 · 그림만. 여러 툴을 거치면 길어지므로 마지막 12개보다 앞의 도구 결과는 줄여 보냄 (근거 확인은 줄이지 않은 대화로 함)
-function asstWire(convo, full = ASST_READ_MAX, short = 1500) {
-  let left = full;
-  return convo.map(m => ({ role: m.role, content: String(m.content), ...(m.images ? { images: m.images } : {}), kind: m.kind })).reverse().map(({ kind, ...m }) => {
-    if (kind === "tool" && --left < 0) m.content = asstClip(m.content, short);
-    return { kind, ...m };
-  }).reverse().reduce((out, { kind, ...m }, i, all) => {              // 한 번에 읽은 결과들은 한 말로 묶어 보냄
+// LLM 에 보낼 꼴: 역할 · 글 · 그림만. 여러 툴을 거치면 길어지므로 앞의 도구 결과는 줄여 보냄 (근거 확인은 줄이지 않은 대화로 함).
+// 줄이는 경계는 ASST_WIRE_STEP 개씩 한꺼번에 옮김: 단계마다 하나씩 옮기면 보내는 글의 앞부분이 매번 달라져, LLM 서버가 앞부분을 기억해 두는 캐시를 쓰지 못함.
+// 그래서 줄이지 않고 보내는 도구 결과는 마지막 full ~ full + step − 1 개
+const ASST_WIRE_STEP = 6;
+function asstWire(convo, full = ASST_READ_MAX, short = 1500, step = ASST_WIRE_STEP) {
+  let cut = Math.max(0, Math.floor((convo.filter(m => m.kind === "tool").length - full) / step) * step);      // 앞에서부터 이만큼을 줄임
+  return convo.map(m => {
+    const w = { kind: m.kind, role: m.role, content: String(m.content), ...(m.images ? { images: m.images } : {}) };
+    if (m.kind === "tool" && cut-- > 0) w.content = asstClip(w.content, short);
+    return w;
+  }).reduce((out, { kind, ...m }, i, all) => {              // 한 번에 읽은 결과들은 한 말로 묶어 보냄
     if (kind === "tool" && i && all[i - 1].kind === "tool") out.at(-1).content += "\n\n" + m.content; else out.push(m);
     return out;
   }, []);
@@ -5746,6 +5891,7 @@ const ASST_NEAR = { normal: /normal|정상/i, limit: /limit|한계/i, thr: /thr|
 // 인자에 든 ID · 값 · 등급의 근거를 확인. {bad: 못 찾은 것, from: 승인 카드에 적을 출처, claims: 미리 보기 뒤에 단위와 지금 값으로 확정할 값}
 function asstProve(tool, args, known) {
   const spec = ASST_TOOLS[tool], bad = [], from = [], claims = [], moves = [];
+  if (tool === "desktop.tools") return { bad, from, claims, moves };       // 툴 ID 는 지침에 적힌 것 (자료의 ID 가 아님)
   const moved = (has, what) => { if (known.user.some(has)) return; const t = asstReadIn(known, has); if (t) moves.push({ from: t.agent, what }); };
   const value = (field, v, near, label, name) => {
     const key = `${tool}|${args.id || ""}|${field}`, c = { key, field, value: v, label, claims: asstClaims(field, v, known, key), ...(o => ({ tool: o ? o.text : "", agent: o ? o.agent : "" }))(asstOriginOf(v, known, near)) };
@@ -6030,6 +6176,21 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
     if (last && last[1] === plan.length - 1 && open.length === 1 && (step === plan.length || /정리|요약|알려|알리|보고|설명|비교|답하|판단/.test(last[0].text))) last[0].state = "told";
   };
   const asked = [...convo].reverse().find(m => m.role === "user" && !m.kind)?.content || "";
+  // 도구 설명: 이 요청에 쓸 만한 툴의 것을 요청 앞에 붙임. taught: 대화에 설명이 와 있는 툴
+  const taught = asstTaught(convo);
+  const teach = ids => { const add = ASST_AGENTS.map(a => a.id).filter(id => ids.includes(id) && !taught.has(id)); add.forEach(id => taught.add(id)); return add; };
+  const learn = tool => { const a = Object.hasOwn(ASST_TOOLS, tool) ? ASST_TOOLS[tool].agent : "", add = a ? teach([a]) : []; if (add.length) note(asstToolsNote(add, apps)); };      // 설명 없이 부른 툴: 다음부터는 알고 부르게
+  { const add = teach(asstNeeds(asked, convo, isOpen)), at = convo.findLastIndex(m => m.role === "user" && !m.kind);
+    if (add.length) convo.splice(Math.max(at, 0), 0, { role: "user", content: asstToolsNote(add, apps), kind: "note" }); }
+  // desktop.tools: 실행할 것이 없고 설명을 대화에 붙임. 없는 툴 ID 면 그 까닭
+  const tools = (args, say = "") => {
+    const ids = args.agents, none = ids.filter(id => !ASST_AGENT_NAME[id]);
+    if (none.length) return [`agents 는 ${ASST_AGENTS.filter(a => !ASST_ALWAYS.includes(a.id)).map(a => a.id).join(", ")} 중에서 (${none.join(", ")} 는 없음)`];
+    const add = teach(ids);
+    on({ type: "step", n: ++seq, tool: "desktop.tools", agent: "desktop", say, what: asstDescribe("desktop.tools", args), state: "done", summary: add.length ? `도구 ${ASST_AGENTS.filter(a => add.includes(a.id)).reduce((n, a) => n + a.tools.length, 0)}개` : "이미 알고 있음" });
+    note(add.length ? asstToolsNote(add, apps) : `${ASST_TOOLS_MARK}${ids.join(" · ")}]\n이 툴의 도구 설명은 이미 위에 있습니다 (${ASST_ALWAYS.join(" · ")} 의 것은 지침에). 바로 부르세요.`);
+    return [];
+  };
   let spare = null, checked = false;                                  // spare: 근거를 다시 묻기 전의 답 (다시 받지 못하면 그것을 씀)
   const settleAnswer = () => {                                        // 다시 받은 답이 있으면 앞의 답과 [확인] 은 대화에서 뺌
     if (!spare) return;
@@ -6139,7 +6300,8 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
       if (i >= ASST_READ_MAX) { no.push(`${i + 1}번째부터는 읽지 않았습니다 (한 번에 ${ASST_READ_MAX}개까지)`); break; }
       const wrongs = asstCheck(s.tool, s.args, apps);
       if (!wrongs.length) wrongs.push(...asstProve(s.tool, s.args, known).bad);
-      if (wrongs.length) { bad.push(`${i + 1}번째: ${wrongs.join(", ")}`); continue; }
+      if (wrongs.length) { learn(s.tool); bad.push(`${i + 1}번째: ${wrongs.join(", ")}`); continue; }
+      if (s.tool === "desktop.tools") { const no = tools(s.args); if (no.length) bad.push(`${i + 1}번째: ${no.join(", ")}`); else got++; continue; }
       const what = asstDescribe(s.tool, s.args), ev = { type: "step", n: ++seq, tool: s.tool, agent: ASST_TOOLS[s.tool].agent, say: "", what, state: "running" };
       on(ev);
       try {
@@ -6149,6 +6311,7 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
         got++; worked = true;
         on({ ...ev, state: "done", summary: t._summary });
         convo.push({ role: "user", content: "[도구 결과] " + asstClip(t.res, Math.min(10000, size)), kind: "tool", source: t.source, at: Date.now(), agent: ev.agent });
+        learn(s.tool);
       } catch (e) { const why = String(e && e.message || e).slice(0, 500); on({ ...ev, state: "error", summary: why.slice(0, 300) }); no.push(`${what}: ${why}`); if (e && e.found) convo.push({ role: "user", content: "[도구 결과] " + JSON.stringify(e.found), kind: "tool", source: `${ASST_AGENT_NAME[ev.agent]} · ${what}`, at: Date.now(), agent: ev.agent }); }
     }
     if (got) { misses = 0; wrong = 0; }
@@ -6284,7 +6447,9 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
     const bad = asstCheck(step.tool, step.args, apps), proof = bad.length ? null : asstProve(step.tool, step.args, known);
     if (proof) bad.push(...proof.bad);
     if (skipped.has(asstKey(step.tool, step.args))) bad.push("빼기로 한 단계입니다");
-    if (bad.length) { if (blocked(step.tool, Object.hasOwn(ASST_TOOLS, step.tool) ? asstDescribe(step.tool, step.args || {}) : step.tool, bad)) return convo; continue; }
+    if (!bad.length && step.tool === "desktop.tools") bad.push(...tools(step.args || {}, step.say));
+    if (bad.length) { learn(step.tool); if (blocked(step.tool, Object.hasOwn(ASST_TOOLS, step.tool) ? asstDescribe(step.tool, step.args || {}) : step.tool, bad)) return convo; continue; }
+    if (step.tool === "desktop.tools") { wrong = 0; continue; }
     const spec = ASST_TOOLS[step.tool], what = asstDescribe(step.tool, step.args);
     const ev = { type: "step", n: ++seq, tool: step.tool, agent: spec.agent, say: step.say, what, state: "running" };
     on(ev);
@@ -6323,6 +6488,7 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
       on({ ...ev, state: "done", summary: t._summary, ...drew(step.tool, s.moves, t._back) });
       log({ decision: "approved", state: "done", summary: t._summary, changed: t._changed, undo: t._undo });
       convo.push({ role: "user", content: "[도구 결과] " + asstClip(t.res), kind: "tool", source: t.source, at: Date.now(), agent: spec.agent, ...(spec.kind === "change" ? { made: true } : {}) });
+      learn(step.tool);
       if (t._refused) { stopHere("refused", what, t._refused); note("[중단] 사용자가 그 안의 단계를 승인하지 않았습니다. 뒤 단계는 실행하지 않습니다. 어디까지 됐는지 final 로 알리세요."); }
     } catch (e) { log({ decision: "approved", state: "error", summary: String(e && e.message || e).slice(0, 500) }); failed(ev, what, e, spec.kind !== "read" && !(e && e.soft)); }        // soft: 없는 것을 열려고 해 아무 일도 없었음
   }
@@ -6452,7 +6618,7 @@ function asstTraceLine(r, names = {}) {
   if (r.k === "sub") return `└ ${I[r.state] || "·"} ${r.who ? r.who + " · " : ""}${r.what}${r.summary ? ` — ${r.summary}` : ""}`;
   if (r.k === "card") return `승인 카드: ${r.what} → ${r.answer}`;
   if (r.k === "final") return `답: ${r.text}${r.halt ? ` [멈춤: ${r.halt}]` : ""}`;
-  return `${{ halt: "멈춤", partial: "일부 실패", error: "오류", sys: "알림", llm: "AI 서버" }[r.k] || r.k}: ${r.text || ""}`;
+  return `${{ halt: "멈춤", partial: "일부 실패", error: "오류", sys: "알림", llm: "AI 서버", usage: "AI 사용" }[r.k] || r.k}: ${r.text || ""}`;
 }
 const asstClock = t => { const d = new Date(t); return isNaN(d) ? "" : [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":"); };
 // 접수 하나를 Markdown 으로 (관리자가 이슈나 개발 도구에 붙여 넣음). 런처 쪽 정보(server)는 관리자가 받은 것에만 있음
@@ -7593,6 +7759,7 @@ function mountAssistant(root, opts = {}) {
     // 만들어 내려받은 파일: 다시 누르면 지금 내용으로 새로 만들어 받음
     file: d => ["file", `<span class="i">↓</span> <b>${esc(d.file)}</b> <small>${esc(d.err || (d.size ? asstSize(d.size) : ""))}</small> <button type="button" class="get"${d.busy ? " disabled" : ""}>${d.busy ? "만드는 중…" : "다시 받기"}</button>`],
     sys: d => ["msg sys", esc(d.t)],
+    usage: d => ["usage", esc(d.t)],
     // 잘 안 된 요청 끝에: 관리자에게 알릴 수 있게. id 가 있으면 이미 접수한 것
     trouble: d => ["trouble", d.id ? `<span class="i">✓</span> <small>이 문제를 접수했습니다 (${esc(d.id)})</small>` : `<span>잘 안 된 것이 있습니다${d.n > 1 ? ` (${Number(d.n)}가지)` : ""}. 관리자가 고칠 수 있게 알릴까요?</span> <button type="button" class="rep-go">이 문제 접수</button>`],
     filed: d => ["filed", `<span class="i">✓</span> <span>접수했습니다: <b>${esc(d.id)}</b> ${esc(d.title)}</span> <button type="button" class="rep-box">접수함에서 보기</button>`],
@@ -7686,12 +7853,30 @@ function mountAssistant(root, opts = {}) {
     const show = () => { const s = Math.round((Date.now() - since) / 1000); waitS.textContent = s < 2 ? "" : s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
     show(); tick = setInterval(show, 1000);
   };
-  // 모델에게 물음: 중지하면 바로 끊고, 서버가 바쁘면 기다렸다 다시 보냄
-  const think = async (system, msgs, who = "AI") => {
+  // 답이 만들어지는 동안 미리 보임: 하려는 일(say)은 기다리는 줄에, 마무리 답(final)은 흐린 글로. 다 오면 확인(근거 · 셈)을 거친 답이 그 자리를 대신함
+  // 미리 보이는 글은 기록(trail)에 남기지 않음
+  let draftEl = null, used = null;                 // used: 이번 요청에서 AI 서버가 알려 준 토큰 수 (asstUsage)
+  const draft = text => {
+    const p = text ? asstPeek(text) : {};
+    if (p.final) {
+      if (!draftEl) { draftEl = document.createElement("div"); draftEl.className = "msg ai draft"; draftEl.setAttribute("aria-hidden", "true"); log.appendChild(draftEl); }
+      draftEl.innerHTML = asstMd(asstDraft(p.final));
+      log.scrollTop = log.scrollHeight;
+      return "답을 쓰는 중";
+    }
+    if (draftEl) { draftEl.remove(); draftEl = null; }
+    return p.say ? p.say.replace(/\s+/g, " ").slice(0, 80) : p.plan ? "할 일을 나누는 중" : "";
+  };
+  // 모델에게 물음: 중지하면 바로 끊고, 서버가 바쁘면 기다렸다 다시 보냄. live: 답을 만들어지는 대로 받아 보임 (비서 자신의 답만. 툴의 AI 는 답의 꼴이 달라 한꺼번에 받음)
+  const think = async (system, msgs, who = "AI", live = false) => {
     const say = `${who} 가 다음 할 일을 정하는 중`;
     phase(say);
     let told = 0;                                  // 다시 보내기를 기다릴 때마다 흔적에 한 줄
-    return LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onWait: w => { if (w && w.n !== told) { told = w.n; trace.note("llm", `서버가 바빠 ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})`); } phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say); } });
+    try {
+      return await LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onUsage: u => used?.add(u),
+        onText: live ? t => { const now = draft(t); if (alive && run && !run.stopped && (now || !t)) phase(now || say); } : null,
+        onWait: w => { if (w && w.n !== told) { told = w.n; trace.note("llm", `서버가 바빠 ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})`); } phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say); } });
+    } finally { if (live) draft(""); }
   };
 
   // 승인 카드: 누를 때까지 기다림. 이 창이 닫히면 거절로 끝남
@@ -7811,6 +7996,8 @@ function mountAssistant(root, opts = {}) {
     const steps = new Map();
     let planEl = null, last = "";                  // last: 마지막에 한 일의 종류 (보여 달라고 한 창이면 그 창을 앞에 둠)
     run = { stopped: false, abort: new AbortController() };
+    used = asstUsage();
+    const began = Date.now();
     run.ui = {
       confirm: confirmCard, think, phase, record,
       // 툴의 AI 가 안에서 한 일. now: 아직 하는 중인 것 (총괄에만 보이고, 끝나면 sub 가 같은 id 로 고침)
@@ -7822,7 +8009,7 @@ function mountAssistant(root, opts = {}) {
     try {
       const convo = await asstRun({
         history, apps: asstApps(), isOpen: asstIsOpen, run, review: resume ? null : async items => { if (planEl) planEl.hidden = true; try { return await planReview(items); } finally { if (planEl) planEl.hidden = false; } },
-        ask: (system, msgs) => think(system, asstWire(msgs)), record,
+        ask: (system, msgs) => think(system, asstWire(msgs), "AI", true), record,
         exec: (tool, args, r, ctx) => ASST_EXEC[tool](args, r, ctx),
         preview: async (tool, args, r, earlier) => (ASST_PREVIEW[tool] ? ASST_PREVIEW[tool](args, r, earlier) : null),
         confirm: ({ tool, args, ...card }) => confirmCard({ ...card, agent: AGENT[ASST_TOOLS[tool]?.agent], skippable: !card.items }),
@@ -7865,6 +8052,10 @@ function mountAssistant(root, opts = {}) {
     } finally {
       COND.on(me, { type: "end" });
       if (planEl) planEl.classList.remove("live");
+      draft("");
+      const spent = used ? used.text((Date.now() - began) / 1000) : "";      // 이번 요청에 쓴 것: 답 아래에 작게 (캐시가 듣는지도 여기서 보임)
+      if (spent) { put("usage", { t: spent }); trace.note("usage", spent); }
+      used = null;
       busy = false; send.hidden = false; stop.hidden = true; run = null; phase(""); drawProject();
       const bad = asstTroubles(trace.rows);        // 잘 안 된 것이 있으면 접수를 권함 (거절 · 중지는 문제가 아님)
       if (bad.length) put("trouble", { why: bad[0], n: bad.length });
@@ -8002,7 +8193,7 @@ function mountAssistant(root, opts = {}) {
     const old = log.querySelector(".cmdlist");
     if (old) return old.remove();
     const K = { read: "조회", view: "화면 · 파일", delegate: "맡기기", change: "변경 (승인)" };
-    add("cmdlist", ASST_AGENTS.map(a => `<details ${a.id === "desktop" ? "" : "open"}><summary>${esc(a.name)}</summary>` + a.tools.map(t => `<div><span class="k ${t.kind}">${K[t.kind]}</span> ${esc(t.desc.split(/\. |\n/)[0])}</div>`).join("") + "</details>").join(""));
+    add("cmdlist", ASST_AGENTS.map(a => `<details ${a.id === "desktop" ? "" : "open"}><summary>${esc(a.name)}</summary>` + a.tools.filter(t => !t.inner).map(t => `<div><span class="k ${t.kind}">${K[t.kind]}</span> ${esc(t.desc.split(/\. |\n/)[0])}</div>`).join("") + "</details>").join(""));
   };
   $(".clear").onclick = () => { if (busy) return; history = []; trail = []; gone = true; if (mine) ASST_CHAT.clear(chatKey); log.innerHTML = ""; add("msg sys", "새 대화를 시작했습니다."); };
   logs.addEventListener("click", e => { const i = e.target.closest("[data-item]"); if (i && ASST_ID.test(i.dataset.item)) openItem(i.dataset.item, i.dataset.to); });
