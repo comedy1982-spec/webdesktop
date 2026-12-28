@@ -989,9 +989,10 @@ class MisraManager:
     """MISRA C Rule Checker(misrac-rule-checker 저장소: C 소스 폴더에서 MISRA C:2012 규칙 위반을 찾는 화면)의 서버를 켜고 끔.
     MISRA C 검사 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (받을 라이브러리도, 컴파일러도 없음).
     포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
-    def __init__(self, misra_dir: Path | None, port: int):
+    def __init__(self, misra_dir: Path | None, port: int, alm_port: int = 8765):
         self.misra_dir = misra_dir
         self.port = port
+        self.alm_port = alm_port    # 검사 결과를 보낼 ECU ALM. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함
         self.proc: subprocess.Popen | None = None
         self.state = "stopped"      # stopped | starting | running | error
         self.message = ""
@@ -1079,7 +1080,7 @@ class MisraManager:
                 return self._set("error", err)
             log = open(MISRA_LOG, "w", encoding="utf-8", errors="replace")
             log.write(f"[launcher] MISRA C 검사 폴더: {d}\n"); log.flush()
-            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
             self.proc = subprocess.Popen([sys.executable, "-m", "misrac_checker", "serve", "--port", str(self.port), "--no-browser"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             log.close()                                               # 서버가 제 손잡이를 따로 가짐
             for _ in range(40):
@@ -4059,7 +4060,7 @@ def main() -> None:
     atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
-    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port)
+    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port, args.alm_port)
     atexit.register(lambda: misra.proc and misra.proc.poll() is None and misra.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}

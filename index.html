@@ -2113,6 +2113,7 @@ const Bridge = {
       if (d.type === "safety.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
       return;
     }
+    if (st.kind === "misra" && d.type === "misra.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });      // 검사 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
     if (st.kind === "diag" || st.kind === "dfmea" || st.kind === "misra") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
     if (st.kind === "utit") {                          // UT/IT Studio: 시험 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
       if (d.type === "utit.ready") return this.ready(st, d.ask);
