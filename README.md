@@ -12,6 +12,7 @@
      allinonecode/ ← AllInOneCode (선택)
      git-studio/   ← GitStudio (선택)
      misrac-rule-checker/ ← MISRA C 검사 (선택)
+     sw_ut_it/     ← UT/IT Studio (선택)
      webdesktop/   ← 이 저장소
    ```
 2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -145,6 +146,18 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
 - **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
 - 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
+
+## UT/IT Studio (SWE.4 유닛 시험 · SWE.5 통합 시험)
+
+[sw_ut_it](https://github.com/comedy1982-spec/sw_ut_it) 저장소: C 소스를 읽어 유닛 시험(구문 · 분기 · MC/DC)과 통합 시험(모듈을 실제로 함께 링크, 함수 · 호출 커버리지)을 만들고 이 PC 에서 실행하는 도구입니다.
+
+- 앱 모음의 **UT/IT Studio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5050) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 이 PC 에서만 들어오게(`127.0.0.1`) 켭니다.
+- **라이브러리**(flask · libclang · z3-solver)는 TestAutoStudio 와 같은 방식으로, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다. 로그는 `webdesktop\utitstudio.log`.
+- **실측에는 clang 18 이상이 필요합니다** (llvm-profdata · llvm-cov 포함). Windows 는 llvm-mingw 를 `%USERPROFILE%\llvm-mingw-…` 에 풀어 두면 찾습니다. 없으면 창에 이유가 나오고, 커버리지 숫자와 판정은 내지 않습니다.
+- 폴더는 `--utit-dir` 옵션, `UTIT_DIR` 환경 변수, `launcher.json` 의 `utit_dir`, 이 폴더 옆의 `sw_ut_it` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--utit-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 확정한 기대값과 시나리오(`sw_ut_it\data`)는 업데이트해도 남습니다.
+- 런처 API: `GET /api/utit/status`, `POST /api/utit/start` · `stop` · `config`.
+- ECU ALM 에는 창의 **ECU ALM 결과 저장**으로 받은 JSON 을 `ecualm results` 로 넣습니다. 바로 보내기, AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
 
 ## GitStudio (Git · Pull Request)
 

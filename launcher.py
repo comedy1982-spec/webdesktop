@@ -54,6 +54,9 @@ launcher.json 의 tas_dir, 이 폴더 옆의 test-automation-studio\\TestAutoStu
   Python 은 그 폴더의 .venv → 런처의 Python (라이브러리가 이미 있으면) 순으로 쓰고, 둘 다 없으면 .venv 를 만들어
   requirements.txt 를 설치합니다. 그 포트에 이미 TestAutoStudio 가 켜져 있으면 (run_web.bat) 그것을 그대로 보여 줍니다.
 
+UT/IT Studio(sw_ut_it 저장소, SWE.4 유닛 · SWE.5 통합 시험)도 Flask 서버라서 같은 방식으로, 그 창을 처음 열 때 런처가
+http://localhost:5050 에 켭니다. 폴더: --utit-dir, 환경 변수 UTIT_DIR, launcher.json 의 utit_dir, 이 폴더 옆의 sw_ut_it 폴더 순.
+
 표준 라이브러리만 사용합니다.
 """
 from __future__ import annotations
@@ -239,6 +242,19 @@ def find_tas_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def utit_app_dir(p: Path) -> Path | None:
+    """UT/IT Studio(sw_ut_it 저장소) 폴더."""
+    return p if all((p / n).is_file() for n in ("app.py", "swts_integration.py", "requirements.txt")) else None
+
+
+def find_utit_dir(cli_value: str | None) -> Path | None:
+    for c in (cli_value, os.environ.get("UTIT_DIR"), load_config().get("utit_dir"), str(HERE.parent / "sw_ut_it")):
+        app = utit_app_dir(Path(c).expanduser()) if c else None
+        if app:
+            return app.resolve()
+    return None
+
+
 def find_meet_dir(cli_value: str | None) -> Path | None:
     candidates = [cli_value, os.environ.get("MEET_DIR"), load_config().get("meet_dir")]
     candidates += [str(HERE.parent / n) for n in ("meeting-app", "MeetingApp")]
@@ -414,6 +430,7 @@ class VoiceSite:
 MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
 TAS_LOG = HERE / "testautostudio.log"
+UTIT_LOG = HERE / "utitstudio.log"
 GITSTUDIO_LOG = HERE / "gitstudio.log"
 MISRA_LOG = HERE / "misrac.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
@@ -1141,14 +1158,27 @@ def tas_install(app: Path, py: Path, log) -> bool:
             env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
             log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
             continue
-        log.write("[launcher] 설치하지 못했습니다. TestAutoStudio 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
+        log.write(f"[launcher] 설치하지 못했습니다. {app} 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
         return False
 
 
 class TasManager:
     """TestAutoStudio 의 웹 대시보드(swts_web_server.py)를 켜고 끔. 그 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
     장비(T32 · 전원 · 릴레이)를 다루는 서버라 이 PC 에서만 들어오게 127.0.0.1 로 켬.
-    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌."""
+    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌.
+    같은 모양의 다른 Flask 도구는 아래 이름들과 folder_of · log_path · command · running_app 만 바꿔 씀 (UtitManager)."""
+    NAME, KEY, OPT, REPO = "TestAutoStudio", "tas_dir", "--tas-port", "test-automation-studio"
+    NEEDS = "swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더"
+
+    STDIN = None                    # PIPE 면 런처가 어떻게 끝나든 서버가 알아채고 같이 끝남
+
+    folder_of = staticmethod(tas_app_dir)
+
+    def log_path(self) -> Path:
+        return TAS_LOG
+
+    def command(self) -> list:
+        return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
 
     def __init__(self, tas_dir: Path | None, port: int):
         self.tas_dir = tas_dir
@@ -1175,7 +1205,7 @@ class TasManager:
         return bool(self.proc and self.proc.poll() is None)
 
     def found(self) -> bool:
-        return bool(self.tas_dir and tas_app_dir(self.tas_dir) == self.tas_dir)
+        return bool(self.tas_dir and self.folder_of(self.tas_dir) == self.tas_dir)
 
     def status(self) -> dict:
         with self.lock:
@@ -1185,16 +1215,16 @@ class TasManager:
             elif self.state == "running":
                 self.state = "stopped"
             return {"state": self.state, "message": self.message, "found": self.found(), "url": f"http://localhost:{self.port}/",
-                    "tas_dir": str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(TAS_LOG, 20)}
+                    self.KEY: str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(self.log_path(), 20)}
 
     def set_dir(self, path: str) -> dict:
-        app = tas_app_dir(Path(path.strip().strip('"')).expanduser())
+        app = self.folder_of(Path(path.strip().strip('"')).expanduser())
         if not app:
-            return {"ok": False, "error": "TestAutoStudio 폴더가 아닙니다 (swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더를 지정하세요)."}
+            return {"ok": False, "error": f"{self.NAME} 폴더가 아닙니다 ({self.NEEDS}를 지정하세요)."}
         with self.lock:
             self.tas_dir = app.resolve()
             self.state, self.message = "stopped", ""
-        cfg = load_config(); cfg["tas_dir"] = str(self.tas_dir); save_config(cfg)
+        cfg = load_config(); cfg[self.KEY] = str(self.tas_dir); save_config(cfg)
         return {"ok": True, **self.status()}
 
     def _set(self, state: str, message: str) -> None:
@@ -1209,9 +1239,9 @@ class TasManager:
                 self.state, self.message = "running", ""
                 return {"ok": True}
             if not self.found():
-                self.state, self.message = "error", "TestAutoStudio 폴더를 찾을 수 없습니다. 받기(Update.bat)로 test-automation-studio 를 받거나 폴더 경로를 지정하세요."
+                self.state, self.message = "error", f"{self.NAME} 폴더를 찾을 수 없습니다. 받기(Update.bat)로 {self.REPO} 를 받거나 폴더 경로를 지정하세요."
                 return {"ok": False, "error": self.message}
-            self.state, self.message = "starting", "TestAutoStudio 서버를 켜는 중…"
+            self.state, self.message = "starting", f"{self.NAME} 서버를 켜는 중…"
         threading.Thread(target=self._worker, daemon=True).start()
         return {"ok": True}
 
@@ -1222,12 +1252,12 @@ class TasManager:
         """대시보드를 돌릴 Python: 그 폴더의 .venv → 런처의 Python → 없으면 .venv 를 만들어 설치. 못 하면 None (상태는 error)."""
         d, vpy = self.tas_dir, self.venv_python()
         if vpy.exists() and tas_libs_ok(vpy, d):
-            log.write(f"[launcher] TestAutoStudio 폴더의 .venv 사용: {vpy}\n"); log.flush()
+            log.write(f"[launcher] {self.NAME} 폴더의 .venv 사용: {vpy}\n"); log.flush()
             return vpy
         if tas_libs_ok(sys.executable, d):
             log.write(f"[launcher] 런처의 Python 에 라이브러리가 있어 그대로 사용: {sys.executable}\n"); log.flush()
             return Path(sys.executable)
-        self._set("installing", "처음 실행이라 TestAutoStudio 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
+        self._set("installing", f"처음 실행이라 {self.NAME} 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
         if vpy.exists() and subprocess.run([str(vpy), "-c", "import sys"], capture_output=True, creationflags=NO_WINDOW).returncode != 0:
             shutil.rmtree(vpy.parent.parent, ignore_errors=True)          # Python 이 옮겨졌거나 업데이트돼 동작하지 않는 .venv
         if not vpy.exists():
@@ -1238,7 +1268,7 @@ class TasManager:
                 self._set("error", "가상환경(.venv)을 만들지 못했습니다. " + venv_hint())
                 return None
         if not tas_install(d, vpy, log) or not tas_libs_ok(vpy, d):
-            self._set("error", "TestAutoStudio 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
+            self._set("error", f"{self.NAME} 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
             return None
         return vpy
 
@@ -1248,17 +1278,16 @@ class TasManager:
             if self.port_open():
                 if self.running_app():                                    # 사용자가 run_web.bat 으로 켜 둔 것: 그대로 씀
                     return self._set("running", "")
-                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --tas-port 로 다른 포트를 지정하세요.")
-            with open(TAS_LOG, "w", encoding="utf-8", errors="replace") as log:
-                log.write(f"[launcher] TestAutoStudio 폴더: {d}\n"); log.flush()
+                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 {self.OPT} 로 다른 포트를 지정하세요.")
+            with open(self.log_path(), "w", encoding="utf-8", errors="replace") as log:
+                log.write(f"[launcher] {self.NAME} 폴더: {d}\n"); log.flush()
                 py = self._python(log)
             if not py:
                 return
-            self._set("starting", "TestAutoStudio 서버를 켜는 중…")
-            log = open(TAS_LOG, "a", encoding="utf-8", errors="replace")
+            self._set("starting", f"{self.NAME} 서버를 켜는 중…")
+            log = open(self.log_path(), "a", encoding="utf-8", errors="replace")
             env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
-            self.proc = subprocess.Popen([str(py), "-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)],
-                                         cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            self.proc = subprocess.Popen([str(py), *self.command()], stdin=self.STDIN, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             log.close()                                               # 서버가 제 손잡이를 따로 가짐
             for _ in range(180):                                      # 처음에는 pandas 등을 읽느라 오래 걸릴 수 있음
                 if self.port_open() and self.running_app():
@@ -1268,7 +1297,7 @@ class TasManager:
                 time.sleep(0.5)
             if self.proc.poll() is None:
                 self.proc.terminate()
-            self._set("error", "TestAutoStudio 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+            self._set("error", f"{self.NAME} 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
         except Exception as e:  # noqa: BLE001
             self._set("error", f"실행 실패: {e}")
 
@@ -1276,7 +1305,7 @@ class TasManager:
         with self.lock:
             p = self.proc
             if not (p and p.poll() is None):
-                return {"ok": False, "error": "이 런처가 켠 TestAutoStudio 서버가 아닙니다."}
+                return {"ok": False, "error": f"이 런처가 켠 {self.NAME} 서버가 아닙니다."}
             p.terminate()
         try:
             p.wait(5)
@@ -1284,6 +1313,29 @@ class TasManager:
             p.kill()
         self._set("stopped", "")
         return {"ok": True}
+
+
+class UtitManager(TasManager):
+    """UT/IT Studio(sw_ut_it 저장소의 app.py): SWE.4 유닛 · SWE.5 통합 시험. 소스 폴더를 읽고 C 를 빌드하는 서버라 이 PC 에서만."""
+    NAME, KEY, OPT, REPO = "UT/IT Studio", "utit_dir", "--utit-port", "sw_ut_it"
+    NEEDS = "app.py 와 swts_integration.py 가 있는 sw_ut_it 저장소 폴더"
+
+    STDIN = subprocess.PIPE         # 실행 창을 닫아 런처가 바로 꺼져도 옛 서버가 남지 않게 (남으면 업데이트한 뒤에도 옛 화면이 나옴)
+
+    folder_of = staticmethod(utit_app_dir)
+
+    def log_path(self) -> Path:
+        return UTIT_LOG
+
+    def command(self) -> list:
+        return ["-u", "app.py", "--host", "127.0.0.1", "--port", str(self.port), "--with-parent"]
+
+    def running_app(self) -> bool:
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/api/ping", timeout=5) as r:
+                return json.loads(r.read(4096)).get("app") == "ut-it-studio"
+        except (OSError, ValueError, AttributeError):
+            return False
 
 
 # ---------------------------------------------------------------- AI 비서: ECU ALM 의 일정 · 추적성 · 감사 · 기록을 읽을 만큼만 추림
@@ -2992,6 +3044,7 @@ class Handler(SimpleHTTPRequestHandler):
     meet: MeetManager
     dfmea: DfmeaManager
     tas: TasManager
+    utit: UtitManager
     gitstudio: GitStudioManager
     misra: MisraManager
     allowed_origins: set[str]
@@ -3793,6 +3846,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.dfmea.status())
         if path == "/api/tas/status":
             return self._json(self.tas.status())
+        if path == "/api/utit/status":
+            return self._json(self.utit.status())
         if path == "/api/gitstudio/status":
             return self._json(self.gitstudio.status())
         if path == "/api/misra/status":
@@ -3906,6 +3961,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.tas.stop())
         if path == "/api/tas/config":
             return self._json(self.tas.set_dir(str(data.get("tas_dir", ""))))
+        if path == "/api/utit/start":
+            return self._json(self.utit.start())
+        if path == "/api/utit/stop":
+            return self._json(self.utit.stop())
+        if path == "/api/utit/config":
+            return self._json(self.utit.set_dir(str(data.get("utit_dir", ""))))
         if path == "/api/gitstudio/start":
             return self._json(self.gitstudio.start())
         if path == "/api/gitstudio/stop":
@@ -3955,6 +4016,8 @@ def main() -> None:
     ap.add_argument("--dfmea-port", type=int, default=8790, help="SW DFMEA 서버 포트 (기본 8790)")
     ap.add_argument("--tas-dir", help="TestAutoStudio 폴더 (swts_web_server.py 가 있는 폴더나 test-automation-studio 저장소 폴더)")
     ap.add_argument("--tas-port", type=int, default=5000, help="TestAutoStudio 웹 대시보드 포트 (기본 5000)")
+    ap.add_argument("--utit-dir", help="UT/IT Studio(sw_ut_it) 저장소 폴더")
+    ap.add_argument("--utit-port", type=int, default=5050, help="UT/IT Studio 서버 포트 (기본 5050)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
     ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
     ap.add_argument("--misra-dir", help="MISRA C Rule Checker(misrac-rule-checker) 저장소 폴더")
@@ -3979,6 +4042,8 @@ def main() -> None:
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
     tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
+    utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port)
+    atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
     misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port)
@@ -4001,6 +4066,7 @@ def main() -> None:
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
     print(f"TestAutoStudio 폴더: {tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
+    print(f"UT/IT Studio 폴더: {utit.tas_dir or '찾지 못함 (sw_ut_it)'}")
     print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
     print(f"MISRA C 검사 폴더: {misra.misra_dir or '찾지 못함 (misrac-rule-checker)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
@@ -4022,6 +4088,8 @@ def main() -> None:
             dfmea.stop()
         if tas.proc and tas.proc.poll() is None:
             tas.stop()
+        if utit.proc and utit.proc.poll() is None:
+            utit.stop()
         if gitstudio.proc and gitstudio.proc.poll() is None:
             gitstudio.stop()
         if misra.proc and misra.proc.poll() is None:

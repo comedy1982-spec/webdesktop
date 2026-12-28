@@ -26,6 +26,7 @@ FILES = {
     "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
     "swdfmea": {"swdfmea/__main__.py": "v1\n", "swdfmea/web/index.html": "<html>", "README.md": "", "tests/test_core.py": "", "docs/concept.html": "", ".gitignore": "/projects/\n"},
     "test-automation-studio": {"TestAutoStudio/swts_web_server.py": "", "TestAutoStudio/requirements.txt": "flask\n", "TestAutoStudio/.gitignore": ".venv/\n"},
+    "sw_ut_it": {"app.py": "", "swts_integration.py": "", "requirements.txt": "flask\n", ".gitignore": ".venv\ndata/\n", "tests/test_studio.py": ""},
     "git-studio": {"gitstudio/__main__.py": "v1\n", "gitstudio/web/index.html": "<html>", "README.md": "", "tests/test_gitstudio.py": ""},
     "misrac-rule-checker": {"misrac_checker/server.py": "v1\n", "misrac_checker/web/index.html": "<html>", "README.md": "", "tests/test_server.py": ""},
 }
