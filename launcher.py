@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import ctypes
 import json
 import os
 import re
@@ -2044,6 +2045,134 @@ def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:
                                ensure_ascii=False).encode("utf-8")
 
 
+# ---------------------------------------------------------------- PC 상태 (위젯)
+# 'PC 상태' 위젯이 2초마다 GET /api/system/usage 로 읽는, 이 PC의 CPU · 메모리 사용량. 표준 라이브러리만 씀.
+#   Windows: kernel32 의 GetSystemTimes · GlobalMemoryStatusEx      Linux: /proc/stat · /proc/meminfo
+#   macOS  : host_statistics(HOST_CPU_LOAD_INFO) · sysctl hw.memsize · vm_stat
+# 읽지 못하는 PC에서는 그 값만 null 로 주고, 위젯이 "읽을 수 없습니다"로 보여 줌.
+
+class FILETIME(ctypes.Structure):                 # Windows 의 FILETIME (100ns 단위 64비트를 둘로 나눔)
+    _fields_ = [("lo", ctypes.c_uint32), ("hi", ctypes.c_uint32)]
+
+
+class MEMORYSTATUSEX(ctypes.Structure):           # Windows 의 MEMORYSTATUSEX (64바이트)
+    _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+
+
+def parse_proc_stat(text: str) -> tuple[float, float]:
+    """/proc/stat 첫 줄 → (쉰 시간, 전체 시간). user nice system idle iowait irq softirq steal 순서."""
+    f = [float(x) for x in text.split("\n", 1)[0].split()[1:9]]
+    return f[3] + (f[4] if len(f) > 4 else 0.0), sum(f)
+
+
+def parse_meminfo(text: str) -> tuple[int, int]:
+    """/proc/meminfo → (전체, 쓸 수 있는) 바이트. MemAvailable 이 없는 옛 커널은 Free+Buffers+Cached."""
+    kb = {}
+    for ln in text.splitlines():
+        k, _, v = ln.partition(":")
+        if v.split():
+            kb[k.strip()] = int(v.split()[0])
+    avail = kb["MemAvailable"] if "MemAvailable" in kb else kb.get("MemFree", 0) + kb.get("Buffers", 0) + kb.get("Cached", 0)
+    return kb["MemTotal"] * 1024, avail * 1024
+
+
+def parse_vm_stat(text: str) -> int:
+    """macOS vm_stat → 쓸 수 있는 바이트 (free + inactive + speculative 쪽)."""
+    m = re.search(r"page size of (\d+) bytes", text)
+    page = int(m.group(1)) if m else 4096
+    n = {k.strip(): int(v.strip().rstrip(".")) for k, _, v in (ln.partition(":") for ln in text.splitlines()) if v.strip().rstrip(".").isdigit()}
+    return (n.get("Pages free", 0) + n.get("Pages inactive", 0) + n.get("Pages speculative", 0)) * page
+
+
+def cpu_times() -> tuple[float, float] | None:
+    """켠 뒤로 쌓인 (쉰 시간, 전체 시간). 두 번 재서 그 사이의 비율로 사용률을 셈. 읽지 못하면 None."""
+    try:
+        if IS_WIN:
+            idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                return None
+            v = lambda f: (f.hi << 32) | f.lo  # noqa: E731
+            return float(v(idle)), float(v(kernel) + v(user))        # kernel 시간에 idle 이 들어 있음
+        if sys.platform == "darwin":
+            import ctypes.util
+            libc = ctypes.CDLL(ctypes.util.find_library("c"))
+            libc.mach_host_self.restype = ctypes.c_uint
+            ticks, n = (ctypes.c_uint * 4)(), ctypes.c_uint(4)      # user, system, idle, nice
+            if libc.host_statistics(libc.mach_host_self(), 3, ticks, ctypes.byref(n)) != 0:   # 3 = HOST_CPU_LOAD_INFO
+                return None
+            return float(ticks[2]), float(sum(ticks))
+        return parse_proc_stat(Path("/proc/stat").read_text())
+    except Exception:  # noqa: BLE001 - 읽지 못하는 PC에서는 값 없이
+        return None
+
+
+_MAC_MEM = {"total": 0, "at": 0.0, "value": None}   # macOS 는 명령을 띄워 읽으므로 5초마다만
+
+
+def mem_info() -> tuple[int, int] | None:
+    """(전체, 쓸 수 있는) 물리 메모리 바이트. 읽지 못하면 None."""
+    try:
+        if IS_WIN:
+            m = MEMORYSTATUSEX()
+            m.dwLength = ctypes.sizeof(m)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return None
+            return int(m.ullTotalPhys), int(m.ullAvailPhys)
+        if sys.platform == "darwin":
+            if time.monotonic() - _MAC_MEM["at"] >= 5 or _MAC_MEM["value"] is None:
+                if not _MAC_MEM["total"]:
+                    _MAC_MEM["total"] = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout)
+                out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=3).stdout
+                _MAC_MEM.update(at=time.monotonic(), value=(_MAC_MEM["total"], min(_MAC_MEM["total"], parse_vm_stat(out))))
+            return _MAC_MEM["value"]
+        return parse_meminfo(Path("/proc/meminfo").read_text())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class SysMon:
+    """CPU 사용률은 '앞에 잰 때부터 지금까지'의 비율. 위젯이 2초마다 물으면 지난 2초의 평균이 됨.
+    - 처음이거나 오래(STALE) 묻지 않았으면 0.2초 간격으로 두 번 재서 바로 답함
+    - 너무 자주(MIN_GAP 안에) 물으면 앞의 답을 그대로 줌 (창을 여러 개 띄워도 값이 흔들리지 않게)"""
+    MIN_GAP, STALE, FIRST = 0.5, 10.0, 0.2
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.prev: tuple[float, float] | None = None
+        self.at = 0.0
+        self.cpu: float | None = None
+        self.clock, self.sleep = time.monotonic, time.sleep       # 시험에서 바꿔 끼움
+
+    def usage(self) -> dict:
+        with self.lock:
+            now = self.clock()
+            if self.prev is None or now - self.at >= self.MIN_GAP:
+                if self.prev is None or now - self.at > self.STALE:
+                    self.prev = cpu_times()
+                    self.sleep(self.FIRST)
+                cur = cpu_times()
+                if cur and self.prev and cur[1] > self.prev[1]:
+                    busy = 1 - (cur[0] - self.prev[0]) / (cur[1] - self.prev[1])
+                    self.cpu = round(max(0.0, min(100.0, busy * 100)), 1)
+                elif not cur:
+                    self.cpu = None
+                self.prev, self.at = cur, self.clock()
+            cpu = self.cpu
+        mem = mem_info()
+        out: dict = {"ok": cpu is not None or bool(mem), "cpu": cpu, "cores": os.cpu_count() or 0, "mem": None}
+        if mem and mem[0] > 0:
+            total, used = mem[0], max(0, mem[0] - mem[1])
+            out["mem"] = {"total": total, "used": used, "percent": round(used * 100 / total, 1)}
+        return out
+
+
+SYSMON = SysMon()
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(SimpleHTTPRequestHandler):
@@ -2648,6 +2777,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self._auth_state())
         if path == "/api/llm/status":
             return self._json(llm_status())
+        if path == "/api/system/usage":              # PC 상태 위젯: 이 PC의 CPU · 메모리 사용량 (웹 데스크톱 화면에서 온 요청만)
+            if not self._same_site() or not self._trusted():
+                return self._json({"error": "forbidden"}, 403)
+            return self._json(SYSMON.usage())
         if path == "/api/assistant/log":             # AI 비서의 변경 기록: 로그인한 사람 자기 것만
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
