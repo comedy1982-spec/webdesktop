@@ -897,6 +897,22 @@
   .widget .sum { display: flex; justify-content: space-between; white-space: nowrap; padding: 0 0 6px; color: var(--home-sub); }
   .widget .sum b { color: var(--home-fg); font-size: 14px; margin-left: 4px; }
   .widget .sum .late b { color: var(--wd-danger); }
+  /* PC 상태: CPU · 메모리 막대와 지난 2분의 선 */
+  .widget .sy { margin-bottom: 10px; }
+  .widget .syt { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; white-space: nowrap; }
+  .widget .syt .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--home-sub); font-size: 11.5px; }
+  .widget .syt .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .widget .sy .bar { height: 6px; border-radius: 3px; background: var(--home-tile-h); overflow: hidden; }
+  .widget .sy .bar span { display: block; height: 100%; border-radius: 3px; background: var(--wd-acc); transition: width .4s; }
+  .widget .sy.warn .bar span { background: var(--wd-warn); }
+  .widget .sy.warn .v { color: var(--wd-warn); }
+  .widget .sy.high .bar span { background: var(--wd-danger); }
+  .widget .sy.high .v { color: var(--wd-danger); }
+  .widget .syg { display: block; width: 100%; height: 40px; border-bottom: 1px solid var(--home-line); }
+  .widget .syg polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .widget .syg .c { stroke: var(--wd-acc); stroke-width: 2; }
+  .widget .syg .m { stroke: var(--home-sub); stroke-width: 1; }
+  @media (prefers-reduced-motion: reduce) { .widget .sy .bar span { transition: none; } }
   /* 좁은 화면 · 작은 창: 바로가기 아래에 줄지어 */
   #widgets.flow { position: static; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: min(820px, 100%); margin-top: 28px; overflow: visible; }
   #widgets.flow[hidden] { display: none; }
@@ -7979,7 +7995,7 @@ document.addEventListener("keyup", e => { if (e.key === "Alt" && Switcher.held &
 
 /* =========================================================
    9-4. 위젯: 첫 화면 위에 얹는 작은 판
-   - 종류: 시계 · 달력 · 메모 · ECU ALM 챙길 일 · 프로젝트 일정 · 단계별 승인 (WIDGETS 에 항목을 넣으면 늘어남)
+   - 종류: 시계 · 달력 · 메모 · ECU ALM 챙길 일 · 프로젝트 일정 · 단계별 승인 · PC 상태 (WIDGETS 에 항목을 넣으면 늘어남)
    - 넣기: 오른쪽 위 [위젯] 단추 또는 바탕 우클릭. 옮기기: 위쪽 이름을 끌기 (이름에 초점을 두고 화살표 키도 됨). 빼기: ✕ · Delete
    - 자리는 localStorage webdesktop.widgets {v, list: [{id, type, side, x, y, note}]}. 가까운 쪽 끝(side)에서 잰 거리라
      창 크기가 바뀌어도 그 끝에 붙어 있고, 화면 밖으로 나가게 되면 보일 때만 안으로 옮겨 그림(저장한 자리는 그대로)
@@ -8168,6 +8184,69 @@ const WIDGETS = {
         return r;
       });
     }) };
+  } },
+  // PC 상태: 런처의 /api/system/usage (이 PC의 CPU · 메모리 사용률)를 2초마다 읽음. 화면과 위젯이 보일 때만 읽고,
+  // 지난 2분(60번)을 선으로 그림. 잠시 안 보다가 돌아오면 선을 새로 시작. 세 번 잇달아 못 읽으면 값을 지우고 20초마다만 다시 해 봄
+  system: { name: "PC 상태", desc: "이 PC의 CPU · 메모리 사용량", h: 204, icon: WI("M6 6h8v8H6zM8.5 3v3M11.5 3v3M8.5 14v3M11.5 14v3M3 8.5h3M3 11.5h3M14 8.5h3M14 11.5h3"), mount(w, body, foot) {
+    const EVERY = 2000, KEEP = 60, NS = "http://www.w3.org/2000/svg", hist = [];
+    let last = null, err = "", busy = false, fails = 0, skip = 0, at = 0;
+    const row = label => {
+      const r = mk("div", "sy"), top = mk("div", "syt"), note = mk("span", "n"), val = mk("span", "v"), bar = mk("div", "bar"), fill = mk("span");
+      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", label + " 사용률"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
+      bar.appendChild(fill); top.append(mk("b", "", label), note, val); r.append(top, bar);
+      return { r, note, val, bar, fill };
+    };
+    const cpu = row("CPU"), mem = row("메모리");
+    const svg = document.createElementNS(NS, "svg"), lm = document.createElementNS(NS, "polyline"), lc = document.createElementNS(NS, "polyline");
+    svg.setAttribute("viewBox", "0 0 236 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "syg"); svg.setAttribute("role", "img");
+    lm.setAttribute("class", "m"); lc.setAttribute("class", "c"); svg.append(lm, lc);
+    const gb = n => (n / 1073741824).toFixed(1);
+    const set = (x, pct, note) => {
+      const ok = typeof pct === "number";
+      x.val.textContent = ok ? Math.round(pct) + "%" : "–";
+      x.note.textContent = x.note.title = note;
+      x.fill.style.width = (ok ? Math.max(0, Math.min(100, pct)) : 0) + "%";
+      x.r.classList.toggle("warn", ok && pct >= 75 && pct < 90); x.r.classList.toggle("high", ok && pct >= 90);
+      ok ? x.bar.setAttribute("aria-valuenow", Math.round(pct)) : x.bar.removeAttribute("aria-valuenow");
+    };
+    const line = (el, key) => el.setAttribute("points", hist.map((h, i) => h[key] == null ? "" : `${(236 - (hist.length - 1 - i) * 236 / (KEEP - 1)).toFixed(1)},${(38 - h[key] * 0.36).toFixed(1)}`).filter(Boolean).join(" "));
+    const say = (text, label, act) => {
+      const d = mk("div", "say", text);
+      if (label) { const b = mk("button", "", label); b.onclick = act; d.appendChild(b); }
+      body.replaceChildren(d);
+    };
+    const can = () => IS_LOCAL && location.protocol.startsWith("http");
+    const paint = () => {
+      foot.textContent = foot.title = "";
+      if (!can()) return say("내 PC에서 시작 스크립트로 열면 CPU · 메모리 사용량이 나옵니다.");
+      if (!last) return err ? say(err + ".", "다시 읽기", () => { err = ""; fails = 0; paint(); load(); }) : say("읽는 중…");
+      if (svg.parentNode !== body) body.replaceChildren(cpu.r, mem.r, svg);
+      set(cpu, last.cpu, last.cpu == null ? "읽을 수 없음" : last.cores ? `${last.cores}코어` : "");
+      set(mem, last.mem ? last.mem.percent : null, last.mem ? `${gb(last.mem.used)} / ${gb(last.mem.total)} GB` : "읽을 수 없음");
+      line(lc, "cpu"); line(lm, "mem");
+      svg.setAttribute("aria-label", `지난 ${Math.round(hist.length * EVERY / 1000)}초 동안의 CPU · 메모리 사용률`);
+      foot.textContent = foot.title = err ? `새로 읽지 못함: ${err}` : "지난 2분 · 굵은 선 CPU · 가는 선 메모리";
+    };
+    const load = async () => {
+      if (busy || !can()) return;
+      busy = true;
+      try {
+        const r = await fetch("/api/system/usage", { cache: "no-store", headers: { "X-Web-Desktop": "1" } });
+        if (!r.ok) throw new Error(r.status === 404 ? "런처가 예전 것입니다. 웹 데스크톱을 새로 받아 다시 실행하세요" : `런처 오류 ${r.status}`);
+        const j = await r.json();
+        if (!j.ok) throw new Error("이 PC에서는 사용량을 읽을 수 없습니다");
+        if (Date.now() - at > 5 * EVERY) hist.length = 0;              // 한동안 읽지 않았으면 선을 잇지 않음
+        hist.push({ cpu: j.cpu, mem: j.mem ? j.mem.percent : null }); if (hist.length > KEEP) hist.shift();
+        last = j; err = ""; fails = 0; at = Date.now();
+      } catch (e) {
+        err = e instanceof TypeError ? "런처에 닿지 않습니다" : e.message;
+        if (++fails >= 3) last = null;
+      }
+      busy = false; paint();
+    };
+    const t = setInterval(() => { if (document.hidden || Widgets.layer.hidden || (fails >= 3 && ++skip % 10)) return; load(); }, EVERY);
+    load();
+    return { paint, close: () => clearInterval(t) };
   } },
 };
 
