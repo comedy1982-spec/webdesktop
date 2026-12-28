@@ -75,7 +75,8 @@ class UtitManagerTest(unittest.TestCase):
         self.assertNotIn("9123", " ".join(m.command()))
         m.start(); self.assertEqual(wait(m, "running")["state"], "running"); m.stop()
         self.assertEqual((d / "url.txt").read_text(), "http://127.0.0.1:9123")
-        self.assertEqual(launcher.TasManager(None, 1).more_env(), {})
+        self.assertEqual(launcher.TasManager(None, 1).more_env(), {})                                  # a tool that was given no address passes none
+        self.assertEqual(launcher.TasManager(None, 1, 9123).more_env(), {"ECUALM_URL": "http://127.0.0.1:9123"})
 
     def test_another_program_on_the_port_is_left_alone(self):
         port = free_port()
@@ -96,7 +97,7 @@ class UtitManagerTest(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for part in ('utit: { name: "UT/IT Studio"', "function mountUtit(", "/api/utit/status", "/api/utit/start", "/api/utit/config", 'class="utitframe"', 'utit: ["UT/IT Studio"'):
             self.assertIn(part, html)
-        for part in ('Bridge.attach(opts.pid, "utit"', 'd.type === "utit.ready"', 'if (d.type === "utit.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });', "misra: [], utit: []"):
+        for part in ('Bridge.attach(opts.pid, "utit"', 'st.kind === "utit" || st.kind === "tas"', 'd.type === st.kind + ".ready"', 'if (d.type === st.kind + ".pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });', "misra: [], utit: []"):
             self.assertIn(part, html)
         src = (ROOT / "launcher.py").read_text(encoding="utf-8")
         for part in ('"/api/utit/status"', '"/api/utit/start"', '"/api/utit/stop"', '"/api/utit/config"', '"--utit-dir"', 'default=5050'):
