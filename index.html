@@ -1911,6 +1911,7 @@ function mountAlm(root, opts) {
        ECU ALM → alm.goto {tool, target}       → 그 앱에서 해당 프로젝트·항목·화면으로 바로 이동
                                                  tool "aod": aod.goto {target}  (HW 블록·부품·인터페이스·HSI·해석 → 블록도·회로도·PCB·HSIS·데이터시트·해석 화면)
                                                  tool "aic": aic.goto {target}  (SW 컴포넌트·유닛·테스트 → 코드·테스트·헤더)
+       ECU ALM → alm.dfmea {project, id}       → SW DFMEA 에서 그 행 열기 (dfmea.goto)
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
@@ -2146,6 +2147,7 @@ const Bridge = {
                               w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860), bridge: st.origin });
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
+      if (d.type === "alm.dfmea" && id(d.project) && id(d.id)) return this.send("dfmea", { type: "dfmea.goto", project: d.project, id: d.id, sub: "chain" });
       if (d.type === "alm.goto" && (d.tool === "aod" || d.tool === "aic")) {
         const target = bridgeTarget(d.tool, d.target);
         if (target) return this.send(d.tool, { type: d.tool + ".goto", target });
