@@ -109,6 +109,14 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **진단 임계** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
 - 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
+## Test Automation Studio
+
+- **Test Automation** (test-automation-studio 저장소): ECU ALM 의 시험 케이스로 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험을 계획하고 결과를 관리합니다. 단계별 현황 · 검증 대상 커버리지 · 공백을 보여 줍니다.
+- 창의 **ALM 연결** 탭에서 프로젝트를 골라 **ALM 에서 읽기**를 누르면 시험 케이스 · 검증 대상 · 최근 결과를 가져옵니다. 캠페인을 만들어 결과를 적고 **ALM 에 보내기**를 누르면 ECU ALM 의 테스트 세션에 기록됩니다 (웹 데스크톱에 로그인한 사람의 이름으로, 엔지니어 이상). 보낸 뒤 열려 있는 ECU ALM 창은 새로 고쳐집니다.
+- 실행한 뒤 ECU ALM 에서 바뀐 시험 케이스의 결과는 보내지 않고 알려 줍니다. 벤치 자동 실행과 증빙 파일 올리기는 그 저장소의 명령줄(`node bin/tas.js run · push`, Node.js 18 이상)이 합니다.
+- 런처가 `/tas/` 로 화면(`dist/index.html`)을 주고, 그 화면의 ECU ALM 요청은 `/alm/tests/*` 로 받아 ECU ALM 의 시험 API 로만 넘깁니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\test-automation-studio` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--tas-dir` 이나 창에서 지정합니다.
+- 첫 화면 바로가기에는 기본으로 들어 있지 않습니다. 오른쪽 위 앱 모음이나 찾기(Ctrl+K)로 열고, 자주 쓰면 [바로가기 추가]로 넣습니다.
+
 ## 안전 분석
 
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.

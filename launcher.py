@@ -26,6 +26,10 @@ AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같
 
 진단 임계 툴(diaginfo 저장소)은 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
   1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
+Test Automation Studio(test-automation-studio 저장소)는 /tas/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
+  1) --tas-dir 옵션   2) 환경 변수 TAS_DIR   3) launcher.json 의 tas_dir   4) 이 폴더 옆의 test-automation-studio 폴더
+  그 화면은 ECU ALM 의 시험 케이스를 /alm/tests/state 로 읽고, 시험 결과를 /alm/tests/session · /alm/tests/record 로
+  ECU ALM 의 테스트 세션에 적습니다 (웹 데스크톱에 로그인한 사람의 이름으로).
 안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
   1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
   ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/import 로 한 번에 넣습니다 (예전 ECU ALM 에는 /alm/safety/save 로 하나씩).
@@ -131,6 +135,18 @@ def find_diag_dir(cli_value: str | None) -> Path | None:
     candidates = [cli_value, os.environ.get("DIAG_DIR"), load_config().get("diag_dir"), str(HERE.parent / "diaginfo")]
     for c in candidates:
         if c and is_diag_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_tas_dir(p: Path) -> bool:
+    return (p / "dist" / "index.html").is_file() and (p / "src" / "tasmodel.js").is_file()
+
+
+def find_tas_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("TAS_DIR"), load_config().get("tas_dir"), str(HERE.parent / "test-automation-studio")]
+    for c in candidates:
+        if c and is_tas_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
 
@@ -284,6 +300,30 @@ class DiagSite:
         if url_path not in ("/diag/", "/diag/index.html") or not self.diag_dir or not is_diag_dir(self.diag_dir):
             return None
         return self.diag_dir / "dist" / "index.html"
+
+
+class TasSite:
+    """Test Automation Studio 의 화면을 /tas/ 로 제공. 화면은 dist/index.html 한 파일이고 다른 파일(벤치 설정 · 스크립트 · 증빙)은 내보내지 않음."""
+
+    def __init__(self, tas_dir: Path | None):
+        self.tas_dir = tas_dir
+
+    def status(self) -> dict:
+        ok = bool(self.tas_dir and is_tas_dir(self.tas_dir))
+        return {"found": ok, "tas_dir": str(self.tas_dir) if self.tas_dir else "", "url": "/tas/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_tas_dir(p):
+            return {"ok": False, "error": "Test Automation Studio 폴더가 아닙니다 (dist/index.html 과 src/tasmodel.js 가 있는 test-automation-studio 저장소 폴더를 지정하세요)."}
+        self.tas_dir = p.resolve()
+        cfg = load_config(); cfg["tas_dir"] = str(self.tas_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        if url_path not in ("/tas/", "/tas/index.html") or not self.tas_dir or not is_tas_dir(self.tas_dir):
+            return None
+        return self.tas_dir / "dist" / "index.html"
 
 
 class SafetySite:
@@ -1685,6 +1725,7 @@ class Handler(SimpleHTTPRequestHandler):
     aod: AodSite
     aic: AicSite
     diag: DiagSite
+    tas: TasSite
     safety: SafetySite
     voice: VoiceSite
     meet: MeetManager
@@ -1903,6 +1944,13 @@ class Handler(SimpleHTTPRequestHandler):
             if not PROJECT_RE.match(iid):
                 return self._json({"error": "항목 ID 형식이 아닙니다"}, 400)
             return self._alm_forward("GET", "/api/item/" + quote(iid), cookie, project, timeout=30)
+        if path == "/alm/tests/state":     # Test Automation Studio: 시험 케이스 · 검증 대상 · 링크 · 최근 결과 (읽기만)
+            return self._alm_forward("GET", "/api/state", cookie, project, timeout=120)
+        if path == "/alm/tests/session":   # Test Automation Studio: 보내기 전에 그 테스트 세션이 열려 있는지
+            sid = (q.get("id") or [""])[0]
+            if not PROJECT_RE.match(sid):
+                return self._json({"error": "테스트 세션 ID 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", "/api/tests/session/" + quote(sid), cookie, project, timeout=60)
         if path == "/alm/safety":    # 안전 분석: 그 프로젝트에 이미 있는 안전 목표(SG) · 고장 분석(SA) 기록의 목록만
             return self._alm_safety(cookie, project)
         if path == "/alm/diag":      # AI 비서: ECU ALM 이 받은 진단 임계 결과 (SYS.3 > 진단)
@@ -2135,8 +2183,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
         # 진단 임계 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
+        # Test Automation Studio 는 X-TAS-ALM: 캠페인 → 테스트 세션, TC 결과, 세션 닫기 (권한과 규칙은 ECU ALM 이 지킴)
         routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
-                  "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import")}
+                  "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import"),
+                  "/alm/tests/session": ("X-TAS-ALM", "/api/tests/session"), "/alm/tests/record": ("X-TAS-ALM", "/api/tests/record"),
+                  "/alm/tests/session/update": ("X-TAS-ALM", "/api/tests/session/update")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
         app_header, upstream = routes[path]
@@ -2213,7 +2264,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
         if path.startswith("/dfmea/"):
             return self._dfmea("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file", "/aic/alm/tests")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -2232,6 +2283,13 @@ class Handler(SimpleHTTPRequestHandler):
             f = self.diag.file(path)
             if not f:
                 return self._json({"error": "진단 임계 툴을 찾지 못했습니다. 받기(Update.bat)로 diaginfo 를 받거나 폴더를 지정하세요."}, 404)
+            return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
+        if path == "/tas":
+            self.send_response(301); self.send_header("Location", "/tas/"); self.end_headers(); return None
+        if path.startswith("/tas/"):
+            f = self.tas.file(path)
+            if not f:
+                return self._json({"error": "Test Automation Studio 를 찾지 못했습니다. 받기(Update.bat)로 test-automation-studio 를 받거나 폴더를 지정하세요."}, 404)
             return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
         if path == "/safety":
             self.send_response(301); self.send_header("Location", "/safety/"); self.end_headers(); return None
@@ -2262,6 +2320,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.status())
         if path == "/api/diag/status":
             return self._json(self.diag.status())
+        if path == "/api/tas/status":
+            return self._json(self.tas.status())
         if path == "/api/safety/status":
             return self._json(self.safety.status())
         if path == "/api/voice/status":
@@ -2296,7 +2356,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
             return self._dfmea("POST", u.path, u.query)
-        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
+        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/tests")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)
@@ -2339,6 +2399,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
         if path == "/api/diag/config":
             return self._json(self.diag.set_dir(str(data.get("diag_dir", ""))))
+        if path == "/api/tas/config":
+            return self._json(self.tas.set_dir(str(data.get("tas_dir", ""))))
         if path == "/api/safety/config":
             return self._json(self.safety.set_dir(str(data.get("safety_dir", ""))))
         if path == "/api/voice/config":
@@ -2380,6 +2442,7 @@ def main() -> None:
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
     ap.add_argument("--diag-dir", help="진단 임계 툴(diaginfo) 저장소 폴더")
+    ap.add_argument("--tas-dir", help="Test Automation Studio(test-automation-studio) 저장소 폴더")
     ap.add_argument("--safety-dir", help="안전 분석(safety-analysis) 저장소 폴더")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
@@ -2397,6 +2460,7 @@ def main() -> None:
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))
+    Handler.tas = TasSite(find_tas_dir(args.tas_dir))
     Handler.safety = SafetySite(find_safety_dir(args.safety_dir))
     Handler.voice = VoiceSite(find_voice_dir(args.voice_dir))
     meet = Handler.meet = MeetManager(find_meet_dir(args.meet_dir), args.meet_port, args.port)
@@ -2416,6 +2480,7 @@ def main() -> None:
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     print(f"진단 임계 툴 폴더: {Handler.diag.diag_dir or '찾지 못함 (diaginfo)'}")
+    print(f"Test Automation Studio 폴더: {Handler.tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
     print(f"안전 분석 폴더: {Handler.safety.safety_dir or '찾지 못함 (safety-analysis)'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")

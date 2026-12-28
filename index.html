@@ -1079,6 +1079,9 @@ const APPS = {
   // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
   diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag,
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
+  // Test Automation Studio (test-automation-studio 저장소, 런처의 /tas/): ECU ALM 의 시험 케이스로 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험을 계획 · 실행 · 관리하고 결과를 ECU ALM 의 테스트 세션에 적음
+  tas: { name: "Test Automation", color: "#0f766e", w: 1180, h: 780, mount: mountTas,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
   // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
   safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety,
             glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M5.6 7.9l1.8 1.8 3.2-3.5"/></svg>` },
@@ -1766,6 +1769,7 @@ function mountAlm(root, opts) {
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
        op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · 진단 임계 web/diagops.js · 안전 분석 web/template.html 의 OPS).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
+   - Test Automation Studio 창: tas.ready · tas.pushed (결과를 ECU ALM 에 보냄 → 열린 ECU ALM 창을 새로 고침)
    - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.open-design {target} (AllInOneDesign 의 그 부품, aod.goto 와 같은 형식) · safety.pushed (ECU ALM 새로 고침)
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
    ========================================================= */
@@ -1819,7 +1823,7 @@ const Theme = {
 };
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [], tas: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   asks: new Map(),              // rid -> AI 비서가 툴 창에 묻고 기다리는 답 { pid, done }
   waiting: new Set(),           // 창이 준비되기를 기다리는 것 { pid, done }
   aiReady: null,
@@ -1949,6 +1953,11 @@ const Bridge = {
       return;
     }
     if (st.kind === "diag" || st.kind === "dfmea") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
+    if (st.kind === "tas") {                           // Test Automation Studio: 결과를 ECU ALM 에 보낸 뒤에는 열린 ECU ALM 창을 새로 고침
+      if (d.type === "tas.ready") return this.ready(st, d.ask);
+      if (d.type === "tas.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+      return;
+    }
     if (st.kind === "aod") {
       if (d.type === "aod.ready") return this.ready(st, d.ask);
       if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
@@ -2272,6 +2281,45 @@ function mountDiag(root, opts = {}) {
     try {
       const r = await fetch("/api/diag/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
         body: JSON.stringify({ diag_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; Bridge.detach(opts.pid); };
+}
+
+// Test Automation Studio: 런처가 /tas/ 로 주는 화면을 창 안에. 밝기는 Bridge 의 hello · wd.theme 로 알리고, 그 화면은 런처의 /alm/tests/* 로 ECU ALM 에서 읽고 보냄.
+// 런처가 폴더를 못 찾았으면 경로를 받음
+function mountTas(root, opts = {}) {
+  let alive = true;
+  const app = APPS.tas, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">test-automation-studio 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\test-automation-studio" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe class="tasframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+    Bridge.attach(opts.pid, "tas", root.querySelector("iframe"), location.origin);
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/tas/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "Test Automation Studio 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/tas/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ tas_dir: dir.value }) }).then(r => r.json());
       if (!r.ok) { st.textContent = r.error; return; }
       show(r.url);
     } catch { st.textContent = "런처에 연결할 수 없음"; }
@@ -5566,7 +5614,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["진단 임계값", "진단 임계"], tas: ["Test Automation Studio", "테스트 자동화", "시험 자동화", "TAS"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
