@@ -3,7 +3,7 @@
 
   python suite_sync.py [묶음 폴더]        기본: 이 파일이 있는 webdesktop 의 윗 폴더
 
-묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, diaginfo 진단 임계, safety-analysis 안전 분석, voice-history 음성 기록, meeting-app 회의)를 하나씩:
+묶음 폴더 아래의 저장소(webdesktop, Alm, pcb-viewer, allinonecode, diaginfo DiagStudio, safety-analysis 안전 분석, voice-history 음성 기록, meeting-app 회의)를 하나씩:
   - 없으면            받음 (최신 한 벌만, 실행에 쓰는 파일만: 테스트 · 예제 · 문서는 받지 않음)
   - Alm 저장소의 projects/seed.txt 에 적힌 프로젝트는 이 PC 에 없을 때 꺼내 놓음. 있는데 저장소의 것이 바뀌었으면 알리고 물은 뒤
     바꿈 (이 PC 의 것은 Alm/projects_old 로 옮겨 둠; ECUALM_PROJECT_UPDATE=1 이면 묻지 않고 바꿈, 0 이면 그대로)

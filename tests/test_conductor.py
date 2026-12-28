@@ -34,13 +34,13 @@ def between(a: str, b: str) -> str:
 CORE = between("/* ASSISTANT-CORE-BEGIN", "/* ASSISTANT-CORE-END */") + between("/* CONDUCTOR-CORE-BEGIN", "/* CONDUCTOR-CORE-END */")
 
 CASES = r"""
-const names = { aod: "AllInOneDesign", diag: "진단 임계", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA", safety: "안전 분석" }, out = {};
+const names = { aod: "AllInOneDesign", diag: "DiagStudio", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA", safety: "안전 분석" }, out = {};
 const see = (evs, open) => condView(evs.reduce(condReduce, condStart("요청")), names, open);
 const pick = v => ({ cards: v.cards.map(c => [c.n, c.k, c.sub]), st: v.stations.map(x => x[2]), flows: v.flows, tone: v.tone, status: v.status, alm: v.tools.alm.line, diag: v.tools.diag.line, now: Object.entries(v.tools).filter(([, t]) => t.now).map(([k]) => k), nums: Object.fromEntries(Object.entries(v.tools).map(([k, t]) => [k, t.nums.map(m => m.n)])) });
 const plan = (...st) => ({ type: "plan", items: ["회로 읽기", "값 고치기", "보내기"].map((text, i) => ({ text, state: st[i] || "pending" })) });
 const step = (n, tool, agent, what, state, summary) => ({ type: "step", n, tool, agent, what, state, summary });
 out.idle = pick(condView(null, names, { alm: true }));
-const a = [plan("running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "waiting"), { type: "wait", agent: "진단 임계", what: "회로로 진단 만들기" }];
+const a = [plan("running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "waiting"), { type: "wait", agent: "DiagStudio", what: "회로로 진단 만들기" }];
 out.wait = pick(see(a));
 const b = [...a, { type: "wait" }, step(1, "diag.load", "diag", "회로로 진단 만들기", "running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "done", "진단 13개"), plan("done", "running")];
 out.mid = pick(see(b));
@@ -93,7 +93,7 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual(w["cards"][2][1:], ["todo", "아직"])                    # 아직 하지 않은 일에는 툴을 적지 않음
         self.assertEqual(w["diag"], "승인: 회로로 진단 만들기")
         m = self.o["mid"]
-        self.assertEqual((m["flows"], m["nums"]["diag"], m["cards"][0][2]), (["", "", "", "done", "", ""], [1], "진단 임계 · 진단 13개"))
+        self.assertEqual((m["flows"], m["nums"]["diag"], m["cards"][0][2]), (["", "", "", "done", "", ""], [1], "DiagStudio · 진단 13개"))
         self.assertEqual(m["st"][2], "done")
         self.assertEqual(self.o["sent"], ["", "", "", "done", "done", ""])
         self.assertEqual(self.o["inner"]["alm"], "승인: 링크 추가")

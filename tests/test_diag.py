@@ -1,4 +1,4 @@
-"""진단 임계 툴(diaginfo)을 /diag/ 로 제공 — launcher.py, index.html.
+"""DiagStudio(diaginfo)을 /diag/ 로 제공 — launcher.py, index.html.
 
 python -m unittest discover -s tests
 """
@@ -33,7 +33,7 @@ class DiagSiteTest(unittest.TestCase):
 
     def test_the_desktop_has_the_window(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for part in ('diag: { name: "진단 임계"', "function mountDiag(", "/api/diag/status", 'class="diagframe"'):
+        for part in ('diag: { name: "DiagStudio"', "function mountDiag(", "/api/diag/status", 'class="diagframe"'):
             self.assertIn(part, html)
 
 
