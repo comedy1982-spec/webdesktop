@@ -1177,6 +1177,9 @@ class TasManager:
     def log_path(self) -> Path:
         return TAS_LOG
 
+    def more_env(self) -> dict:
+        return {}
+
     def command(self) -> list:
         return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
 
@@ -1286,7 +1289,7 @@ class TasManager:
                 return
             self._set("starting", f"{self.NAME} 서버를 켜는 중…")
             log = open(self.log_path(), "a", encoding="utf-8", errors="replace")
-            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", **self.more_env()}
             self.proc = subprocess.Popen([str(py), *self.command()], stdin=self.STDIN, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             log.close()                                               # 서버가 제 손잡이를 따로 가짐
             for _ in range(180):                                      # 처음에는 pandas 등을 읽느라 오래 걸릴 수 있음
@@ -1323,6 +1326,15 @@ class UtitManager(TasManager):
     STDIN = subprocess.PIPE         # 실행 창을 닫아 런처가 바로 꺼져도 옛 서버가 남지 않게 (남으면 업데이트한 뒤에도 옛 화면이 나옴)
 
     folder_of = staticmethod(utit_app_dir)
+
+    def __init__(self, utit_dir: Path | None, port: int, alm_port: int = 8765):
+        super().__init__(utit_dir, port)
+        self.alm_port = alm_port
+
+    def more_env(self) -> dict:
+        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
+        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 UT/IT Studio 도 그대로 켜짐."""
+        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
 
     def log_path(self) -> Path:
         return UTIT_LOG
@@ -4043,7 +4055,7 @@ def main() -> None:
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
     tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
-    utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port)
+    utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port, args.alm_port)
     atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())

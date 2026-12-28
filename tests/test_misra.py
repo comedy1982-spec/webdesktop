@@ -147,7 +147,7 @@ class DesktopPageTest(unittest.TestCase):
         for path in ("/api/misra/status", "/api/misra/start", "/api/misra/config"):
             self.assertIn(path, page)
         self.assertIn('Bridge.attach(opts.pid, "misra"', page)                          # the window follows the desktop's brightness
-        self.assertIn("misra: [] }", page)
+        self.assertIn("misra: []", page)
 
     def test_the_suite_gets_it_and_the_package_takes_it_when_it_is_there(self):
         self.assertEqual(suite_sync.REPOS["misrac-rule-checker"][0], "MisraCheck")

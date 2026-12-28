@@ -157,7 +157,8 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--utit-dir` 옵션, `UTIT_DIR` 환경 변수, `launcher.json` 의 `utit_dir`, 이 폴더 옆의 `sw_ut_it` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--utit-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 확정한 기대값과 시나리오(`sw_ut_it\data`)는 업데이트해도 남습니다.
 - 런처 API: `GET /api/utit/status`, `POST /api/utit/start` · `stop` · `config`.
-- ECU ALM 에는 창의 **ECU ALM 결과 저장**으로 받은 JSON 을 `ecualm results` 로 넣습니다. 바로 보내기, AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
+- **ECU ALM 연결**: 창의 **ECU ALM에서 받기**로 SW 유닛과 SWE.4 · SWE.5 시험 케이스를 받고, **ECU ALM에 보내기**로 확정한 시험의 결과와 커버리지를 보냅니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 UT/IT Studio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다.
+- AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
 
 ## GitStudio (Git · Pull Request)
 
