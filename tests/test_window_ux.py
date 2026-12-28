@@ -87,7 +87,7 @@ class ScreenTest(unittest.TestCase):
         pg = self.page()
         box = pg.query_selector(".win.active .titlebar").bounding_box()
         pg.mouse.click(box["x"] + 150, box["y"] + 20, button="right")
-        self.assertEqual(self.items(pg), ["최소화", "최대화", "왼쪽 절반에 붙이기", "오른쪽 절반에 붙이기", "화면 나누기…", "작업 표시줄에 고정", "메모장 창 모두 닫기 (2)", "닫기"])
+        self.assertEqual(self.items(pg), ["최소화", "최대화", "왼쪽 절반에 붙이기", "오른쪽 절반에 붙이기", "화면 나누기…", "AI 비서에게 공유", "작업 표시줄에 고정", "메모장 창 모두 닫기 (2)", "닫기"])
         pg.keyboard.press("ArrowDown"); pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter")       # 왼쪽 절반에 붙이기
         pg.wait_for_timeout(300)
         self.assertTrue(pg.evaluate("document.querySelector('.win.active').classList.contains('snap-l')"))
