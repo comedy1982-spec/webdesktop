@@ -60,6 +60,7 @@ import ctypes
 import hmac
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -1820,7 +1821,7 @@ def llm_error_text(body: str) -> str:
     return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
 
 
-def llm_chat(data: dict) -> dict:
+def llm_chat(data: dict, timeout: float = 180) -> dict:
     s = llm_settings()
     system = str(data.get("system") or "")
     turns = chat_messages(data)
@@ -1849,7 +1850,7 @@ def llm_chat(data: dict) -> dict:
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             out = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
@@ -1868,8 +1869,41 @@ def llm_chat(data: dict) -> dict:
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
     if not text:
-        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다."}
+        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다.", "empty": True}
     return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+
+
+class LlmCheck:
+    """AI 연결 확인 (POST /api/llm/check): 아주 짧은 말을 한 번 보내 정말 답이 오는지 봄.
+    키 · 모델 이름 · 서버 주소 · 사용 한도가 모두 맞아야 답이 오므로, 설정만 보는 llm_status 와 달리 '쓸 수 있는지'를 앎.
+    같은 설정이면 KEEP 초 동안 앞의 답을 그대로 줌(창을 여러 번 열거나 새로고침해도 다시 보내지 않게). force 는 MIN_GAP 초만 지킴."""
+    KEEP, MIN_GAP, TIMEOUT = 45.0, 3.0, 20.0
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.key: tuple | None = None
+        self.at = 0.0
+        self.out: dict = {}
+
+    def run(self, force: bool = False) -> dict:
+        with self.lock:                                   # 한꺼번에 물어도 한 번만 보냄
+            s = llm_settings()
+            st = llm_status()
+            if not st["configured"]:
+                return {"ok": False, "state": "setup", "error": "AI 연결 설정이 없습니다"}
+            key = (s["provider"], s["base_url"], s["model"], s["api_key"])
+            if key == self.key and time.monotonic() - self.at < (self.MIN_GAP if force else self.KEEP):
+                return self.out
+            t0 = time.monotonic()
+            r = llm_chat({"prompt": "‘연결됨’이라고만 답하세요.", "max_tokens": 16}, timeout=self.TIMEOUT)
+            ok = bool(r.get("ok") or r.get("empty"))      # 생각하는 모델은 짧은 한도에서 글 없이 끝나기도 함: 답은 온 것
+            self.out = {"ok": ok, "state": "ok" if ok else "fail", "model": s["model"], "error": "" if ok else r.get("error") or "알 수 없는 오류",
+                        "ms": round((time.monotonic() - t0) * 1000)}
+            self.key, self.at = key, time.monotonic()
+            return self.out
+
+
+LLM_CHECK = LlmCheck()
 
 
 # ---------------------------------------------------------------- AI 비서의 변경 기록 (assistant-log.jsonl)
@@ -1918,6 +1952,218 @@ def assistant_log_list(user: str, limit: int = 200) -> dict:
         return {"ok": False, "error": f"변경 기록을 읽지 못했습니다: {e}"}
     rows = list(out.values())
     return {"ok": True, "entries": rows[-limit:][::-1], "total": len(rows)}
+
+
+# ---------------------------------------------------------------- AI 비서의 문제 · 개선 접수 (assistant-reports.jsonl)
+# AI 비서로 일하다 안 되거나 고쳤으면 하는 것을 사용자가 접수함. 화면이 보낸 진단 정보(한 일의 흐름 · 오류 · 화면 상태)에
+# 런처가 그때의 툴 상태 · 받은 버전 · 로그 끝부분을 붙여 한 줄로 덧붙임. 누가 · 언제 · 접수 번호는 화면이 보낸 값이 아니라 여기서 적음.
+# 자기가 접수한 것은 누구나 보고(런처 쪽 정보는 빼고), 모든 접수와 런처 로그는 ECU ALM 의 관리자만 봄.
+# 관리자의 상태 · 답은 같은 id 의 뒷줄로 덧붙이고, 지울 때만 파일을 다시 씀. API 키 · 비밀번호 · 로그인 쿠키로 보이는 글은 가려서 저장.
+ASST_REPORTS = HERE / "assistant-reports.jsonl"
+REPORT_KINDS = ("trouble", "idea")                       # 문제 · 오류 / 개선 제안
+REPORT_STATES = ("new", "checking", "done", "hold")      # 접수 · 확인 중 · 해결 · 보류
+REPORT_ID = re.compile(r"^R\d{6}-\d{3,6}$")
+REPORT_BODY_MAX = 512 * 1024         # 화면이 보내는 요청 하나
+REPORT_CONTEXT_MAX = 200 * 1024      # 그 안의 진단 정보
+REPORT_SUMMARY = ("id", "at", "user", "name", "role", "kind", "title", "state", "note", "updated_at", "by")
+REPORT_TOOLS = (("alm", "alm_dir"), ("aod", "aod_dir"), ("aic", "aic_dir"), ("diag", "diag_dir"), ("safety", "safety_dir"),
+                ("voice", "voice_dir"), ("meet", "meet_dir"), ("dfmea", "dfmea_dir"))
+_REPORT_LOCK = threading.Lock()
+_SECRETS = (
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "sk-***"),
+    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{8,}"), r"\1 ***"),
+    (re.compile(r"(?i)\b(ecualm_sid|x-api-key|api[_-]?key|authorization|password|passwd|secret|token)(\\?\"?\s*[:=]\s*\\?\"?)[^\s\"',;&\\]{4,}"), r"\1\2***"),
+)
+
+
+def mask_secrets(v):
+    """글 · 목록 · 사전 안의 모든 글에서 API 키 · 토큰 · 비밀번호 · 로그인 쿠키로 보이는 값을 *** 로."""
+    if isinstance(v, str):
+        for rx, to in _SECRETS:
+            v = rx.sub(to, v)
+        return v
+    if isinstance(v, list):
+        return [mask_secrets(x) for x in v]
+    if isinstance(v, dict):
+        return {str(k): mask_secrets(x) for k, x in v.items()}
+    return v
+
+
+def git_rev(folder) -> str:
+    """그 폴더가 받은 저장소의 커밋 (앞 12자). git 을 부르지 않고 .git 만 읽음. 저장소가 아니거나 모르면 ''."""
+    try:
+        g = Path(folder) / ".git"
+        if g.is_file():                                  # worktree: "gitdir: 경로"
+            t = g.read_text(encoding="utf-8", errors="replace").strip()
+            if not t.startswith("gitdir:"):
+                return ""
+            g = (Path(folder) / t[7:].strip()).resolve()
+        head = (g / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+        if head.startswith("ref:"):
+            ref = head[4:].strip()
+            if not re.fullmatch(r"refs/[A-Za-z0-9._/\-]+", ref) or ".." in ref:
+                return ""
+            if (g / ref).is_file():
+                head = (g / ref).read_text(encoding="utf-8", errors="replace").strip()
+            else:
+                packed = (g / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines()
+                head = next((ln.split(" ")[0] for ln in packed if ln.endswith(" " + ref)), "")
+        return head[:12] if re.fullmatch(r"[0-9a-f]{40,64}", head) else ""
+    except OSError:
+        return ""
+
+
+def report_logs() -> dict:
+    """런처가 남기는 로그의 끝부분 (ECU ALM · SW DFMEA · 회의 서버가 찍은 것). 비밀로 보이는 글은 가림."""
+    return {name: mask_secrets(tail(path, n)) for name, path, n in (("alm.log", LOG, 200), ("swdfmea.log", DFMEA_LOG, 120), ("meeting.log", MEET_LOG, 80))}
+
+
+def report_server_info(h) -> dict:
+    """지금 런처 쪽 사정: 툴마다 상태 · 폴더 · 받은 버전, AI 연결(키는 빼고), 로그 끝부분. 접수할 때 함께 적고, 관리자가 다시 볼 수도 있음."""
+    tools = {}
+    for name, key in REPORT_TOOLS:
+        obj = getattr(h, name, None)
+        if obj is None:
+            continue
+        try:
+            st = obj.status()
+        except Exception as e:  # noqa: BLE001
+            st = {"error": str(e)[:200]}
+        folder = str(st.get(key) or "")
+        tools[name] = {**{k: st[k] for k in ("state", "message", "found", "started_here", "error") if st.get(k) not in (None, "")},
+                       "dir": folder, "rev": git_rev(folder) if folder else ""}
+    llm = llm_status()
+    return {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "launcher": {"rev": git_rev(HERE), "dir": str(HERE), "python": sys.version.split()[0], "os": f"{platform.system()} {platform.release()}".strip()},
+            "tools": tools, "llm": {k: llm.get(k) for k in ("provider", "base_url", "model", "configured", "has_key", "key_source")},
+            "logs": report_logs()}
+
+
+def _report_rows() -> dict:
+    """id -> 접수 (뒷줄의 상태 · 답이 더해진 것). 깨진 줄과 바탕 줄이 없는 뒷줄은 건너뜀. 부르는 쪽이 잠금을 잡음."""
+    out: dict[str, dict] = {}
+    try:
+        with open(ASST_REPORTS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    rid = row["id"]
+                    if rid in out:
+                        out[rid] = {**out[rid], **{k: row[k] for k in ("state", "note", "updated_at", "by") if k in row}}
+                    elif row.get("kind") in REPORT_KINDS:
+                        out[rid] = row
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def report_add(data, user: dict | None, server: dict | None) -> dict:
+    """접수 하나를 적음. user: 로그인한 사람(모르면 None), server: report_server_info 의 결과."""
+    if not isinstance(data, dict) or data.get("kind") not in REPORT_KINDS:
+        return {"ok": False, "error": "접수 종류가 올바르지 않습니다"}
+    title = " ".join(str(data.get("title") or "").split())[:200] if isinstance(data.get("title"), str) else ""
+    detail = data.get("detail").strip()[:8000] if isinstance(data.get("detail"), str) else ""
+    if not title:
+        return {"ok": False, "error": "제목을 적어 주세요"}
+    ctx = mask_secrets(data.get("context")) if isinstance(data.get("context"), dict) else {}
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode("utf-8"))      # noqa: E731
+    if size(ctx) > REPORT_CONTEXT_MAX and "talk" in ctx:                         # 너무 크면 대화부터 뺌
+        ctx = {**{k: v for k, v in ctx.items() if k != "talk"}, "cut": "너무 커서 대화 내용을 뺐습니다"}
+    if size(ctx) > REPORT_CONTEXT_MAX:
+        ctx = {"cut": "진단 정보가 너무 커서 싣지 못했습니다"}
+    u = user or {}
+    row = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "user": str(u.get("username") or ""), "name": str(u.get("name") or ""),
+           "role": str(u.get("role_label") or u.get("role") or ""), "kind": data["kind"], "title": mask_secrets(title), "detail": mask_secrets(detail),
+           "state": "new", "context": ctx, "server": server or {}}
+    try:
+        with _REPORT_LOCK:
+            day = "R" + time.strftime("%y%m%d") + "-"
+            n = 1 + max((int(i[len(day):]) for i in _report_rows() if i.startswith(day)), default=0)
+            row = {"id": f"{day}{n:03d}", **row}
+            with open(ASST_REPORTS, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 저장하지 못했습니다: {e}"}
+    return {"ok": True, "id": row["id"], "at": row["at"]}
+
+
+def report_list(user: str, admin: bool, full: bool = False) -> dict:
+    """접수 목록, 새것부터. 관리자는 모두, 아니면 자기가 접수한 것만. full(관리자만): 진단 정보 · 로그까지 통째로."""
+    try:
+        with _REPORT_LOCK:
+            rows = list(_report_rows().values())
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 읽지 못했습니다: {e}"}
+    if not admin:
+        rows = [r for r in rows if r.get("user") == user]
+    counts = {s: sum(1 for r in rows if r.get("state") == s) for s in REPORT_STATES}
+    if not (full and admin):
+        rows = [{**{k: r[k] for k in REPORT_SUMMARY if k in r}, "trouble": ((r.get("context") or {}).get("trouble") or [])[:3]} for r in rows]
+    return {"ok": True, "admin": admin, "user": user, "reports": rows[::-1], "counts": counts}
+
+
+def report_get(rid: str, user: str, admin: bool) -> dict:
+    """접수 하나. 남의 것은 관리자만. 런처 쪽 정보(툴 폴더 · 로그)는 관리자에게만 줌."""
+    try:
+        with _REPORT_LOCK:
+            row = _report_rows().get(rid)
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 읽지 못했습니다: {e}"}
+    if not row or not (admin or row.get("user") == user):
+        return {"ok": False, "error": "없는 접수입니다"}
+    return {"ok": True, "admin": admin, "report": row if admin else {k: v for k, v in row.items() if k != "server"}}
+
+
+def report_update(rid: str, data, by: str) -> dict:
+    """관리자가 상태를 바꾸거나 답을 적음. 뒷줄로 덧붙임."""
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "바꿀 내용이 없습니다"}
+    new: dict = {}
+    if "state" in data:
+        if data["state"] not in REPORT_STATES:
+            return {"ok": False, "error": "없는 상태입니다"}
+        new["state"] = data["state"]
+    if "note" in data:
+        if not isinstance(data["note"], str):
+            return {"ok": False, "error": "답은 글이어야 합니다"}
+        new["note"] = mask_secrets(data["note"].strip()[:4000])
+    if not new:
+        return {"ok": False, "error": "바꿀 내용이 없습니다"}
+    new.update(updated_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), by=by)
+    try:
+        with _REPORT_LOCK:
+            if rid not in _report_rows():
+                return {"ok": False, "error": "없는 접수입니다"}
+            with open(ASST_REPORTS, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"id": rid, **new}, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 고치지 못했습니다: {e}"}
+    return {"ok": True, **new}
+
+
+def report_delete(rid: str) -> dict:
+    """관리자가 접수 하나를 지움 (그 접수의 줄을 모두 뺌). 다른 줄은 그대로."""
+    try:
+        with _REPORT_LOCK:
+            if rid not in _report_rows():
+                return {"ok": False, "error": "없는 접수입니다"}
+            keep = []
+            with open(ASST_REPORTS, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    try:
+                        if json.loads(line).get("id") == rid:
+                            continue
+                    except (ValueError, AttributeError):
+                        pass
+                    keep.append(line if line.endswith("\n") else line + "\n")
+            tmp = ASST_REPORTS.with_name("assistant-reports.tmp.jsonl")       # .jsonl 로 끝나야 화면에 내보내지 않음
+            tmp.write_text("".join(keep), encoding="utf-8")
+            os.replace(tmp, ASST_REPORTS)
+    except OSError as e:
+        return {"ok": False, "error": f"접수를 지우지 못했습니다: {e}"}
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- AllInOne ↔ ECU ALM (/alm/*)
@@ -2504,6 +2750,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
+        if path == "/alm/ai":                        # ECU ALM 안의 AI 가 쓸 수 있는 상태인지 (프로젝트의 AI 설정, 없으면 함께 쓰는 이 연결)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/ai/status", cookie, timeout=5)
+                j = json.loads(body.decode("utf-8")) if code == 200 else {}
+            except Exception:  # noqa: BLE001 - 꺼져 있음
+                j = {}
+            sh = j.get("shared") if isinstance(j.get("shared"), dict) else None      # 프로젝트에 AI 설정이 없어 이 연결을 함께 쓰는 중
+            return self._json({"mode": j.get("mode") or "", "model": (sh or j).get("model") or "", **({"shared": True} if sh else {})})
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -2790,6 +3044,52 @@ class Handler(SimpleHTTPRequestHandler):
         except (OSError, ValueError) as e:
             return self._json({"error": f"SW DFMEA 서버에 닿지 않습니다 ({e})"}, 502)
 
+    def _asst_who(self) -> tuple[bool, dict, bool]:
+        """(로그인해야 하는데 안 했는지, 로그인한 사람, 관리자인지). 관리자는 ECU ALM 의 역할로 정함 (로그인을 끈 ECU ALM 은 모두 관리자).
+        ECU ALM 이 꺼져 있으면 누구인지 모름: 접수는 이름 없이 받고, 관리자 일은 하지 못함."""
+        st = self._auth_state()
+        user = st["user"] or {}
+        return bool(st["available"] and st["enabled"] and not st["user"]), user, bool(st["available"] and user.get("role") == "admin")
+
+    def _reports_get(self, path: str, query: str):
+        """AI 비서의 문제 · 개선 접수를 읽음. 자기 것은 누구나, 모든 접수 · 런처 쪽 정보 · 지금 로그는 관리자만."""
+        if not self._trusted():
+            return self._json({"error": "forbidden"}, 403)
+        need, user, admin = self._asst_who()
+        if need:
+            return self._need_login()
+        name, q = user.get("username") or "", parse_qs(query)
+        if path == "/api/assistant/reports":
+            full = (q.get("full") or [""])[0] == "1"
+            if full and not admin:
+                return self._json({"ok": False, "error": "관리자만 모두 내려받을 수 있습니다"}, 403)
+            return self._json(report_list(name, admin, full))
+        if path == "/api/assistant/logs":
+            if not admin:
+                return self._json({"ok": False, "error": "관리자만 볼 수 있습니다"}, 403)
+            return self._json({"ok": True, **report_server_info(self)})
+        rid = (q.get("id") or [""])[0]
+        if not REPORT_ID.fullmatch(rid):
+            return self._json({"ok": False, "error": "접수 번호 형식이 아닙니다"}, 400)
+        out = report_get(rid, name, admin)
+        return self._json(out, 200 if out["ok"] else 404)
+
+    def _reports_post(self, path: str, data):
+        """접수하기(누구나) · 상태와 답 적기 · 지우기(관리자만)."""
+        need, user, admin = self._asst_who()
+        if need:
+            return self._need_login()
+        if path == "/api/assistant/report":
+            out = report_add(data, user, report_server_info(self))
+            return self._json(out, 200 if out["ok"] else 400)
+        if not admin:
+            return self._json({"ok": False, "error": "관리자만 할 수 있습니다"}, 403)
+        rid = data.get("id") if isinstance(data, dict) else None
+        if not isinstance(rid, str) or not REPORT_ID.fullmatch(rid):
+            return self._json({"ok": False, "error": "접수 번호 형식이 아닙니다"}, 400)
+        out = report_delete(rid) if path.endswith("/delete") else report_update(rid, data, user.get("username") or "")
+        return self._json(out, 200 if out["ok"] else 400)
+
     def do_GET(self):
         u = urlparse(self.path)
         path = u.path
@@ -2886,6 +3186,8 @@ class Handler(SimpleHTTPRequestHandler):
             if st["available"] and st["enabled"] and not st["user"]:
                 return self._need_login()
             return self._json(assistant_log_list((st["user"] or {}).get("username") or ""))
+        if path in ("/api/assistant/reports", "/api/assistant/report", "/api/assistant/logs"):
+            return self._reports_get(path, u.query)
         if path.startswith("/api/"):
             return self._json({"error": "not found"}, 404)
         plain = unquote(path).lower()                # %2E 처럼 적거나 대문자로 적은 이름도 같은 파일
@@ -2924,6 +3226,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "forbidden"}, 403)
         path = u.path
         length = int(self.headers.get("Content-Length") or 0)
+        if path.startswith("/api/assistant/report") and length > REPORT_BODY_MAX:
+            left = min(length, 16 * REPORT_BODY_MAX)             # 읽지 않고 끊으면 화면이 답을 받지 못하므로, 버리면서 읽음
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            return self._json({"ok": False, "error": "접수 내용이 너무 큽니다. 진단 정보를 빼고 다시 보내 주세요."}, 413)
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -2976,11 +3286,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
             return self._json(llm_chat(data))
+        if path == "/api/llm/check":                 # 켜자마자(로그인 전에) 부름: 정해 둔 말만 보내고 KEEP 초에 한 번이라 로그인을 요구하지 않음
+            return self._json(LLM_CHECK.run(data.get("force") is True))
         if path == "/api/assistant/log":
             st = self._auth_state()
             if st["available"] and st["enabled"] and not st["user"]:
                 return self._need_login()
             return self._json(assistant_log_add(data, (st["user"] or {}).get("username") or ""))
+        if path in ("/api/assistant/report", "/api/assistant/report/update", "/api/assistant/report/delete"):
+            return self._reports_post(path, data)
         return self._json({"error": "not found"}, 404)
 
 

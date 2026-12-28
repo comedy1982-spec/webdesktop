@@ -43,6 +43,8 @@ class Up(BaseHTTPRequestHandler):
             out = {"current": "default", "projects": [{"id": "default", "name": "ECU_PROJ", "items": 0, "requirements": 0}, {"id": "DADU", "name": "DADU", "items": 2415, "requirements": 900}]}
         elif self.path.startswith("/api/find"):
             code, out = (404, {}) if Up.old_alm else (200, {"q": "x", "items": [{"id": "SWE1-SAFE-0049", "type": "SWE1", "title": "과전류", "status": "draft", "cover": 1, "where": "…"}], "found": 1, "more": False, "total": 2415})
+        elif self.path == "/api/ai/status":
+            out = {"mode": "llm", "provider": "none", "model": "", "shared": {"by": "desktop", "provider": "anthropic", "model": "claude-x"}}
         elif self.path.startswith("/api/auth/state"):
             out = {"user": {"username": "a"}, "enabled": True}
         b = json.dumps(out).encode()
@@ -149,6 +151,10 @@ class SharedConnectionTest(unittest.TestCase):
         self.assertEqual(Up.seen, [])
         Up.old_alm = True
         self.assertEqual(self.desk("/alm/find?q=x&project=DADU"), (404, {"error": launcher.ALM_OLD}))   # 예전 ECU ALM: 화면이 제목 찾기로 돌아감
+
+    def test_the_desktop_knows_ecu_alm_is_using_its_connection(self):
+        self.assertEqual(self.desk("/alm/ai"), (200, {"mode": "llm", "model": "claude-x", "shared": True}))
+        self.assertIn('this.almShared ? "ECU ALM 의 AI: 이 연결을 함께 씀"', (launcher.HERE / "index.html").read_text(encoding="utf-8"))
 
     def test_status_tells_how_many_items_each_project_has(self):
         code, out = self.desk("/alm/status")
