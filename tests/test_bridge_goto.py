@@ -17,9 +17,9 @@ HARNESS = r"""
 const src = require('fs').readFileSync(process.argv[1], 'utf8');
 const a = src.indexOf('const BRIDGE_ID'), b = src.indexOf('addEventListener("message"', a);
 const sent = [];
-const WM = { wins: new Map([[1, { pid: 1, app: 'aod' }], [2, { pid: 2, app: 'aic' }], [3, { pid: 3, app: 'alm' }]]), focus() {}, open() { return 9; } };
+const WM = { wins: new Map([[1, { pid: 1, app: 'aod' }], [2, { pid: 2, app: 'aic' }], [3, { pid: 3, app: 'alm' }], [4, { pid: 4, app: 'dfmea' }]]), focus() {}, open() { return 9; } };
 const code = src.slice(a, b) + `
-for (const [pid, kind] of [[1, 'aod'], [2, 'aic'], [3, 'alm']]) Bridge.frames.set(pid, { pid, kind, frame: { contentWindow: { postMessage: m => sent.push([kind, m]) } }, origin: 'x', ready: true });
+for (const [pid, kind] of [[1, 'aod'], [2, 'aic'], [3, 'alm'], [4, 'dfmea']]) Bridge.frames.set(pid, { pid, kind, frame: { contentWindow: { postMessage: m => sent.push([kind, m]) } }, origin: 'x', ready: true });
 const alm = Bridge.frames.get(3);
 for (const m of JSON.parse(process.argv[2])) Bridge.handle(alm, m);
 `;
@@ -58,6 +58,11 @@ class BridgeGotoTest(unittest.TestCase):
     def test_older_messages_still_work(self):
         sent = self.run_bridge([{"wd": 1, "type": "alm.show-in-design", "alm_id": "HWE2-001"}])
         self.assertEqual(sent, [["aod", {"wd": 1, "type": "aod.select", "alm_id": "HWE2-001"}]])
+
+    def test_a_dfmea_row_opens_in_the_workbench(self):
+        sent = self.run_bridge([{"wd": 1, "type": "alm.dfmea", "project": "DADU", "id": "DFMEA-OPU-017", "evil": "x"},
+                                {"wd": 1, "type": "alm.dfmea", "project": "../x", "id": "DFMEA-OPU-017"}, {"wd": 1, "type": "alm.dfmea", "project": "DADU", "id": "<b>"}])
+        self.assertEqual(sent, [["dfmea", {"wd": 1, "type": "dfmea.goto", "project": "DADU", "id": "DFMEA-OPU-017", "sub": "chain"}]])
 
 
 if __name__ == "__main__":
