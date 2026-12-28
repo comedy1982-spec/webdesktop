@@ -20,13 +20,14 @@ const vm = require('node:vm'), { src } = JSON.parse(require('node:fs').readFileS
 const asks = [], out = {};
 const Bridge = { ask: async (app, op, args) => { asks.push([app, op, args === undefined ? null : args]);
   const reason = args && args.reason ? ({ customer: '고객 요구 변경', safety: '안전' }[args.reason] || args.reason) : '자동 (ASIL 항목이면 안전, 아니면 내부 개선)';
-  return { to: 'DADU', parts: 2, nets: 1, analyses: 0, blocks_without_parts: [], parts_without_block: 0, diags: [], rev: 'r-' + reason, reason, unchanged: false }; } };
+  return { to: 'DADU', parts: 2, nets: 1, analyses: 0, blocks_without_parts: [], parts_without_block: 0, diags: [], rev: 'r-' + reason, reason, revision: 'r4 CR-2 → ECU-ALM CR-4', unchanged: false }; } };
 const ctx = vm.createContext({ console, JSON, Object, Math, String, Promise, Error, Bridge, asstSends: async () => 0, asstSent: async () => null, asstAlmRefresh() {}, asstDiagSwap: () => [], asstJSON: async () => null, asstQ: () => '' });
 vm.runInContext(src + ';globalThis.E = ASST_EXEC; globalThis.P = ASST_PREVIEW;', ctx);
 (async () => {
   const auto = await ctx.P['aod.send']({}); out.auto = [auto.lines.find(l => l.includes('사유')), auto.ctx.reason, asks.at(-1)[2]];
   const cust = await ctx.P['aod.send']({ reason: 'customer' }); out.cust = [cust.lines.find(l => l.includes('사유')), cust.ctx.reason, asks.at(-1)[2]];
   out.auto2 = (await ctx.P['aod.send']({ reason: 'auto' })).ctx.reason;
+  out.revision = auto.lines.find(l => l.startsWith('보낼 리비전'));
   await ctx.E['aod.send']({}, null, cust.ctx); out.sent = asks.at(-1)[2];
   await ctx.E['aod.send']({}, null, auto.ctx); out.sent_auto = asks.at(-1)[2];
   console.log(JSON.stringify(out));
@@ -39,6 +40,7 @@ class SpecTest(unittest.TestCase):
         line = next(l for l in HTML.splitlines() if '{ name: "aod.send"' in l)
         self.assertIn('reason: "one:auto|customer|problem|internal|safety|security|regulation?"', line)
         self.assertIn("말하지 않았으면 빼서 auto", line)
+        self.assertIn("마지막으로 승인한 리비전만 가고", line)
 
 
 @unittest.skipUnless(NODE, "node 가 없음")
@@ -55,6 +57,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(o["auto"], ["변경 요청을 열면 적을 사유: 자동 (ASIL 항목이면 안전, 아니면 내부 개선)", "", {}])
         self.assertEqual(o["cust"], ["변경 요청을 열면 적을 사유: 고객 요구 변경", "customer", {"reason": "customer"}])
         self.assertEqual(o["auto2"], "")
+        self.assertEqual(o["revision"], "보낼 리비전: r4 CR-2 → ECU-ALM CR-4 (마지막으로 승인한 설계)")
         self.assertEqual(o["sent"], {"expect": "r-고객 요구 변경", "reason": "customer"})       # the reason shown on the card that was approved
         self.assertEqual(o["sent_auto"], {"expect": "r-자동 (ASIL 항목이면 안전, 아니면 내부 개선)", "reason": ""})
 
