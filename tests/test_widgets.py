@@ -323,6 +323,58 @@ class ScreenTest(Servers):
         pg.click(".appsbtn"); pg.wait_for_timeout(200)
         self.assertGreater(pg.evaluate("document.querySelector('.apps .tile').offsetHeight"), 80)
 
+    def test_korean_public_holidays(self):
+        """달력 · 시계가 한국 공휴일을 앎: 월력요항과 같은 날, 대체공휴일, 2026년부터 공휴일인 노동절 · 제헌절."""
+        ctx = self.browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Seoul", locale="ko-KR")
+        self.addCleanup(ctx.close)
+        ctx.add_cookies([{"name": "ecualm_sid", "value": "ok", "url": f"http://localhost:{self.port}"}])
+        pg = ctx.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        self.addCleanup(lambda: self.assertEqual(errors, []))
+        pg.clock.set_fixed_time("2027-02-09T10:00:00+09:00")                              # 설 연휴 뒤 대체공휴일(화)
+        self.open(pg)
+        days = lambda y: pg.evaluate("y => [...KRHolidays.of(y)].sort().map(([k, n]) => k.slice(5) + ' ' + n.join('+'))", y)   # noqa: E731
+        # 2027년 월력요항(우주항공청, 2026. 6. 29.): 설날은 2월 7일(중국 음력으로는 6일), 토 · 일과 겹친 여섯 날에 대체공휴일
+        self.assertEqual(days(2027), [
+            "01-01 신정", "02-06 설날 연휴", "02-07 설날", "02-08 설날 연휴", "02-09 대체공휴일(설날)", "03-01 3·1절",
+            "05-01 노동절", "05-03 대체공휴일(노동절)", "05-05 어린이날", "05-13 부처님오신날", "06-06 현충일",
+            "07-17 제헌절", "07-19 대체공휴일(제헌절)", "08-15 광복절", "08-16 대체공휴일(광복절)",
+            "09-14 추석 연휴", "09-15 추석", "09-16 추석 연휴", "10-03 개천절", "10-04 대체공휴일(개천절)",
+            "10-09 한글날", "10-11 대체공휴일(한글날)", "12-25 성탄절", "12-27 대체공휴일(성탄절)"])
+        y26 = days(2026)
+        for d in ("03-02 대체공휴일(3·1절)", "05-01 노동절", "05-25 대체공휴일(부처님오신날)", "06-03 지방선거일", "07-17 제헌절",
+                  "08-17 대체공휴일(광복절)", "09-26 추석 연휴", "10-05 대체공휴일(개천절)"):
+            self.assertIn(d, y26)
+        self.assertFalse([d for d in y26 if d.startswith(("06-08", "09-28"))])              # 현충일(토)과 추석 연휴의 토요일은 대체하지 않음
+        y25 = days(2025)
+        self.assertIn("05-05 어린이날+부처님오신날", y25); self.assertIn("05-06 대체공휴일", y25)   # 평일에 겹치면 하루만
+        self.assertIn("10-08 대체공휴일(추석)", y25); self.assertNotIn("05-07", " ".join(y25))
+        self.assertFalse([d for d in y25 if "노동절" in d or "제헌절" in d])                # 2025년까지는 공휴일이 아님
+        # 표에 없는 해는 브라우저의 한국 음력으로: 표가 있는 해와 같은 답
+        self.assertEqual(pg.evaluate("[2026, 2027, 2028].map(y => { const t = KR_LUNAR[y]; delete KR_LUNAR[y]; const r = KRHolidays.lunar(y).map(d => d.slice(5)).join(); KR_LUNAR[y] = t; return r === t.join(); })"),
+                         [True, True, True])
+        # 달력: 공휴일은 빨간 날, 이름은 풍선말과 아래 줄에. 일정이 없는 날은 다음 공휴일
+        cal = ".widget[data-type=calendar] "
+        self.assertEqual(pg.inner_text(cal + ".cn b"), "2027년 2월")
+        cls = lambda d: pg.get_attribute(cal + f".cg [data-d='{d}']", "class") or ""     # noqa: E731
+        for d in ("2027-02-06", "2027-02-08", "2027-02-09", "2027-03-01"):
+            self.assertIn("hol", cls(d).split(), d)
+        self.assertNotIn("hol", cls("2027-02-10").split())
+        self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector(\".widget .cg [data-d='2027-02-08']\")).color"),
+                         pg.evaluate("getComputedStyle(document.querySelector('.widget .cg .sun')).color"))
+        self.assertIn("대체공휴일(설날)", pg.get_attribute(cal + ".cg [data-d='2027-02-09']", "aria-label"))
+        self.assertIn("대체공휴일(설날)", pg.inner_text(cal + ".cd"))                     # 오늘(고른 날)의 이름
+        pg.click(cal + ".cg [data-d='2027-02-10']")
+        self.assertIn("다음 공휴일 3월 1일 3·1절 (19일 뒤)", pg.inner_text(cal + ".cd"))
+        pg.click(cal + "[aria-label='다음 달']"); pg.click(cal + "[aria-label='다음 달']"); pg.click(cal + "[aria-label='다음 달']")
+        self.assertIn("hol", cls("2027-05-03").split())
+        # 시계 위젯과 작업 표시줄 시계
+        self.add(pg, "clock")
+        self.assertIn("대체공휴일(설날)", pg.inner_text(".widget[data-type=clock] .day"))
+        self.assertEqual(pg.evaluate("document.querySelector('.widget[data-type=clock] .day').scrollHeight <= document.querySelector('.widget[data-type=clock] .day').clientHeight + 1"), True)
+        self.assertEqual(pg.get_attribute("#clock", "title"), "대체공휴일(설날)")
+
 
 if __name__ == "__main__":
     unittest.main()
