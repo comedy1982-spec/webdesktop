@@ -6,6 +6,8 @@ swdfmea.log
 testautostudio.log
 launcher.json
 assistant-log.jsonl
+assistant-reports.jsonl
+assistant-reports.tmp.jsonl
 __pycache__/
 vendor/
 dist/

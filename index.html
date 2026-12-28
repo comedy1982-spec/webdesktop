@@ -317,16 +317,16 @@
   .game .mute { position: absolute; right: 8px; top: 8px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; padding: 4px 8px; cursor: pointer; }
 
   /* ---------- 총괄: AI 비서가 여섯 툴을 움직이는 모습 (지휘도). 색은 [화면] 밝기를 따름 ---------- */
-  .cond, .aiset { --c-bg: var(--home-bg); --c-card: var(--wd-win); --c-line: var(--wd-line); --c-line2: var(--wd-line-a); --c-fg: var(--wd-fg); --c-sub: var(--wd-sub); --c-mute: var(--wd-mute);
+  .cond, .aiset, .rpt { --c-bg: var(--home-bg); --c-card: var(--wd-win); --c-line: var(--wd-line); --c-line2: var(--wd-line-a); --c-fg: var(--wd-fg); --c-sub: var(--wd-sub); --c-mute: var(--wd-mute);
     --c-acc: var(--wd-acc); --c-warn: var(--wd-warn); --c-warn-bg: color-mix(in srgb, var(--wd-warn) 14%, var(--wd-win)); --c-ok: #2f7d4f; --c-ok-bg: color-mix(in srgb, var(--c-ok) 14%, var(--wd-win));
     --c-err: var(--wd-danger); --c-err-bg: color-mix(in srgb, var(--wd-danger) 12%, var(--wd-win)); --c-ai1: #c42d69; --c-ai2: #7b3fc6; --c-ai-bg: color-mix(in srgb, #a63796 9%, var(--wd-win)); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.cond, .aiset) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; } }
-  :root[data-theme="dark"] :is(.cond, .aiset) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.cond, .aiset, .rpt) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; } }
+  :root[data-theme="dark"] :is(.cond, .aiset, .rpt) { --c-ok: #7fc09a; --c-ai1: #ee6a9e; --c-ai2: #b98aee; }
   .cond { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--c-bg); color: var(--c-fg); font-size: 13px; }
-  .cond [hidden], .aiset [hidden] { display: none !important; }
-  .cond button, .aiset button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-card); color: var(--c-fg); padding: 5px 12px; white-space: nowrap; }
-  .cond button:hover, .aiset button:hover { background: var(--wd-hover); }
-  .cond button:focus-visible, .aiset :is(button, input, select):focus-visible, .cond .tool:focus-visible .box { outline: 2px solid var(--c-acc); outline-offset: 1px; }
+  .cond [hidden], .aiset [hidden], .rpt [hidden] { display: none !important; }
+  .cond button, .aiset button, .rpt button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-card); color: var(--c-fg); padding: 5px 12px; white-space: nowrap; }
+  .cond button:hover, .aiset button:hover, .rpt button:hover { background: var(--wd-hover); }
+  .cond button:focus-visible, .aiset :is(button, input, select):focus-visible, .rpt :is(button, select, textarea):focus-visible, .cond .tool:focus-visible .box { outline: 2px solid var(--c-acc); outline-offset: 1px; }
   .cond .chead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 14px 20px 6px; }
   .cond .badge { flex: none; margin-top: 2px; padding: 2px 11px; border-radius: 11px; background: var(--home-tile); color: var(--c-sub); font-size: 12px; font-weight: 600; line-height: 18px; }
   .cond .badge.live { background: var(--c-ai-bg); color: var(--c-ai1); }
@@ -375,13 +375,49 @@
   .aiset .msg { min-height: 21px; margin: 10px 0 0; color: var(--c-sub); word-break: break-word; } .aiset .msg.ok { color: var(--c-ok); } .aiset .msg.err { color: var(--c-err); }
   .aiset .notes { margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--c-line); color: var(--c-sub); font-size: 12.5px; } .aiset .notes p { margin: 0 0 8px; } .aiset .notes button { padding: 2px 9px; font-size: 12px; }
 
+  /* ---------- 문제 접수함: AI 비서로 접수한 문제 · 개선 제안 (색은 [화면] 밝기를 따름) ---------- */
+  .rpt { container-type: inline-size; display: flex; flex-direction: column; height: 100%; background: var(--c-bg); color: var(--c-fg); font-size: 13px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+  .rpt .rhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px 8px; }
+  .rpt .rt { flex: 1 1 220px; min-width: 0; } .rpt .rt b { font-size: 15px; } .rpt .rt small { display: block; color: var(--c-mute); font-size: 12px; }
+  .rpt select, .rpt textarea { font: inherit; color: var(--c-fg); background: var(--c-card); border: 1px solid var(--c-line2); border-radius: 8px; padding: 5px 8px; }
+  .rpt .pri { background: #3b6fb6; border-color: #3b6fb6; color: #fff; font-weight: 600; } .rpt .pri:hover { background: #335f9c; } .rpt button:disabled { opacity: .5; cursor: default; }
+  .rpt .rmsg { margin: 0; padding: 0 16px 6px; color: var(--c-sub); font-size: 12.5px; word-break: break-word; } .rpt .rmsg:empty { display: none; } .rpt .rmsg.err { color: var(--c-err); } .rpt .rmsg.ok { color: var(--c-ok); }
+  .rpt .rbody { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--c-line); }
+  .rpt .rlist { flex: 0 0 300px; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--c-line); }
+  .rpt .rview { flex: 1; min-width: 0; overflow: auto; padding: 14px 18px 24px; }
+  .rpt .ri { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; white-space: normal; padding: 8px 10px; border-radius: 10px; }
+  .rpt .ri.on { border-color: var(--c-acc); box-shadow: inset 0 0 0 1px var(--c-acc); }
+  .rpt .ri b { font-weight: 600; word-break: break-word; } .rpt .ri small { color: var(--c-mute); font-size: 11.5px; }
+  .rpt .l1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rpt .chip { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 11.5px; line-height: 18px; font-weight: 600; background: var(--home-tile); color: var(--c-sub); white-space: nowrap; }
+  .rpt .chip.k-trouble { background: var(--c-err-bg); color: var(--c-err); } .rpt .chip.k-idea { background: var(--c-ai-bg); color: var(--c-ai2); }
+  .rpt .chip.s-new { background: var(--c-warn-bg); color: var(--c-warn); } .rpt .chip.s-done { background: var(--c-ok-bg); color: var(--c-ok); }
+  .rpt .none { color: var(--c-mute); padding: 18px 8px; } .rpt .none:empty { display: none; }
+  .rpt .vh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .rpt .vh h3 { flex: 1 1 100%; margin: 4px 0 0; font-size: 16px; word-break: break-word; } .rpt .vh small { color: var(--c-mute); }
+  .rpt h4 { margin: 16px 0 6px; font-size: 12.5px; color: var(--c-sub); }
+  .rpt .pre { margin: 0; white-space: pre-wrap; word-break: break-word; } .rpt .pre.warn { margin-top: 10px; color: var(--c-warn); }
+  .rpt .ans { border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-card); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .rpt .ans textarea { width: 100%; box-sizing: border-box; min-height: 72px; resize: vertical; background: var(--c-bg); } .rpt .ans .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rpt .ans small { color: var(--c-mute); }
+  .rpt .bad { margin: 0; padding-left: 18px; color: var(--c-err); word-break: break-word; }
+  .rpt .tl { border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card); padding: 6px 10px; max-height: 340px; overflow: auto; font-size: 12.5px; }
+  .rpt .tr { display: flex; gap: 8px; padding: 1px 0; word-break: break-word; } .rpt .tr time { flex: none; color: var(--c-mute); font-variant-numeric: tabular-nums; }
+  .rpt .tr.ask { font-weight: 600; } .rpt .tr.ask:not(:first-child) { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--c-line); }
+  .rpt .tr.plan, .rpt .tr.sub, .rpt .tr.step.running { color: var(--c-sub); } .rpt .tr.step.done { color: var(--c-ok); } .rpt .tr:is(.error, .halt, .partial), .rpt .tr.step.error { color: var(--c-err); }
+  .rpt details.sec { margin-top: 10px; border-top: 1px solid var(--c-line); padding-top: 8px; } .rpt details.sec > summary { cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--c-sub); }
+  .rpt details pre { margin: 8px 0 0; padding: 8px 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--c-card); border: 1px solid var(--c-line); white-space: pre-wrap; word-break: break-word; font-size: 11.5px; line-height: 1.45; }
+  .rpt table { border-collapse: collapse; margin-top: 8px; font-size: 12px; } .rpt th, .rpt td { border: 1px solid var(--c-line); padding: 3px 8px; text-align: left; vertical-align: top; word-break: break-all; } .rpt th { background: var(--home-tile); font-weight: 600; white-space: nowrap; } .rpt td:first-child { white-space: nowrap; }
+  .rpt .kv { margin: 8px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: 12px; } .rpt .kv dt { color: var(--c-mute); } .rpt .kv dd { margin: 0; word-break: break-all; }
+  .rpt .talk b { display: block; margin-top: 8px; font-size: 12px; color: var(--c-sub); }
+  .rpt .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--c-line); } .rpt .acts .del { margin-left: auto; color: var(--c-err); }
+  @container (max-width: 680px) { .rpt .rbody { flex-direction: column; } .rpt .rlist { flex: 0 0 auto; max-height: 34%; border-right: 0; border-bottom: 1px solid var(--c-line); } }
+
   @media (max-width: 640px) {
     .memo .list { width: 120px; }
     #clock { display: none; }
   }
   /* ---------- AI 비서 ---------- */
   .asst { display: flex; flex-direction: column; height: 100%; background: #0b1220; font-size: 13px; user-select: text; -webkit-user-select: text; }
-  .asst .ahead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+  .asst .ahead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
   .asst .ahead > b { white-space: nowrap; } .asst .ahead .llmw { flex: 1; min-width: 0; display: flex; }
   .asst button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; padding: 4px 10px; }
   .asst button:hover { background: #334155; }
@@ -436,6 +472,19 @@
   .asst .logs { flex: 3; min-height: 0; overflow: auto; border-top: 1px solid #334155; background: #0b1220; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #cbd5e1; }
   .asst .logs .lh { display: flex; align-items: center; gap: 8px; } .asst .logs .lh small { flex: 1; color: #94a3b8; } .asst .logs .le { border: 1px solid #1e293b; border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; word-break: break-word; } .asst .logs .le.on { border-color: #14532d; }
   .asst .logs small, .asst .logs .ln { color: #94a3b8; } .asst .logs .st { color: #fde68a; } .asst .logs .on .st { color: #86efac; } .asst .logs .who { color: #c4b5fd; } .asst .logs .undo { align-self: flex-start; }
+  /* 문제 · 개선 접수: 양식과, 잘 안 된 요청 끝에 붙는 권유 줄 */
+  .asst .rep { flex: 4; min-height: 0; overflow: auto; border-top: 1px solid #334155; background: #0b1220; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #cbd5e1; } .asst .rep[hidden] { display: none; }
+  .asst .rep .lh { display: flex; align-items: flex-start; gap: 8px; } .asst .rep .lh small { flex: 1; color: #94a3b8; } .asst .rep .lh b { white-space: nowrap; }
+  .asst .rep .kinds { display: flex; gap: 16px; flex-wrap: wrap; } .asst .rep label { cursor: pointer; }
+  .asst .rep input[name="title"] { flex: none; font: inherit; color: #e2e8f0; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 7px 9px; }
+  .asst .rep textarea { flex: none; min-height: 68px; resize: vertical; }
+  .asst .rep .auto { color: #fecaca; word-break: break-word; } .asst .rep .auto:empty { display: none; } .asst .rep .auto b { display: block; color: #fca5a5; font-weight: 600; }
+  .asst .rep .opt small, .asst .rep .ln { color: #94a3b8; } .asst .rep input:disabled + span { opacity: .5; }
+  .asst .rep .peek summary { cursor: pointer; color: #a5b4fc; } .asst .rep .peek pre { margin: 6px 0 0; padding: 8px; max-height: 220px; overflow: auto; background: #0f172a; border-radius: 6px; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
+  .asst .rep .btns { position: sticky; bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; background: #0b1220; border-top: 1px solid #1e293b; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .rep .ok { background: #4f46e5; border-color: #4f46e5; } .asst .rep .ok:disabled { opacity: .5; cursor: default; } .asst .rep .rmsg { color: #fcd34d; word-break: break-word; }
+  .asst .trouble, .asst .filed { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; padding-left: 4px; word-break: break-word; } .asst .trouble small { color: #94a3b8; }
+  .asst .trouble > :is(span, small):not(.i), .asst .filed > span:not(.i) { flex: 1; min-width: 0; } .asst .trouble button, .asst .filed button { flex: none; white-space: nowrap; }
+  .asst .trouble .rep-go { border-color: #b45309; background: #422006; color: #fde68a; } .asst .trouble .rep-go:hover { background: #713f12; } .asst .filed .i, .asst .trouble .i { color: #86efac; } .asst .filed button, .asst .trouble button { font-size: 12px; padding: 2px 8px; }
   .asst .cmdlist { color: #cbd5e1; font-size: 12px; line-height: 1.6; } .asst .cmdlist summary { cursor: pointer; font-weight: 600; margin-top: 4px; }
   .asst .cmdlist .k { display: inline-block; min-width: 66px; color: #94a3b8; } .asst .cmdlist .k.change { color: #fcd34d; }
   .asst .foot { display: flex; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid #1e293b; }
@@ -1073,6 +1122,9 @@ const APPS = {
   // AI 연결: AI 비서와 툴이 쓸 LLM 설정
   aiset:    { name: "AI 연결", color: "#475569", w: 620, h: 760, mount: mountAiSetup,
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 1.8v3M10.5 1.8v3M3.6 4.8h8.8v2.4a4.4 4.4 0 0 1-8.8 0zM8 11.6v2.6"/></svg>` },
+  // 문제 접수함: AI 비서로 접수한 문제 · 개선 제안. 누구나 자기 것과 답을 보고, 관리자는 모두 보며 진단 정보 · 로그를 받아 고침
+  reports:  { name: "문제 접수함", color: "#0369a1", w: 1000, h: 720, mount: mountReports,
+              glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l1.8-6.2h8.4L14 9.5v3a.9.9 0 0 1-.9.9H2.9a.9.9 0 0 1-.9-.9z"/><path d="M2 9.5h3.4a2.6 2.6 0 0 0 5.2 0H14"/></svg>` },
   calc:     { name: "계산기", glyph: "=",  color: "#2563eb", w: 300, h: 430, mount: mountCalc },
   memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
   sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
@@ -6116,6 +6168,119 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
   }
   return finish(`한 번에 할 수 있는 ${maxSteps}단계를 다 써서 멈췄습니다. 이어서 할 수 있습니다.`, { more: rest("running", "pending") });
 }
+/* ---- 문제 · 개선 접수 (런처의 /api/assistant/report*) ----
+   비서로 일하다 안 되거나 고쳤으면 하는 것을 사용자가 접수하고, 관리자가 [문제 접수함] 에서 그때 한 일의 흐름과 로그를 보고 고침.
+   - 흔적(asstTrace): 이 창에서 최근에 일어난 일을 시간과 함께 짧게 남김 (요청 · 할 일의 상태 · 단계 · 승인 · 멈춤 · 답 · 오류). 접수할 때만 런처로 보냄
+   - 묶음(asstReportPack): 사용자가 적은 글 + 흔적 + (골랐으면) 대화의 끝부분 + 화면 사정. API 키 · 비밀번호로 보이는 글은 가림 (런처도 한 번 더 가림)
+   - 글(asstReportText): 접수 하나를 사람이 읽고 이슈나 개발 도구에 붙여 넣을 Markdown 으로 */
+const ASST_REPORT_KINDS = { trouble: "문제 · 오류", idea: "개선 제안" };
+const ASST_REPORT_STATES = { new: "접수", checking: "확인 중", done: "해결", hold: "보류" };
+const asstMask = s => String(s ?? "")
+  .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-***")
+  .replace(/\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***")
+  .replace(/\b(ecualm_sid|x-api-key|api[_-]?key|authorization|password|passwd|secret|token)(\\?"?\s*[:=]\s*\\?"?)[^\s"',;&\\]{4,}/gi, "$1$2***");
+const asstBytes = s => { let n = 0; for (const c of String(s)) { const p = c.codePointAt(0); n += p < 128 ? 1 : p < 2048 ? 2 : p < 65536 ? 3 : 4; } return n; };
+// 흔적: 오래된 것부터 버림. seed: 지난번에 저장해 둔 것 (창을 다시 열었을 때)
+function asstTrace(max = 300, now = () => Date.now(), seed = []) {
+  const rows = (Array.isArray(seed) ? seed : []).filter(r => r && typeof r === "object" && typeof r.k === "string" && Number.isFinite(r.t)).slice(-max);
+  let plan = [];                                   // 할 일마다 마지막으로 적은 것 (바뀐 것만 적으려고)
+  const cut = (v, n) => asstMask(asstClip(String(v ?? ""), n));
+  const add = (k, d = {}) => {
+    rows.push({ t: now(), k, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length))) });
+    if (rows.length > max) rows.splice(0, rows.length - max);
+  };
+  return {
+    rows, add,
+    ask(text, images = 0) { plan = []; add("ask", { text: cut(text, 600), images: images || undefined }); },
+    note(k, text) { add(k, { text: cut(text, 500) }); },
+    // 비서가 실행하며 알리는 것 (asstRun 의 on)
+    event(ev) {
+      if (!ev || typeof ev !== "object") return;
+      if (ev.type === "plan") {
+        const items = Array.isArray(ev.items) ? ev.items : [];
+        items.forEach((p, i) => { const key = [p.state, p.why || "", p.text].join("|"); if (plan[i] !== key) { plan[i] = key; add("plan", { n: i + 1, text: cut(p.text, 160), state: p.state, why: p.why ? cut(p.why, 200) : undefined }); } });
+        plan.length = items.length;
+      } else if (ev.type === "step") add("step", { n: ev.n, tool: ev.tool, agent: ev.agent, what: cut(ev.what, 200), state: ev.state, summary: ev.summary ? cut(ev.summary, 300) : undefined });
+      else if (ev.type === "halt" || ev.type === "partial") add(ev.type, { text: cut(ev.text, 500) });
+      else if (ev.type === "final") add("final", { text: cut(ev.text, 600), halt: ev.halt ? cut(ev.halt, 300) : undefined,
+        missed: (ev.missed || []).slice(0, 12).map(m => ({ n: m.n, text: cut(m.text, 160), why: cut(m.why, 200), state: m.state })),
+        unsure: (ev.unsure || []).slice(0, 10).map(x => cut(x, 80)), changes: (ev.changes || []).slice(0, 10).map(x => cut(x, 200)) });
+    },
+  };
+}
+// 이번 요청(마지막 요청 뒤)에서 잘못된 것: 실패한 단계 · 화면의 오류 · 비서가 스스로 멈춘 까닭. 접수를 권할지 정하고 제목에 씀
+// 사용자가 거절하거나 중지한 것은 문제가 아님
+const ASST_STUCK = /읽지 못해 멈췄|받지 못해 멈췄|거듭 막혀 멈췄|다 써서 멈췄|더 할 수 있는 일이 없어 멈췄|끝나지 않아 여기까지/;
+function asstTroubles(rows) {
+  const from = rows.map(r => r.k).lastIndexOf("ask"), out = [];
+  for (const r of rows.slice(Math.max(0, from))) {
+    if (r.k === "step" && r.state === "error") out.push(`${r.what}: ${r.summary || "실패"}`);
+    else if (r.k === "error") out.push(r.text || "오류");
+    else if (r.k === "final" && ASST_STUCK.test(r.text || "")) out.push(r.text);
+  }
+  return [...new Set(out)].slice(0, 12);
+}
+// "이 문제 접수해줘" · "개선 제안 접수할게" 처럼 접수하겠다는 말뿐이면 그 종류("trouble" · "idea")를 돌려줌: AI 없이 양식을 엶
+// 접수함을 보여 달라는 말, 접수한 것을 묻는 말, 다른 일이 섞인 말은 아님 ("")
+function asstReportAsk(text) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 40 || !/접수(?![함한된됐돼])/.test(t)) return "";
+  if (!/(문제|오류|에러|버그|고장|불편|개선|건의|제안|이거|이것|방금|신고)[^.?!]{0,16}접수|접수[^.?!]{0,8}(해|할래|할게|하자|창|양식|열)/.test(t)) return "";
+  if (/접수하고|그리고|다음|한 뒤|지워|삭제|취소|목록|보여|확인|몇|상태|답/.test(t)) return "";
+  return /개선|건의|제안|불편/.test(t) ? "idea" : "trouble";
+}
+// 접수할 묶음. rows: 흔적 · history: 대화(보내기로 했을 때만, 끝부분을 줄여서) · env: 화면 사정 · errors: 화면에서 난 오류. 너무 크면 대화부터 줄임
+function asstReportPack({ kind, title, detail, rows = [], history = null, env = null, errors = [] }) {
+  const cut = (v, n) => asstMask(asstClip(String(v ?? ""), n));
+  const said = n => (history || []).slice(-n).map(m => ({ role: m.role, kind: m.kind || undefined, source: m.source ? cut(m.source, 120) : undefined, content: cut(m.content, m.kind === "tool" ? 1200 : 2000) }));
+  const pack = (nRows, nTalk) => ({ kind: Object.hasOwn(ASST_REPORT_KINDS, kind) ? kind : "trouble", title: cut(String(title || "").replace(/\s+/g, " ").trim(), 200), detail: cut(String(detail || "").trim(), 8000),
+    context: { v: 1, trouble: asstTroubles(rows), trace: rows.slice(-nRows), ...(history && nTalk ? { talk: said(nTalk) } : {}), ...(env ? { env } : {}), ...(errors.length ? { errors: errors.slice(-20).map(e => ({ ...e, text: cut(e.text, 400) })) } : {}) } });
+  for (const [r, t] of [[200, 16], [200, 8], [120, 4], [60, 0], [30, 0]]) { const p = pack(r, t); if (asstBytes(JSON.stringify(p)) <= 180000) return p; }
+  return pack(10, 0);
+}
+// 흔적 한 줄을 글로. names: 툴 ID -> 이름
+function asstTraceLine(r, names = {}) {
+  const I = { running: "…", done: "✓", error: "✕", refused: "–", waiting: "?", skipped: "–", pending: "○", told: "✓" };
+  if (r.k === "ask") return `요청: ${r.text}${r.images ? ` (그림 ${r.images}장)` : ""}`;
+  if (r.k === "plan") return `할 일 ${r.n} ${I[r.state] || "·"} ${r.text}${r.why ? ` — ${r.why}` : ""}`;
+  if (r.k === "step") return `${I[r.state] || "·"} ${r.agent && names[r.agent] && !String(r.what).startsWith(names[r.agent]) ? names[r.agent] + " · " : ""}${r.what}${r.summary ? ` — ${r.summary}` : ""}${r.tool ? ` (${r.tool})` : ""}`;
+  if (r.k === "sub") return `└ ${I[r.state] || "·"} ${r.who ? r.who + " · " : ""}${r.what}${r.summary ? ` — ${r.summary}` : ""}`;
+  if (r.k === "card") return `승인 카드: ${r.what} → ${r.answer}`;
+  if (r.k === "final") return `답: ${r.text}${r.halt ? ` [멈춤: ${r.halt}]` : ""}`;
+  return `${{ halt: "멈춤", partial: "일부 실패", error: "오류", sys: "알림", llm: "AI 서버" }[r.k] || r.k}: ${r.text || ""}`;
+}
+const asstClock = t => { const d = new Date(t); return isNaN(d) ? "" : [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":"); };
+// 접수 하나를 Markdown 으로 (관리자가 이슈나 개발 도구에 붙여 넣음). 런처 쪽 정보(server)는 관리자가 받은 것에만 있음
+function asstReportText(r, { names = {}, logs = true } = {}) {
+  const c = r.context || {}, s = r.server || null, e = c.env || {}, L = [], fence = t => "```\n" + String(t).replace(/```/g, "` ` `") + "\n```";
+  L.push(`# [${ASST_REPORT_KINDS[r.kind] || r.kind}] ${r.title} (${r.id || "접수 전"})`, "",
+    `- 접수: ${r.at || ""}${r.user || r.name ? ` · ${r.name || r.user}${r.name && r.user && r.name !== r.user ? ` (${r.user})` : ""}${r.role ? ` · ${r.role}` : ""}` : " · 이름 없음"}`,
+    `- 상태: ${ASST_REPORT_STATES[r.state] || r.state || "접수"}${r.by ? ` (${r.by}, ${r.updated_at || ""})` : ""}`);
+  if (r.note) L.push(`- 관리자의 답: ${r.note}`);
+  L.push("", "## 사용자가 적은 내용", "", r.detail || "(없음)");
+  if (c.cut) L.push("", `> ${c.cut}`);
+  if ((c.trouble || []).length) L.push("", "## 잘못된 것", "", ...c.trouble.map(t => `- ${t}`));
+  if ((c.trace || []).length) L.push("", "## 한 일의 흐름", "", ...c.trace.map(x => `- ${asstClock(x.t)} ${asstTraceLine(x, names)}`.replace(/\n+/g, " ")));
+  const fin = [...(c.trace || [])].reverse().find(x => x.k === "final");
+  if (fin && (fin.missed || []).length) L.push("", "## 끝내지 못한 일", "", ...fin.missed.map(m => `- ${m.n}. ${m.text} — ${m.why}`));
+  if (fin && (fin.unsure || []).length) L.push("", "## 도구 결과에서 찾지 못한 값", "", `- ${fin.unsure.join(" · ")}`);
+  if ((c.talk || []).length) L.push("", "## 대화 (끝부분)", "", ...c.talk.flatMap(m => [`**${m.kind === "tool" ? `도구 결과${m.source ? " · " + m.source : ""}` : m.kind === "note" ? "화면이 비서에게" : m.role === "user" ? "사용자" : "비서"}**`, "", fence(m.content), ""]));
+  if ((c.errors || []).length) L.push("", "## 화면에서 난 오류", "", ...c.errors.map(x => `- ${asstClock(x.t)} ${x.text}${x.at ? ` (${x.at})` : ""}`));
+  if (Object.keys(e).length) {
+    L.push("", "## 화면", "", `- 주소: ${[e.page, e.size && "창 크기 " + e.size, e.theme && "밝기 " + e.theme].filter(Boolean).join(" · ")}`, ...(e.ua ? [`- 브라우저: ${e.ua}`] : []),
+      `- AI 연결: ${(e.llm ? [e.llm.mode, e.llm.provider, e.llm.model].filter(Boolean).join(" · ") : "") || "모름"}`, `- 로그인: ${e.user || "(없음)"}${e.auth ? ` · ${e.auth}` : ""}`);
+    if ((e.wins || []).length) L.push(`- 열린 창: ${e.wins.map(w => `${names[w.app] || w.app}${w.min ? "(최소화)" : ""}`).join(", ")}`);
+    if ((e.tools || []).length) L.push(`- 툴 창: ${e.tools.map(t => `${names[t.kind] || t.kind} ${t.ready ? (t.ask ? "준비됨" : "준비됨(비서 명령 모름)") : "준비 안 됨"}`).join(", ")}`);
+  }
+  if (s) {
+    const la = s.launcher || {}, ll = s.llm || {};
+    L.push("", "## 런처와 툴 (접수할 때)", "", `- 웹 데스크톱: ${[la.rev || "버전 모름", la.python && "Python " + la.python, la.os, la.dir].filter(Boolean).join(" · ")}`,
+      `- AI 연결: ${[ll.provider, ll.model, ll.base_url].filter(Boolean).join(" · ")}${ll.configured ? "" : " (설정 안 됨)"}`,
+      ...Object.entries(s.tools || {}).map(([k, t]) => `- ${names[k] || k}: ${[t.state || (t.found === false ? "찾지 못함" : t.found ? "있음" : ""), t.rev || "버전 모름", t.dir, t.message, t.error].filter(Boolean).join(" · ")}`));
+    if (logs) for (const [name, text] of Object.entries(s.logs || {})) if (text) L.push("", `### ${name} (끝부분)`, "", fence(text));
+  }
+  return L.join("\n") + "\n";
+}
 /* ASSISTANT-CORE-END */
 
 // ---------- 툴별 에이전트의 실행부 (브라우저에서 창·Bridge·런처 경로를 씀)
@@ -6775,6 +6940,170 @@ async function asstUndo(e, ctx, run) {
   return { ...r, _back: r._back || (at ? { a: at, b: at } : undefined), _changed: `되돌림 — ${e.what}${r.restored === false ? " (설계가 그전과 똑같지는 않으니 확인하세요)" : ""}` };
 }
 
+/* ---- 문제 · 개선 접수: 화면 쪽 ----
+   AI 비서 창의 [문제 접수]가 적은 글과 진단 정보(asstReportPack)를 런처에 남기고, [문제 접수함] 창이 그것을 보여 줌.
+   누구나 자기가 접수한 것과 관리자의 답을 보고, 관리자(ECU ALM 의 관리자 역할)는 모든 접수와 런처 쪽 정보 · 로그를 봄 (누가 관리자인지는 런처가 정함) */
+// 화면에서 난 오류 (스크립트 오류 · 처리하지 않은 거절). 접수할 때 함께 보냄. 최근 20개만 기억
+const PAGE_ERRS = [];
+{
+  const push = (text, at) => { PAGE_ERRS.push({ t: Date.now(), text: String(text || "오류").slice(0, 400), ...(at ? { at } : {}) }); if (PAGE_ERRS.length > 20) PAGE_ERRS.shift(); };
+  window.addEventListener("error", e => push(e.message, e.filename ? `${String(e.filename).split("/").pop()}:${e.lineno || 0}` : ""));
+  window.addEventListener("unhandledrejection", e => push("처리하지 않은 오류: " + String((e.reason && e.reason.message) || e.reason)));
+}
+const asstNames = () => ({ ...Object.fromEntries(Object.entries(APPS).map(([id, a]) => [id, a.name])), ...ASST_AGENT_NAME });
+const asstStamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+const ASST_REPORT = {
+  // 화면 사정: 주소 · 브라우저 · AI 연결 · 로그인 · 열린 창 · 툴 창이 준비됐는지. 키와 창 안의 내용은 넣지 않음
+  env() {
+    return { at: new Date().toISOString(), page: location.origin + location.pathname, ua: navigator.userAgent, lang: navigator.language, size: `${innerWidth}x${innerHeight}`, theme: Theme.get(),
+      llm: { mode: LLM.mode, provider: LLM.cfg?.provider, model: LLM.cfg?.model || LLM.label || undefined }, user: Auth.user?.username || "", auth: Auth.mode,
+      wins: [...WM.wins.values()].slice(0, 30).map(w => ({ app: w.app, title: asstClip(String(w.title || ""), 80), ...(w.el.classList.contains("hidden") ? { min: true } : {}) })),
+      tools: [...Bridge.frames.values()].map(st => ({ kind: st.kind, ready: !!st.ready, ask: !!st.ask })) };
+  },
+  send: pack => asstJSON("/api/assistant/report", pack),
+  list: full => asstJSON("/api/assistant/reports" + (full ? "?full=1" : "")),
+  get: id => asstJSON("/api/assistant/report?id=" + encodeURIComponent(id)),
+  update: (id, d) => asstJSON("/api/assistant/report/update", { id, ...d }),
+  remove: id => asstJSON("/api/assistant/report/delete", { id }),
+  logs: () => asstJSON("/api/assistant/logs"),
+  // 글이나 JSON 을 이 PC 에 파일로
+  file(name, text, type = "application/json") {
+    const u = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" })), l = document.createElement("a");
+    l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  },
+  async copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch { const t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} t.remove(); return ok; }
+  },
+  SHOW: new Map(),              // 열려 있는 접수함 창 (pid -> 그 접수를 보이는 함수)
+  FORM: new Map(),              // 열려 있는 AI 비서 창 (pid -> 접수 양식을 여는 함수)
+  // 접수함을 엶. id 가 있으면 그 접수를 보임
+  open(id) { const w = [...WM.wins.values()].find(x => x.app === "reports"); if (w && this.SHOW.has(w.pid)) { WM.focus(w.pid); this.SHOW.get(w.pid)(id); } else WM.open("reports", id ? { id } : {}); },
+  // AI 비서 창의 접수 양식을 엶 (창이 없으면 새로 열어서)
+  form(o = {}) { const w = [...WM.wins.values()].filter(x => x.app === "assistant").pop(); if (w && this.FORM.has(w.pid)) { WM.focus(w.pid); this.FORM.get(w.pid)(o); } else WM.open("assistant", { report: o }); },
+};
+function mountReports(root, opts = {}) {
+  const esc = condEsc, K = ASST_REPORT_KINDS, S = ASST_REPORT_STATES, names = asstNames(), cls = v => String(v || "").replace(/[^a-z]/g, "");
+  root.innerHTML = `
+    <div class="rpt">
+      <div class="rhead"><div class="rt"><b>문제 접수함</b><small class="rwho">AI 비서로 접수한 문제와 개선 제안</small></div>
+        <select class="fstate" aria-label="상태로 고르기"><option value="">모든 상태</option>${Object.entries(S).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <select class="fkind" aria-label="종류로 고르기"><option value="">모든 종류</option>${Object.entries(K).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <button type="button" data-act="reload">새로 고침</button>
+        <button type="button" data-act="logs" hidden title="접수와 상관없이, 지금의 툴 상태와 런처 로그를 읽음">지금 로그</button>
+        <button type="button" data-act="all" hidden title="모든 접수를 진단 정보 · 로그와 함께 파일 하나로">모두 내려받기</button>
+        <button type="button" data-act="new" class="pri">새로 접수</button></div>
+      <p class="rmsg" role="status" aria-live="polite"></p>
+      <div class="rbody"><div class="rlist"></div><div class="rview"></div></div>
+    </div>`;
+  const $ = s => root.querySelector(s), listEl = $(".rlist"), viewEl = $(".rview"), msg = $(".rmsg");
+  let alive = true, list = [], counts = {}, admin = false, cur = null, live = null, turn = 0;        // cur: 보고 있는 접수 (통째로) · live: 지금 읽은 런처 쪽 정보
+  const say = (t, k = "") => { msg.textContent = t; msg.className = "rmsg " + k; };
+  const when = t => { const d = new Date(String(t || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")); return isNaN(d) ? String(t || "") : d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+  const who = r => (r.name || r.user || "이름 없음") + (r.name && r.user && r.name !== r.user ? ` (${r.user})` : "");
+  const chips = r => `<span class="chip k-${cls(r.kind)}">${esc(K[r.kind] || r.kind)}</span><span class="chip s-${cls(r.state)}">${esc(S[r.state] || r.state)}</span>`;
+  const blank = t => { viewEl.innerHTML = `<div class="none">${esc(t)}</div>`; };
+  const paintList = () => {
+    const fs = $(".fstate").value, fk = $(".fkind").value, rows = list.filter(r => (!fs || r.state === fs) && (!fk || r.kind === fk));
+    $(".rwho").textContent = admin ? `관리자 · 모든 접수 ${list.length}건${list.length ? ` (접수 ${counts.new || 0} · 확인 중 ${counts.checking || 0} · 해결 ${counts.done || 0} · 보류 ${counts.hold || 0})` : ""}` : `내가 접수한 것 ${list.length}건 · 관리자가 확인하면 답이 여기에 나옵니다`;
+    $('[data-act="logs"]').hidden = $('[data-act="all"]').hidden = !admin;
+    listEl.innerHTML = rows.length ? rows.map(r => `<button type="button" class="ri${cur && cur.id === r.id ? " on" : ""}" data-id="${esc(r.id)}"><span class="l1">${chips(r)}<small>${esc(when(r.at))}</small></span><b>${esc(r.title)}</b><small>${esc(r.id)}${admin ? " · " + esc(who(r)) : ""}${r.note ? " · 답 있음" : ""}</small></button>`).join("")
+      : `<div class="none">${list.length ? "고른 조건에 맞는 접수가 없습니다." : admin ? "아직 접수된 것이 없습니다." : "아직 접수한 것이 없습니다. AI 비서 창의 [문제 접수]나 위의 [새로 접수]로 남기면 관리자가 확인합니다."}</div>`;
+  };
+  // 런처 쪽 정보: 툴마다 상태 · 받은 버전 · 폴더, AI 연결, 실행 환경
+  const serverHtml = s => {
+    const la = s.launcher || {}, ll = s.llm || {}, T = Object.entries(s.tools || {});
+    return `<dl class="kv"><dt>웹 데스크톱</dt><dd>${esc([la.rev || "버전 모름", la.dir].filter(Boolean).join(" · "))}</dd><dt>실행 환경</dt><dd>${esc(["Python " + (la.python || "?"), la.os].filter(Boolean).join(" · "))}</dd>
+      <dt>AI 연결</dt><dd>${esc([ll.provider, ll.model, ll.base_url, ll.configured ? "" : "설정 안 됨"].filter(Boolean).join(" · "))}</dd>${s.at ? `<dt>읽은 때</dt><dd>${esc(when(s.at))}</dd>` : ""}</dl>`
+      + (T.length ? `<table><tr><th>툴</th><th>상태</th><th>받은 버전</th><th>폴더 · 알림</th></tr>${T.map(([k, t]) => `<tr><td>${esc(names[k] || k)}</td><td>${esc(t.state || (t.error ? "오류" : t.found === false ? "찾지 못함" : t.found ? "있음" : ""))}</td><td>${esc(t.rev || "모름")}</td><td>${esc([t.dir, t.message, t.error].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table>` : "");
+  };
+  const logsHtml = (s, open = false) => Object.entries(s.logs || {}).map(([name, text]) => `<details class="sec"${open && text ? " open" : ""}><summary>${esc(name)} ${text ? `(끝 ${text.split("\n").length}줄)` : "(비어 있음)"}</summary>${text ? `<pre>${esc(text)}</pre>` : ""}</details>`).join("");
+  const view = r => {
+    const c = r.context || {}, e = c.env || {}, tr = Array.isArray(c.trace) ? c.trace : [], talk = Array.isArray(c.talk) ? c.talk : [], errs = Array.isArray(c.errors) ? c.errors : [], fin = [...tr].reverse().find(x => x.k === "final");
+    const sec = (t, body, open = false) => (body ? `<details class="sec"${open ? " open" : ""}><summary>${t}</summary>${body}</details>` : "");
+    const ans = admin
+      ? `<div class="ans"><div class="row"><label>상태 <select class="st">${Object.entries(S).map(([k, v]) => `<option value="${k}"${k === r.state ? " selected" : ""}>${v}</option>`).join("")}</select></label>${r.by ? `<small>${esc(r.by)} 님이 ${esc(when(r.updated_at))}에 고침</small>` : ""}</div>
+          <textarea class="note" maxlength="4000" aria-label="접수한 사람에게 보일 답" placeholder="확인한 내용 · 고친 것 · 접수한 사람에게 알릴 말">${esc(r.note || "")}</textarea>
+          <div class="row"><button type="button" class="pri" data-act="save">상태와 답 저장</button><small>접수한 사람이 자기 접수함에서 봅니다.</small></div></div>`
+      : `<div class="ans"><div class="row"><span class="chip s-${cls(r.state)}">${esc(S[r.state] || r.state)}</span>${r.by ? `<small>${esc(when(r.updated_at))}에 관리자가 답함</small>` : ""}</div><p class="pre">${r.note ? esc(r.note) : "아직 답이 없습니다. 관리자가 확인하면 여기에 나옵니다."}</p></div>`;
+    const kv = [["주소", e.page], ["창 크기 · 밝기", [e.size, e.theme].filter(Boolean).join(" · ")], ["브라우저", e.ua], ["AI 연결", e.llm ? [e.llm.mode, e.llm.provider, e.llm.model].filter(Boolean).join(" · ") : ""], ["로그인", [e.user || "(없음)", e.auth].filter(Boolean).join(" · ")],
+      ["열린 창", (e.wins || []).map(w => (names[w.app] || w.app) + (w.min ? "(최소화)" : "")).join(", ")], ["툴 창", (e.tools || []).map(t => `${names[t.kind] || t.kind} ${t.ready ? (t.ask ? "준비됨" : "준비됨 · 비서 명령 모름") : "준비 안 됨"}`).join(", ")]].filter(([, v]) => v);
+    viewEl.innerHTML = `
+      <div class="vh">${chips(r)}<small>${esc(r.id)} · ${esc(who(r))}${r.role ? " · " + esc(r.role) : ""} · ${esc(when(r.at))}</small><h3>${esc(r.title)}</h3></div>
+      <h4>적은 내용</h4><p class="pre">${esc(r.detail || "(적은 내용 없음)")}</p>
+      <h4>${admin ? "상태와 답" : "관리자의 답"}</h4>${ans}
+      ${c.cut ? `<p class="pre warn">${esc(c.cut)}</p>` : ""}
+      ${(c.trouble || []).length ? `<h4>잘못된 것</h4><ul class="bad">${c.trouble.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+      ${tr.length ? `<h4>한 일의 흐름 (${tr.length}줄)</h4><div class="tl">${tr.map(x => `<div class="tr ${cls(x.k)} ${cls(x.state)}"><time>${esc(asstClock(x.t))}</time><span>${esc(asstTraceLine(x, names))}</span></div>`).join("")}</div>` : ""}
+      ${fin && (fin.missed || []).length ? `<h4>끝내지 못한 일</h4><ul class="bad">${fin.missed.map(m => `<li>${esc(m.n)}. ${esc(m.text)} — ${esc(m.why)}</li>`).join("")}</ul>` : ""}
+      ${sec(`대화 끝부분 (${talk.length})`, talk.length ? `<div class="talk">${talk.map(m => `<b>${esc(m.kind === "tool" ? `도구 결과${m.source ? " · " + m.source : ""}` : m.kind === "note" ? "화면이 비서에게" : m.role === "user" ? "사용자" : "비서")}</b><pre>${esc(m.content)}</pre>`).join("")}</div>` : "")}
+      ${sec(`화면에서 난 오류 (${errs.length})`, errs.length ? `<pre>${esc(errs.map(x => `${asstClock(x.t)} ${x.text}${x.at ? ` (${x.at})` : ""}`).join("\n"))}</pre>` : "")}
+      ${sec("화면 사정", kv.length ? `<dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "")}
+      ${admin && r.server && Object.keys(r.server).length ? sec("런처와 툴 (접수할 때)", serverHtml(r.server), true) + logsHtml(r.server) : ""}
+      <div class="acts"><button type="button" data-act="md" title="이슈나 개발 도구에 붙여 넣을 글로">글로 복사</button><button type="button" data-act="mdfile">글 내려받기 (.md)</button><button type="button" data-act="json">묶음 내려받기 (.json)</button>${admin ? `<button type="button" class="del" data-act="del">지우기</button>` : ""}</div>`;
+    viewEl.scrollTop = 0;
+  };
+  const show = async id => {
+    const my = ++turn;
+    live = null;
+    try { const r = await ASST_REPORT.get(id); if (!alive || my !== turn) return; cur = r.report; admin = !!r.admin; view(cur); paintList(); }
+    catch (e) { if (alive && my === turn) { cur = null; blank("접수를 읽지 못했습니다: " + (e.message || e)); paintList(); } }
+  };
+  // 목록을 다시 읽음. pick: 보일 접수 (없으면 보던 것, 그것도 없으면 맨 위)
+  const load = async pick => {
+    const my = ++turn;
+    say("읽는 중…");
+    try { const r = await ASST_REPORT.list(); if (!alive || my !== turn) return; list = r.reports || []; counts = r.counts || {}; admin = !!r.admin; say(""); }
+    catch (e) { if (!alive || my !== turn) return; list = []; counts = {}; cur = null; paintList(); blank(""); return say(IS_LOCAL ? "접수를 읽지 못했습니다: " + (e.message || e) : "start_web_desktop 으로 연 웹 데스크톱에서만 볼 수 있습니다.", "err"); }
+    const id = [pick, cur && cur.id, list[0] && list[0].id].find(x => x && list.some(r => r.id === x));
+    if (!id) cur = null;
+    paintList();
+    if (id) return show(id);
+    if (!live) blank(list.length ? "왼쪽에서 접수를 고르세요." : "");
+  };
+  root.addEventListener("change", e => { if (e.target.matches(".fstate, .fkind")) paintList(); });
+  root.addEventListener("click", async ev => {
+    const b = ev.target.closest("[data-act], .ri");
+    if (!b || b.disabled) return;
+    if (b.classList.contains("ri")) return show(b.dataset.id);
+    const a = b.dataset.act, text = () => asstReportText(cur, { names });
+    try {
+      if (a === "reload") return await load();
+      if (a === "new") return ASST_REPORT.form({});
+      if (a === "all") { say("모두 읽는 중…"); const r = await ASST_REPORT.list(true); ASST_REPORT.file(`ai-reports-${asstStamp()}.json`, JSON.stringify(r.reports, null, 2)); return say(`접수 ${r.reports.length}건을 파일로 받았습니다.`, "ok"); }
+      if (a === "logs") {
+        say("지금 상태와 로그를 읽는 중…");
+        live = await ASST_REPORT.logs(); cur = null; turn++; paintList();
+        viewEl.innerHTML = `<div class="vh"><small>접수와 상관없이 지금 읽은 것입니다</small><h3>지금의 런처와 툴</h3></div>${serverHtml(live)}${logsHtml(live, true)}<div class="acts"><button type="button" data-act="livejson">내려받기 (.json)</button></div>`;
+        viewEl.scrollTop = 0;
+        return say("");
+      }
+      if (a === "livejson" && live) return ASST_REPORT.file(`ai-logs-${asstStamp()}.json`, JSON.stringify(live, null, 2));
+      if (!cur) return;
+      if (a === "json") return ASST_REPORT.file(`${cur.id}.json`, JSON.stringify(cur, null, 2));
+      if (a === "mdfile") return ASST_REPORT.file(`${cur.id}.md`, text(), "text/markdown");
+      if (a === "md") return (await ASST_REPORT.copy(text())) ? say("글로 복사했습니다. 이슈나 개발 도구에 붙여 넣으세요.", "ok") : say("복사하지 못했습니다. [글 내려받기]를 쓰세요.", "err");
+      if (a === "save") {
+        b.disabled = true;
+        const r = await ASST_REPORT.update(cur.id, { state: viewEl.querySelector(".st").value, note: viewEl.querySelector(".note").value });
+        if (!r.ok) throw new Error(r.error || "저장하지 못했습니다");
+        await load(cur.id);
+        return say("상태와 답을 저장했습니다.", "ok");
+      }
+      if (a === "del") {
+        if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "정말 지우기 (되돌릴 수 없음)"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "지우기"; } }, 5000); return; }
+        const id = cur.id, r = await ASST_REPORT.remove(id);
+        if (!r.ok) throw new Error(r.error || "지우지 못했습니다");
+        cur = null; await load();
+        return say(`${id} 을(를) 지웠습니다.`, "ok");
+      }
+    } catch (e) { if (alive) { say("하지 못했습니다: " + (e.message || e), "err"); if (a === "save") b.disabled = false; } }
+  });
+  if (opts.pid != null) ASST_REPORT.SHOW.set(opts.pid, id => load(id));
+  load(opts.id);
+  return () => { alive = false; ASST_REPORT.SHOW.delete(opts.pid); };
+}
+
 // 열려 있는 AI 비서 창에 첫 화면의 요청을 넘기는 창구 (pid -> ask)
 const ASST_ASK = new Map();
 // 대화 저장: 이 브라우저에, 로그인한 사람마다 하나. 창을 닫거나 새로 고쳐도 이어짐. [새 대화]를 누르면 지움
@@ -6787,7 +7116,7 @@ const ASST_CHAT = {
   save(key, c) {
     const slim = n => c.history.map(m => (m.kind === "tool" ? { ...m, content: asstClip(m.content, n) } : m));
     return store.set(key, { v: 1, at: Date.now(), ...c, trail: c.trail.slice(-300) })
-      || store.set(key, { v: 1, at: Date.now(), ...c, history: slim(1500), trail: c.trail.slice(-80) });       // 저장 공간이 모자라면 도구 결과를 줄여서
+      || store.set(key, { v: 1, at: Date.now(), ...c, history: slim(1500), trail: c.trail.slice(-80), trace: (c.trace || []).slice(-40) });       // 저장 공간이 모자라면 도구 결과를 줄여서
   },
   clear(key) { try { localStorage.removeItem(key); } catch {} },
 };
@@ -6804,6 +7133,7 @@ function mountAssistant(root, opts = {}) {
         <button class="cond-open" type="button" title="비서가 여섯 툴을 어떻게 움직이는지 한눈에 보기">총괄</button>
         <button class="cmds" type="button" title="툴마다 시킬 수 있는 일">할 수 있는 일</button>
         <button class="hist" type="button" title="승인한 변경을 보고 되돌리기">변경 기록</button>
+        <button class="rep-open" type="button" title="안 되거나 고쳤으면 하는 것을 관리자에게 알리기">문제 접수</button>
         <button class="clear" type="button" title="대화를 비우고 새로 시작">새 대화</button></div>
       <div class="log" aria-live="polite">
         <div class="hello">무엇을 도와드릴까요? ECU ALM · AllInOneDesign · AllInOneCode · 진단 임계 · SW DFMEA · 안전 분석을 대신 움직여 드립니다.
@@ -6811,17 +7141,30 @@ function mountAssistant(root, opts = {}) {
         </div>
       </div>
       <div class="logs" hidden></div>
+      <form class="rep" hidden autocomplete="off">
+        <div class="lh"><b>문제 · 개선 접수</b><small>안 되거나 이상한 것, 이렇게 바뀌면 좋겠다는 것을 적어 주세요. 관리자가 확인하고 [문제 접수함]에 답을 남깁니다.</small><button type="button" class="x">닫기</button></div>
+        <div class="kinds"><label><input type="radio" name="kind" value="trouble" checked> 문제 · 오류</label><label><input type="radio" name="kind" value="idea"> 개선 제안</label></div>
+        <input name="title" maxlength="200" aria-label="제목" placeholder="제목 (예: 진단 값을 고치다가 멈춤)">
+        <textarea name="detail" rows="4" maxlength="8000" aria-label="내용" placeholder="무엇을 하려고 했고, 어떻게 되었나요?"></textarea>
+        <div class="auto"></div>
+        <label class="opt"><input type="checkbox" name="diag" checked> <span>진단 정보 함께 보내기 <small>— 이 창에서 한 일의 흐름 · 오류 · 화면과 툴의 상태</small></span></label>
+        <label class="opt"><input type="checkbox" name="talk" checked> <span>대화 내용도 보내기 <small>— 최근에 한 말 · 비서의 답 · 툴에서 읽은 내용의 끝부분</small></span></label>
+        <details class="peek"><summary>함께 보낼 내용 보기</summary><pre></pre></details>
+        <div class="ln">이 PC 의 런처에 저장되어 접수한 사람과 관리자만 봅니다. LLM 서버로는 가지 않습니다. API 키 · 비밀번호로 보이는 글은 가립니다. 접수하면 그때의 툴 상태와 런처 로그 끝부분이 함께 남습니다(관리자만 봄).</div>
+        <div class="btns"><button type="submit" class="ok">접수</button><button type="button" class="mine">내 접수 보기</button><button type="button" class="save" hidden>파일로 저장</button><span class="rmsg" role="status"></span></div>
+      </form>
       <div class="wait" hidden><span class="spin" aria-hidden="true"></span><span class="t" role="status"></span><span class="s" aria-hidden="true"></span></div>
       <div class="foot">
         <textarea rows="2" placeholder="예: SYS.2 요구사항 중 SWE.1 로 전개되지 않은 것 찾아줘 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
         <button class="send" type="button">보내기</button><button class="stop" type="button" hidden>중지</button>
       </div>
-      <div class="note">요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. ECU ALM 에이전트는 ECU ALM 의 AI 설정을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.
+      <div class="note">요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. 안 되는 것 · 고쳤으면 하는 것은 [문제 접수]로 관리자에게 알립니다. ECU ALM 에이전트는 ECU ALM 의 AI 설정을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.
         <label>시작하기 전에 계획 확인 <select class="planmode"><option value="">바꾸는 일이 둘 이상일 때</option><option value="always">할 일이 둘 이상이면 늘</option><option value="never">묻지 않고 시작</option></select></label></div>
     </div>`;
   const $ = s => root.querySelector(s);
-  const log = $(".log"), ta = $("textarea"), send = $(".send"), stop = $(".stop"), llm = $(".llm");
+  const log = $(".log"), ta = $(".foot textarea"), send = $(".send"), stop = $(".stop"), llm = $(".llm");
   let history = [], busy = false, run = null, alive = true;
+  let trace = asstTrace();                         // 이 창에서 일어난 일의 흔적 (문제 접수에 함께 보냄)
   const esc = asstEscape, link = s => asstLinks(esc(s), diagIds);
   let diagIds = [];                                // 도구 결과에 나온 진단 ID: 답에서 눌러 열 수 있게
   const add = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
@@ -6834,6 +7177,9 @@ function mountAssistant(root, opts = {}) {
     // 만들어 내려받은 파일: 다시 누르면 지금 내용으로 새로 만들어 받음
     file: d => ["file", `<span class="i">↓</span> <b>${esc(d.file)}</b> <small>${esc(d.err || (d.size ? asstSize(d.size) : ""))}</small> <button type="button" class="get"${d.busy ? " disabled" : ""}>${d.busy ? "만드는 중…" : "다시 받기"}</button>`],
     sys: d => ["msg sys", esc(d.t)],
+    // 잘 안 된 요청 끝에: 관리자에게 알릴 수 있게. id 가 있으면 이미 접수한 것
+    trouble: d => ["trouble", d.id ? `<span class="i">✓</span> <small>이 문제를 접수했습니다 (${esc(d.id)})</small>` : `<span>잘 안 된 것이 있습니다${d.n > 1 ? ` (${Number(d.n)}가지)` : ""}. 관리자가 고칠 수 있게 알릴까요?</span> <button type="button" class="rep-go">이 문제 접수</button>`],
+    filed: d => ["filed", `<span class="i">✓</span> <span>접수했습니다: <b>${esc(d.id)}</b> ${esc(d.title)}</span> <button type="button" class="rep-box">접수함에서 보기</button>`],
     halt: d => ["halt", link(d.t)],
     // 끝내지 못한 할 일과 까닭 (비서가 답에 적지 않아도 보이게)
     missed: d => ["halt missed", `<b>끝내지 못한 일</b>${d.items.map(m => `<div>${Number(m.n)}. ${link(m.text)} <small>${esc(m.why)}</small></div>`).join("")}`],
@@ -6876,11 +7222,12 @@ function mountAssistant(root, opts = {}) {
     return el;
   };
   // 저장해도 되는지: 이 창이 주인이거나, 닫힌 뒤 새 비서 창이 아직 없을 때
-  const keep = () => { if ((ASST_CHAT.owner === me || (!alive && mine && ASST_CHAT.owner === null)) && trail.length && !gone) ASST_CHAT.save(chatKey, { history: history.map(({ images, ...m }) => m), trail, busy }); };
+  const keep = () => { if ((ASST_CHAT.owner === me || (!alive && mine && ASST_CHAT.owner === null)) && trail.length && !gone) ASST_CHAT.save(chatKey, { history: history.map(({ images, ...m }) => m), trail, busy, trace: trace.rows.slice(-120) }); };
   let gone = false;                                // [새 대화]로 비운 뒤에는 저장하지 않음 (다음 말부터 다시)
   const past = mine ? ASST_CHAT.load(chatKey) : null;
   if (past && past.trail.length) {
     log.innerHTML = "";
+    trace = asstTrace(undefined, undefined, past.trace);
     for (const x of past.trail) if (x && Object.hasOwn(DRAW, x.k) && x.d) try { put(x.k, (x.k === "card" && x.d.ok === undefined) || (x.k === "planask" && x.d.r === undefined) ? { ...x.d, old: true } : x.d); } catch {}
     history = asstTrim(past.history.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"));
     add("msg sys", `지난 대화를 이어서 합니다 (${esc(new Date(past.at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }))}).${past.busy ? " 그때 하던 일은 끝나기 전에 창이 닫혀 멈췄습니다. 위에서 ✓ 로 표시된 단계까지 했습니다." : ""} 새로 시작하려면 [새 대화]를 누르세요.`);
@@ -6889,6 +7236,7 @@ function mountAssistant(root, opts = {}) {
   // AI 연결 안내: 연결되지 않은 동안 하나만 두고, 연결되면 그 자리에서 바로 알림 (창을 다시 열지 않아도 됨)
   let needEl = null;
   const need = (why = "") => {
+    if (why) trace.note("sys", "AI 가 연결되지 않아 요청을 보내지 못함");
     needEl?.remove();
     needEl = add("msg sys need", `${why ? `<b>${esc(why)}</b><br>` : ""}` + (LLM.mode === "none" && IS_LOCAL
       ? "런처가 응답하지 않아 AI(LLM)를 쓸 수 없습니다. <code>start_web_desktop</code> 으로 웹 데스크톱을 다시 실행해 주세요."
@@ -6926,7 +7274,8 @@ function mountAssistant(root, opts = {}) {
   const think = async (system, msgs, who = "AI") => {
     const say = `${who} 가 다음 할 일을 정하는 중`;
     phase(say);
-    return LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onWait: w => phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say) });
+    let told = 0;                                  // 다시 보내기를 기다릴 때마다 흔적에 한 줄
+    return LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onWait: w => { if (w && w.n !== told) { told = w.n; trace.note("llm", `서버가 바빠 ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})`); } phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say); } });
   };
 
   // 승인 카드: 누를 때까지 기다림. 이 창이 닫히면 거절로 끝남
@@ -6936,7 +7285,8 @@ function mountAssistant(root, opts = {}) {
   const confirmCard = ({ agent, what, before, after, preview, lines, from, items, skippable }) => new Promise(resolve => {
     const slim = ({ what, before, after, preview, lines, from }) => ({ what, before, after, preview: preview ? asstClip(preview, 1200) : undefined, lines, from });
     const data = { agent, ...slim({ what, before, after, preview, lines, from }), items: items ? items.map(slim) : undefined, skippable }, c = put("card", data), was = waitT.textContent;
-    const done = ok => { pendingCards.delete(fin); if (run) COND.on(me, { type: "wait" }); put("card", { ...data, ok }, c); if (busy) phase(run?.stopped ? "멈추는 중" : was); keep(); resolve(ok); };
+    const done = ok => { pendingCards.delete(fin); if (run) COND.on(me, { type: "wait" }); put("card", { ...data, ok }, c);
+      trace.add("card", { what: asstMask(asstClip(String(items ? `${items.length}가지: ${items[0].what}` : what || ""), 200)), answer: ok === true ? "승인" : ok === "skip" ? "이것만 빼고 계속" : Array.isArray(ok) ? `${ok.length}개 가운데 ${ok.filter(Boolean).length}개 승인` : "거절" }); if (busy) phase(run?.stopped ? "멈추는 중" : was); keep(); resolve(ok); };
     const fin = () => done(false);
     pendingCards.add(fin);
     if (run) COND.on(me, { type: "wait", agent, what });
@@ -6990,7 +7340,7 @@ function mountAssistant(root, opts = {}) {
   // 변경 기록: 승인 카드에 답한 것과 결과를 남김. 남기지 못하면 한 번 알림 (바꾸는 일을 막지는 않음)
   let request = "", logBad = false;
   const record = e => ASST_LOG.add({ request: asstClip(request, 400), agent: AGENT[ASST_TOOLS[e.tool]?.agent], ...e, ...(e.tool === "desktop.undo" ? { undoes: e.args?.change } : {}), args: undefined, from: e.from && e.from.length ? e.from : undefined })
-    .catch(err => { if (!logBad) { logBad = true; put("sys", { t: "변경 기록을 남기지 못했습니다: " + (err.message || err) }); } });
+    .catch(err => { trace.note("error", "변경 기록을 남기지 못했습니다: " + (err.message || err)); if (!logBad) { logBad = true; put("sys", { t: "변경 기록을 남기지 못했습니다: " + (err.message || err) }); } });
 
   // AI 없이: 창을 여는 말이면 그 창을 열고 true. 데이터를 바꾸는 일은 여기서 하지 않음
   const openOnly = text => {
@@ -7014,6 +7364,13 @@ function mountAssistant(root, opts = {}) {
     text = text.trim();
     images = Array.isArray(images) ? images.slice(0, 4) : [];
     if (!text || busy) return;
+    const kind = images.length || resume ? "" : asstReportAsk(text);       // "이 문제 접수해줘": AI 없이 양식을 엶
+    if (kind) {
+      ta.value = ""; root.querySelector(".hello")?.remove();
+      put("me", { t: text, n: 0 }); put("ai", { t: "접수 양식을 열었습니다. 제목과 내용을 적고 [접수]를 누르면 관리자에게 전해집니다." });
+      openRep({ kind }); gone = false; keep();
+      return;
+    }
     if (!LLM.ready) {                              // 그 사이 연결했을 수 있으니 한 번 더 알아봄
       busy = true;
       try { await LLM.detect(); } finally { busy = false; }
@@ -7030,6 +7387,7 @@ function mountAssistant(root, opts = {}) {
     put("me", { t: text, pics, n: images.length });
     log.querySelectorAll(".resume").forEach(x => { if (x._rec && !x._rec.d.used) put("resume", { ...x._rec.d, used: true }, x); });
     $(".logs").hidden = true; request = text;
+    trace.ask(text, images.length);
     history.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
     if (resume) history.push({ role: "user", content: asstResumeNote(resume), kind: "note" });
     gone = false; keep();
@@ -7040,7 +7398,7 @@ function mountAssistant(root, opts = {}) {
     run.ui = {
       confirm: confirmCard, think, phase, record,
       // 툴의 AI 가 안에서 한 일. now: 아직 하는 중인 것 (총괄에만 보이고, 끝나면 sub 가 같은 id 로 고침)
-      sub: s => { put("sub", { state: s.state, who: s.who, what: String(s.what || s.tool), summary: s.summary }); keep(); run?.ui.now(s); },
+      sub: s => { put("sub", { state: s.state, who: s.who, what: String(s.what || s.tool), summary: s.summary }); trace.add("sub", { who: s.who, what: asstMask(asstClip(String(s.what || s.tool), 200)), state: s.state, summary: s.summary ? asstMask(asstClip(String(s.summary), 300)) : undefined }); keep(); run?.ui.now(s); },
       now: s => COND.on(me, { type: "sub", id: s.id, agent: s.agent, who: s.who, what: String(s.what || s.tool), state: s.state, summary: s.summary }),
       file: f => { put("file", f); keep(); },
       opens: ids => add("opens", ids.slice(0, 8).map(id => `<button type="button" data-almopen="${esc(id)}">ECU ALM 에서 ${esc(id)} 열기</button>`).join("")),
@@ -7054,6 +7412,7 @@ function mountAssistant(root, opts = {}) {
         confirm: ({ tool, args, ...card }) => confirmCard({ ...card, agent: AGENT[ASST_TOOLS[tool]?.agent], skippable: !card.items }),
         on: ev => {
           COND.on(me, ev);
+          trace.event(ev);
           // 창을 닫은 뒤에도 하던 단계가 끝나면 적어 둠 (다시 열면 어디까지 됐는지 보이게)
           if (ev.type === "plan") {
             const was = planEl;
@@ -7083,6 +7442,7 @@ function mountAssistant(root, opts = {}) {
       history = asstTrim(convo).map(m => m.images ? { role: m.role, content: `${m.content}\n[이때 그림 ${m.images.length}장을 함께 보냈음]` } : m);
     } catch (e) {
       COND.on(me, { type: "halt", text: "요청을 끝내지 못했습니다: " + (e.message || e) });
+      trace.note("error", "요청을 끝내지 못했습니다: " + (e.message || e));
       put("sys", { t: "요청을 끝내지 못했습니다: " + (e.message || e) });
       put("resume", { left: [], why: String(e.message || e).slice(0, 200) });
       history = asstTrim(history.map(({ images, ...m }) => m));                // 말한 것은 기억해 둠
@@ -7090,6 +7450,8 @@ function mountAssistant(root, opts = {}) {
       COND.on(me, { type: "end" });
       if (planEl) planEl.classList.remove("live");
       busy = false; send.hidden = false; stop.hidden = true; run = null; phase("");
+      const bad = asstTroubles(trace.rows);        // 잘 안 된 것이 있으면 접수를 권함 (거절 · 중지는 문제가 아님)
+      if (bad.length) put("trouble", { why: bad[0], n: bad.length });
       keep();
     }
   };
@@ -7098,6 +7460,7 @@ function mountAssistant(root, opts = {}) {
   // images: [{media_type, data(base64)}] — 첫 화면에서 붙인 그림. 보냈을 때만 sent() 를 불러 첫 화면의 그림을 지움
   const ask = (text, images, sent) => {
     if (!alive) return;
+    if (!busy && !(images && images.length) && asstReportAsk(text)) return go(text);
     if (LLM.ready && !busy) { go(text, images); if (sent) sent(); return; }
     if (!busy && !(images && images.length) && openOnly(text)) return;
     ta.value = text; ta.focus();
@@ -7118,6 +7481,7 @@ function mountAssistant(root, opts = {}) {
     if (busy) return;
     busy = true; logs.hidden = true; send.hidden = true; phase("되돌릴 내용을 계산하는 중");
     request = "변경 기록에서 되돌리기";
+    trace.ask("변경 기록에서 되돌리기: " + e.what);
     let el = null;
     const step = (state, summary, back) => { el = put("step", { state, agent: "", what: `되돌리기: ${e.what}`, summary }, el); COND.on(me, { type: "step", n: 1, tool: "desktop.undo", agent: ASST_AGENTS.find(a => e.undo.tool.startsWith(a.id + "."))?.id, what: `되돌리기: ${e.what}`, state, summary, back }); };
     COND.start(me, `변경 기록에서 되돌리기: ${e.what}`);
@@ -7131,12 +7495,12 @@ function mountAssistant(root, opts = {}) {
         step("done", o._summary, o._back); COND.on(me, { type: "final" }); record({ ...base, state: "done", summary: o._summary, changed: o._changed, undo: o._undo });
         history.push({ role: "user", kind: "note", content: `[화면] 사용자가 변경 기록에서 이 변경을 되돌렸습니다: ${e.what}. 지금 값은 다시 읽으세요.` }, { role: "assistant", content: '{"final":"되돌린 것을 확인했습니다."}' });
       } catch (err) { record({ ...base, state: "error", summary: String(err.message || err) }); throw err; }
-    } catch (err) { step("error", String(err.message || err).slice(0, 300)); COND.on(me, { type: "halt", text: "되돌리지 못했습니다: " + String(err.message || err).slice(0, 200) }); }
+    } catch (err) { step("error", String(err.message || err).slice(0, 300)); COND.on(me, { type: "halt", text: "되돌리지 못했습니다: " + String(err.message || err).slice(0, 200) }); trace.note("error", "되돌리지 못했습니다: " + String(err.message || err)); put("trouble", { why: "되돌리지 못했습니다: " + String(err.message || err).slice(0, 160), n: 1 }); }
     finally { COND.on(me, { type: "end" }); busy = false; send.hidden = false; phase(""); gone = false; keep(); log.scrollTop = log.scrollHeight; }
   };
   $(".hist").onclick = async () => {
     if (!logs.hidden) { logs.hidden = true; return; }
-    logs.hidden = false; logs.textContent = "변경 기록을 읽는 중…";
+    logs.hidden = false; $(".rep").hidden = true; logs.textContent = "변경 기록을 읽는 중…";
     let list;
     try { list = await ASST_LOG.list(); } catch (e) { logs.textContent = "변경 기록을 읽지 못했습니다: " + (e.message || e); return; }
     const S = e => e.decision === "refused" ? "거절함" : e.decision === "skipped" ? "뺌" : e.undone ? "승인 · 되돌림" : { done: "승인 · 실행함", error: "승인 · 실패", notrun: "승인 · 실행하지 않음" }[e.state] || "승인";
@@ -7168,8 +7532,54 @@ function mountAssistant(root, opts = {}) {
         if (it.project !== cur) throw new Error(`ECU ALM 의 ${it.project} 프로젝트에 있는 항목입니다. ECU ALM 창에서 프로젝트를 바꾼 뒤 다시 누르세요.`);
         Bridge.send("alm", { type: "alm.open", id });
       }
-    } catch (e) { put("sys", { t: `${id} 을(를) 열지 못했습니다: ${e.message || e}` }); }
+    } catch (e) { trace.note("error", `${id} 을(를) 열지 못했습니다: ${e.message || e}`); put("sys", { t: `${id} 을(를) 열지 못했습니다: ${e.message || e}` }); }
   };
+  // 문제 · 개선 접수: 적은 글에 이 창에서 한 일의 흐름 · 오류 · 화면 사정을 붙여 런처에 남김. 관리자가 [문제 접수함]에서 보고 고침
+  const rep = $(".rep"), repMsg = rep.querySelector(".rmsg"), repSave = rep.querySelector(".save");
+  let repFrom = null, repPack = null;              // repFrom: 접수를 권한 줄 (접수하면 그 줄에 번호를 적음) · repPack: 보내지 못한 묶음 (파일로 저장할 수 있게)
+  const packNow = () => {
+    const f = rep.elements, diag = f.diag.checked;
+    return asstReportPack({ kind: f.kind.value, title: f.title.value, detail: f.detail.value, rows: diag ? trace.rows : [], history: diag && f.talk.checked ? history : null, env: diag ? ASST_REPORT.env() : null, errors: diag ? PAGE_ERRS : [] });
+  };
+  const peek = () => { const d = rep.querySelector(".peek"); if (d.open) d.querySelector("pre").textContent = asstReportText({ ...packNow(), state: "new" }, { names: asstNames() }); };
+  const repTune = () => { const f = rep.elements; f.talk.disabled = !f.diag.checked; f.detail.placeholder = f.kind.value === "idea" ? "어떤 점이 불편했고, 어떻게 바뀌면 좋을까요?" : "무엇을 하려고 했고, 어떻게 되었나요?"; peek(); };
+  // o: {kind, title, from(권유 줄)}. 적던 글이 있으면 그대로 둠
+  const openRep = (o = {}) => {
+    const f = rep.elements, bad = asstTroubles(trace.rows);
+    logs.hidden = true; rep.hidden = false;
+    repFrom = o.from || null; repPack = null; repSave.hidden = true; repMsg.textContent = "";
+    if (o.kind && Object.hasOwn(ASST_REPORT_KINDS, o.kind)) f.kind.value = o.kind;
+    if (o.title && !f.title.value.trim()) f.title.value = asstClip(String(o.title).replace(/\s+/g, " ").trim(), 120);
+    rep.querySelector(".auto").innerHTML = bad.length ? `<b>이번 요청에서 찾은 문제 (함께 보냄)</b>${bad.slice(0, 4).map(t => `<div>✕ ${esc(t)}</div>`).join("")}${bad.length > 4 ? `<div>… 외 ${bad.length - 4}가지</div>` : ""}` : "";
+    repTune(); front();
+    (f.title.value.trim() ? f.detail : f.title).focus();
+  };
+  rep.addEventListener("change", repTune);
+  rep.querySelector(".peek").addEventListener("toggle", peek);
+  rep.querySelector(".x").onclick = () => { rep.hidden = true; };
+  rep.querySelector(".mine").onclick = () => ASST_REPORT.open();
+  repSave.onclick = () => { if (repPack) ASST_REPORT.file(`ai-report-${asstStamp()}.json`, JSON.stringify({ ...repPack, at: new Date().toISOString(), user: Auth.user?.username || "" }, null, 2)); };
+  rep.onsubmit = async e => {
+    e.preventDefault();
+    const f = rep.elements, ok = rep.querySelector(".ok");
+    if (ok.disabled) return;
+    if (!f.title.value.trim()) { repMsg.textContent = "제목을 적어 주세요."; f.title.focus(); return; }
+    const pack = packNow();
+    ok.disabled = true; repMsg.textContent = "접수하는 중…";
+    try {
+      const r = await ASST_REPORT.send(pack);
+      if (!r.ok) throw new Error(r.error || "런처가 받지 않았습니다");
+      root.querySelector(".hello")?.remove();
+      put("filed", { id: r.id, title: pack.title, kind: pack.kind });
+      if (repFrom && repFrom._rec && repFrom.isConnected) put("trouble", { ...repFrom._rec.d, id: r.id }, repFrom);
+      f.title.value = ""; f.detail.value = ""; repMsg.textContent = ""; rep.hidden = true; repFrom = null; gone = false; keep();
+    } catch (err) {                                // 런처에 닿지 않아도 적은 것을 잃지 않게: 파일로 받아 관리자에게 보낼 수 있음
+      repPack = pack; repSave.hidden = false;
+      repMsg.textContent = `접수하지 못했습니다: ${err.message || err}. [파일로 저장]으로 받아 관리자에게 보낼 수 있습니다.`;
+    } finally { ok.disabled = false; }
+  };
+  $(".rep-open").onclick = () => { if (rep.hidden) openRep({}); else rep.hidden = true; };
+  if (opts.pid != null) ASST_REPORT.FORM.set(opts.pid, openRep);
   $(".llm").onclick = () => openAiSetup();
   $(".cond-open").onclick = () => { const w = [...WM.wins.values()].find(x => x.app === "aspice"); w ? WM.focus(w.pid) : WM.open("aspice"); };
   $(".cmds").onclick = () => {
@@ -7187,22 +7597,30 @@ function mountAssistant(root, opts = {}) {
     if (box && box._rec && !get.disabled) {
       const { err, ...d } = box._rec.d, done = x => { put("file", { ...d, ...x }, box); keep(); };
       put("file", { ...d, busy: true }, box); box._rec.d = d;
-      asstGetFile(d.url, d.file).then(size => done({ size }), x => done({ err: "받지 못했습니다: " + (x.message || x) }));
+      asstGetFile(d.url, d.file).then(size => done({ size }), x => { trace.note("error", `${d.file} 을(를) 받지 못했습니다: ${x.message || x}`); done({ err: "받지 못했습니다: " + (x.message || x) }); });
       return;
     }
     const more = e.target.closest(".resume .go");
     if (more && !busy) { const d = more.closest(".resume")._rec.d; return go(d.left && d.left.length ? "남은 일을 이어서 해 주세요." : "멈춘 일을 다시 해 주세요.", [], d); }
     const ex = e.target.closest(".ex button");
     if (ex) return go(ex.textContent);
+    const rg = e.target.closest(".rep-go"), row = rg && rg.closest(".trouble");
+    if (row) return openRep({ kind: "trouble", title: row._rec?.d.why || "", from: row });
+    const rb = e.target.closest(".rep-box");
+    if (rb) return ASST_REPORT.open(rb.closest(".filed")?._rec?.d.id);
     const b = e.target.closest("[data-almopen]");
     if (b && ASST_ID.test(b.dataset.almopen)) return Bridge.send("alm", { type: "alm.open", id: b.dataset.almopen });
     if (e.target.closest("[data-aiset]")) openAiSetup();
   });
   ta.focus();
+  if (opts.report) openRep(opts.report);
+  // 관리자에게: 아직 손대지 않은(상태가 '접수'인) 것이 있으면 알림. 대화에는 남기지 않음
+  if (IS_LOCAL) ASST_REPORT.list().then(r => { if (alive && r.admin && r.counts && r.counts.new > 0) add("filed", `<span class="i">!</span> <span>새로 접수된 문제 · 개선 제안이 ${Number(r.counts.new)}건 있습니다.</span> <button type="button" class="rep-box">접수함 열기</button>`); }, () => {});
   return () => {
     alive = false;
     LLM.watch.delete(paintLLM);
     ASST_ASK.delete(opts.pid);
+    ASST_REPORT.FORM.delete(opts.pid);
     clearInterval(tick);
     if (run) { const job = run.almJob; halt(); if (job) asstJSON("/alm/agent/stop" + job.q, { job: job.jid }).catch(() => {}); }
     pendingCards.forEach(f => f());
