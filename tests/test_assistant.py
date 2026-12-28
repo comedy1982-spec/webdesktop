@@ -113,7 +113,9 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
   const t = asstTrim(c), again = asstTrim([...t, ...c.slice(3)]);
   eq("memory", { len: t.length, first: t[0].content, talks: asstKnown(again).user, tools: again.filter(m => m.kind === "tool").length, ends: again.at(-1).role });
 }
-eq("wire", asstWire([{ role: "user", content: "q" }, ...Array.from({ length: 14 }, () => [{ role: "assistant", content: "{}" }, { role: "user", kind: "tool", source: "s", content: "x".repeat(5000) }]).flat()]).filter(m => m.role === "user").map(m => [m.content.length > 2000, Object.keys(m).join()]));
+const wireOf = n => asstWire([{ role: "user", content: "q" }, ...Array.from({ length: n }, (_, i) => [{ role: "assistant", content: "{}" }, { role: "user", kind: "tool", source: "s", content: String(i % 10).repeat(5000) }]).flat()]);
+eq("wire", wireOf(20).filter(m => m.role === "user").map(m => [m.content.length > 2000, Object.keys(m).join()]));
+eq("wire_stable", [13, 17, 18, 19, 23, 24].map(n => { const a = wireOf(n), b = wireOf(n + 1); return a.every((m, i) => m.content === b[i].content); }));
 eq("wire_group", asstWire([{ role: "user", content: "q" }, { role: "assistant", content: "{}" }, ...["a", "b", "c"].map(content => ({ role: "user", kind: "tool", source: "s", content }))]).map(m => [m.role, m.content.split("\n\n").length]));
 // 앞에서 읽어 답에 적은 ID 와 값은, 도구 결과가 대화에서 빠진 뒤에도 앞에서 읽은 것
 {
@@ -410,7 +412,7 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["run_events"], ["alm.delete_all:refused", "alm.status:running", "alm.status:done",
                                            "aic.open:running", "aic.open:waiting", "aic.open:refused", "undefined:undefined",      # 거절 → 끊김(halt)
                                            "final:현재 프로젝트는 **DADU** 입니다."])
-        self.assertEqual(o["run_feedback"], ["지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])
+        self.assertEqual(o["run_feedback"], ["[쓰는 법: a", "지금 프로젝트 ", "[형식 오류] ", "[도구 오류] ", "[도구 결과] ", "[거절] 사용자"])   # 맨 앞: 요청에 나온 툴(AllInOneCode)의 도구 설명
         self.assertFalse(o["run_no_summary_to_model"])
 
     def test_every_tool_can_be_read_shown_and_told(self):
@@ -584,7 +586,9 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_long_runs_fit_the_llm(self):
         w = self.o["wire"]
-        self.assertEqual([x[0] for x in w], [False, False, False] + [True] * 12)       # 마지막 12개는 줄이지 않음 (한 번에 읽을 수 있는 수)
+        self.assertEqual([x[0] for x in w], [False] * 7 + [True] * 14)                 # 앞의 6개만 줄임: 마지막 12~17개는 줄이지 않음 (한 번에 읽을 수 있는 수가 12)
+        # 줄이는 경계는 6개씩 옮김: 그 사이에는 앞에 보낸 글이 그대로라 LLM 서버의 캐시를 씀
+        self.assertEqual(self.o["wire_stable"], [True, False, True, True, False, True])
         self.assertEqual(self.o["wire_group"], [["user", 1], ["assistant", 1], ["user", 3]])        # 한 번에 읽은 결과는 한 말로
         self.assertEqual({x[1] for x in w}, {"role,content"})
         self.assertGreaterEqual(launcher.MAX_CHAT_TURNS, 30 + 2 * 24 + 1)

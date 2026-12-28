@@ -1939,9 +1939,19 @@ def llm_error_text(body: str) -> str:
     return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
 
 
-def llm_chat(data: dict, timeout: float = 180) -> dict:
+# 프롬프트 캐시 (Claude API): 긴 지침과 앞선 대화에 표시(cache_control)를 붙이면, 서버가 거기까지를 5분 동안 기억해 두고
+# 다음 호출에서는 다시 읽지 않습니다 (읽는 값은 보통 입력의 5~10%, 처음 올릴 때만 1.25배). AI 비서는 한 요청에 같은 지침을
+# 여러 번(단계마다) 보내므로 그만큼 싸지고 빨라집니다. OpenAI 호환 서버는 앞부분이 같으면 스스로 캐시하므로 붙일 것이 없습니다.
+CACHE_MIN = 2000                    # 이보다 짧은 지침에는 붙이지 않음 (캐시에 올라가는 최소 길이에 못 미침)
+NO_CACHE: set[str] = set()          # cache_control 을 받지 않는 서버 (base_url). 한 번 거절하면 이 실행 동안 붙이지 않음
+NO_STREAM: set[str] = set()         # stream 이 되지 않는 서버. 이 실행 동안 한꺼번에 받음
+STREAM_FAILS: dict[str, int] = {}   # 스트림으로는 못 받고 한꺼번에는 받은 횟수 (두 번이면 NO_STREAM. 거절이라고 분명히 말하면 바로)
+_CACHE_REFUSED = re.compile(r"cache|extra|unknown|unexpected|unrecogni|not permitted|additional propert", re.I)
+
+
+def llm_prepare(data: dict):
+    """요청에서 (설정, 지침, 대화, 답 길이 한도) 를 꺼냄. 보낼 수 없으면 화면에 줄 오류 dict."""
     s = llm_settings()
-    system = str(data.get("system") or "")
     turns = chat_messages(data)
     if isinstance(turns, str):
         return {"ok": False, "error": turns}
@@ -1949,34 +1959,72 @@ def llm_chat(data: dict, timeout: float = 180) -> dict:
         max_tokens = max(1, min(8000, int(data.get("max_tokens") or 2000)))
     except (TypeError, ValueError):
         max_tokens = 2000
+    if s["provider"] == "anthropic" and not s["api_key"]:
+        return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    if s["provider"] != "anthropic" and not s["model"]:
+        return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    return s, str(data.get("system") or ""), turns, max_tokens
+
+
+def llm_cached(s: dict, system: str) -> bool:
+    return s["provider"] == "anthropic" and len(system) >= CACHE_MIN and s["base_url"] not in NO_CACHE
+
+
+def llm_request(s: dict, system: str, turns: list[dict], max_tokens: int, stream: bool = False, cache: bool = True) -> tuple[str, dict, dict]:
+    """LLM 서버에 보낼 (주소, 헤더, 본문)."""
     headers = {"content-type": "application/json"}
     if s["provider"] == "anthropic":
-        if not s["api_key"]:
-            return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/v1/messages"
         headers.update({"x-api-key": s["api_key"], "anthropic-version": ANTHROPIC_VERSION})
-        body = {"model": s["model"], "max_tokens": max_tokens, "messages": provider_turns(turns, "anthropic")}
-        if system:
+        msgs = provider_turns(turns, "anthropic")
+        body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
+        if system and cache and llm_cached(s, system):
+            mark = {"cache_control": {"type": "ephemeral"}}
+            body["system"] = [{"type": "text", "text": system, **mark}]           # 표시 1: 지침 (단계마다 · 요청마다 같음)
+            # 말은 모두 글 블록으로: 표시가 붙었던 말이 다음 단계에서 다른 꼴로 가면 앞부분이 달라 보일 수 있음
+            msgs = [{"role": m["role"], "content": m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]} for m in msgs]
+            last = msgs[-1]["content"]
+            if last[-1].get("type") == "text" and last[-1].get("text", "").strip():
+                msgs[-1]["content"] = last[:-1] + [{**last[-1], **mark}]          # 표시 2: 대화의 끝 (다음 단계가 여기까지를 캐시에서 읽음)
+            body["messages"] = msgs
+        elif system:
             body["system"] = system
     else:
-        if not s["model"]:
-            return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/chat/completions"
         if s["api_key"]:
             headers["Authorization"] = "Bearer " + s["api_key"]
         msgs = ([{"role": "system", "content": system}] if system else []) + provider_turns(turns, "openai")
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            out = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
-        # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
-        return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
-                "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
-    except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
-        return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+    if stream:
+        body["stream"] = True
+    return url, headers, body
+
+
+def _num(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def llm_usage(provider: str, u) -> dict | None:
+    """서버가 알려 준 토큰 수를 한 꼴로: in(캐시에 없어 새로 읽은 입력) · out · cache_read(캐시에서 읽음) · cache_write(캐시에 올림)."""
+    if not isinstance(u, dict):
+        return None
+    if provider == "anthropic":
+        return {"in": _num(u.get("input_tokens")), "out": _num(u.get("output_tokens")),
+                "cache_read": _num(u.get("cache_read_input_tokens")), "cache_write": _num(u.get("cache_creation_input_tokens"))}
+    d = u.get("prompt_tokens_details")
+    hit = _num(d.get("cached_tokens")) if isinstance(d, dict) else 0
+    return {"in": max(0, _num(u.get("prompt_tokens")) - hit), "out": _num(u.get("completion_tokens")), "cache_read": hit, "cache_write": 0}
+
+
+def llm_http_error(e: urllib.error.HTTPError, detail: str | None = None) -> dict:
+    detail = llm_error_text(e.read(20000).decode("utf-8", "replace")) if detail is None else detail
+    # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
+    return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
+            "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
+
+
+def llm_answer(s: dict, out: dict) -> dict:
+    """한꺼번에 받은 답(JSON)에서 글 · 잘렸는지 · 토큰 수."""
     try:
         if s["provider"] == "anthropic":
             text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
@@ -1986,9 +2034,194 @@ def llm_chat(data: dict, timeout: float = 180) -> dict:
             cut = out["choices"][0].get("finish_reason") == "length"
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
+    return llm_done(s, text, cut, llm_usage(s["provider"], out.get("usage")))
+
+
+def llm_done(s: dict, text: str, cut: bool, usage: dict | None) -> dict:
     if not text:
         return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다.", "empty": True}
-    return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+    out = {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+    if usage:
+        out["usage"] = usage
+    return out
+
+
+def llm_chat(data: dict, timeout: float = 180) -> dict:
+    """한꺼번에 받기. 답: {ok, text, model, cut, usage?} 또는 {ok: False, error, busy?, retry_after?, status?}"""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, cache=cache)
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):      # 캐시 표시를 모르는 서버: 빼고 다시 보냄
+                NO_CACHE.add(s["base_url"])
+                continue
+            return llm_http_error(e, detail)
+        except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
+            return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+        return llm_answer(s, out)
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+class StreamStopped(Exception):
+    """받는 쪽(브라우저)이 끊음: LLM 서버에서 더 받지 않음."""
+
+
+def sse_events(r):
+    """SSE 응답에서 data 를 하나씩 (JSON 으로 읽은 것). "[DONE]" 과 읽지 못한 줄은 건너뜀."""
+    buf: list[str] = []
+    for raw in r:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line.startswith("data:"):
+            buf.append(line[5:].lstrip(" "))
+            continue
+        if line or not buf:
+            continue                                  # event: · id: · 주석(:) 줄은 쓰지 않음
+        data, buf = "\n".join(buf), []
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            continue
+        try:
+            j = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(j, dict):
+            yield j
+    if buf:                                           # 빈 줄 없이 끝난 마지막 것
+        data = "\n".join(buf)
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            return
+        try:
+            j = json.loads(data)
+            if isinstance(j, dict):
+                yield j
+        except ValueError:
+            pass
+
+
+def llm_stream(data: dict, emit, timeout: float = 180) -> dict:
+    """만들어지는 대로 받기: 글 조각마다 emit(조각) 을 부르고, 끝나면 llm_chat 과 같은 답을 돌려줌.
+    emit 이 StreamStopped 를 던지면(받는 쪽이 끊음) 바로 그만 받음.
+    스트림으로 받지 못하면(서버나 사이의 프록시가 모름) 한꺼번에 받아 한 조각으로 넘기고, 그런 서버는 다음부터 묻지 않음.
+    글이 오다가 끊기면 busy 로 알림 (화면이 받던 글을 지우고 다시 보냄)."""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    base = s["base_url"]
+    if base in NO_STREAM:
+        return llm_whole(data, emit, timeout)
+    sent = [0]
+
+    def out(text: str) -> None:
+        sent[0] += 1
+        emit(text)
+
+    def whole(refused: bool) -> dict:
+        res = llm_whole(data, emit, timeout)
+        if res.get("ok"):
+            STREAM_FAILS[base] = STREAM_FAILS.get(base, 0) + 1
+            if refused or STREAM_FAILS[base] >= 2:
+                NO_STREAM.add(base)
+        return res
+
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, stream=True, cache=cache)
+        headers["accept"] = "text/event-stream"
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                if "event-stream" not in (r.headers.get("Content-Type") or "").lower():      # stream 을 무시하고 한꺼번에 답한 서버
+                    res = llm_answer(s, json.loads(r.read().decode("utf-8")))
+                    if res.get("ok"):
+                        emit(res["text"])
+                    return res
+                return llm_read_stream(s, r, out)
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):
+                NO_CACHE.add(base)
+                continue
+            if e.code in LLM_BUSY or e.code in (401, 403):                # 바쁨 · 키 문제는 한꺼번에 받아도 같음
+                return llm_http_error(e, detail)
+            res = whole(bool(re.search(r"stream", detail, re.I)))
+            return res if res.get("ok") else llm_http_error(e, detail)
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+        except Exception as e:  # noqa: BLE001 - 연결 실패 · 도중에 끊김 · 읽지 못한 답
+            if sent[0]:
+                return {"ok": False, "busy": True, "error": f"AI 의 답을 받다가 끊겼습니다: {e}"}
+            try:
+                return whole(False)
+            except StreamStopped:
+                return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+def llm_whole(data: dict, emit, timeout: float) -> dict:
+    res = llm_chat(data, timeout)
+    if res.get("ok"):
+        try:
+            emit(res["text"])
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return res
+
+
+def llm_read_stream(s: dict, r, emit) -> dict:
+    """SSE 를 끝까지 읽음. Claude: content_block_delta 의 text_delta · message_start/message_delta 의 usage 와 stop_reason · error.
+    OpenAI 호환: choices[0].delta.content · finish_reason · (있으면) usage.
+    끝났다는 표시(message_stop · stop_reason · finish_reason · [DONE]) 없이 끊기면 다 받은 것이 아님 (busy 로 알림)."""
+    parts: list[str] = []
+    cut, raw, ended = False, {}, False
+    for ev in sse_events(r):
+        if s["provider"] == "anthropic":
+            t = ev.get("type")
+            if t == "content_block_delta":
+                d = ev.get("delta") or {}
+                if d.get("type") == "text_delta" and d.get("text"):
+                    parts.append(d["text"])
+                    emit(d["text"])
+            elif t == "message_start":
+                raw.update((ev.get("message") or {}).get("usage") or {})
+            elif t == "message_delta":
+                raw.update(ev.get("usage") or {})
+                stop = (ev.get("delta") or {}).get("stop_reason")
+                cut, ended = cut or stop == "max_tokens", ended or bool(stop)
+            elif t == "message_stop":
+                ended = True
+            elif t == "error":
+                e = ev.get("error") or {}
+                kind = str(e.get("type") or "")
+                return {"ok": False, "error": f"LLM 서버 오류: {' '.join(str(e.get('message') or kind or '알 수 없는 오류').split())[:300]}",
+                        "busy": kind in ("overloaded_error", "rate_limit_error", "api_error", "timeout_error")}
+        else:
+            if ev.get("[DONE]"):
+                ended = True
+                continue
+            if isinstance(ev.get("error"), (dict, str)):
+                return {"ok": False, "error": f"LLM 서버 오류: {llm_error_text(json.dumps(ev))}"}
+            if isinstance(ev.get("usage"), dict):
+                raw = ev["usage"]
+            for c in (ev.get("choices") or [])[:1]:
+                text = (c.get("delta") or {}).get("content")
+                if isinstance(text, str) and text:
+                    parts.append(text)
+                    emit(text)
+                cut, ended = cut or c.get("finish_reason") == "length", ended or bool(c.get("finish_reason"))
+    if not ended:
+        return {"ok": False, "busy": True, "error": "AI 의 답이 도중에 끊겼습니다."}
+    return llm_done(s, "".join(parts), cut, llm_usage(s["provider"], raw) if raw else None)
 
 
 class LlmCheck:
@@ -2731,6 +2964,28 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _need_login(self):
         return self._json({"error": "웹 데스크톱에 로그인하세요", "login": True}, 401)
+
+    def _llm_stream(self, data: dict):
+        """AI 의 답을 만들어지는 대로 넘김. 한 줄에 JSON 하나: {"d": 글 조각} … 마지막 줄은 llm_chat 과 같은 답({ok, text, …}).
+        받는 쪽(화면)이 끊으면 LLM 서버에서도 그만 받음 (중지하면 그 뒤의 글 값을 내지 않게)."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def line(obj: dict) -> None:
+            try:
+                self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n")
+                self.wfile.flush()
+            except OSError as e:                      # 끊긴 연결에 씀
+                raise StreamStopped() from e
+        out = llm_stream(data, lambda text: line({"d": text}))
+        try:
+            line(out)
+        except StreamStopped:
+            pass
 
     def _llm_shared(self, method: str, path: str):
         """ECU ALM 이 부르는 길 (share_forward). 브라우저가 부르는 길이 아니라서 쿠키 · Origin 이 아니라 토큰으로 확인함:
@@ -3518,7 +3773,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
-            return self._json(llm_chat(data))
+            return self._llm_stream(data) if data.get("stream") is True else self._json(llm_chat(data))
         if path == "/api/llm/check":                 # 켜자마자(로그인 전에) 부름: 정해 둔 말만 보내고 KEEP 초에 한 번이라 로그인을 요구하지 않음
             return self._json(LLM_CHECK.run(data.get("force") is True))
         if path == "/api/assistant/log":

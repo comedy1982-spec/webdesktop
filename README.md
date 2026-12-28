@@ -56,6 +56,7 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - AllInOneCode가 부르는 `GET /aic/alm/swpkg`, `POST /aic/alm/swpkg/import`를 ECU ALM의 `/api/swpkg`, `/api/swpkg/import`로 넘깁니다. 보내기는 AllInOneCode의 `X-AIC-ALM` 헤더가 있어야 하고, AllInOneDesign의 헤더로는 보낼 수 없습니다.
   웹 데스크톱의 AllInOneCode에서는 AI 초안(`/aic/ai/*`)을 쓰지 않습니다. 회사 자료가 LLM으로 나가지 않게 막아 둔 것입니다.
 - AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
+- AI 비서의 LLM 호출(`/api/llm/chat`)을 대신 보냅니다. 답을 만들어지는 대로 넘기고(`stream: true`), Claude API 에는 프롬프트 캐시 표시를 붙여 같은 지침과 앞선 대화를 다시 읽지 않게 합니다. 스트림이나 캐시 표시를 모르는 서버에는 예전처럼 보냅니다(`docs/assistant.md` 의 "덜 기다리고 덜 쓰기").
 - `/vendor/…`와 `/aod/vendor/…`로 위의 화면 라이브러리를 제공합니다(AllInOneDesign 폴더에 사본이 없을 때).
 - AI 비서의 문제 · 개선 접수를 `assistant-reports.jsonl` 에 남깁니다(`/api/assistant/report*`). 접수할 때의 툴 상태 · 받은 버전 · 로그 끝부분을 런처가 붙이고, 모든 접수와 로그는 ECU ALM 의 관리자만 읽습니다.
 - 표준 라이브러리만 사용합니다.
