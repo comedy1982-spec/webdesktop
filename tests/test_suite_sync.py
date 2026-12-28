@@ -25,6 +25,7 @@ FILES = {
     "voice-history": {"index.html": "<html>", "recognizer.js": "", "store.js": "", "tests/t.mjs": "", ".github/workflows/p.yml": ""},
     "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
     "swdfmea": {"swdfmea/__main__.py": "v1\n", "swdfmea/web/index.html": "<html>", "README.md": "", "tests/test_core.py": "", "docs/concept.html": "", ".gitignore": "/projects/\n"},
+    "git-studio": {"gitstudio/__main__.py": "v1\n", "gitstudio/web/index.html": "<html>", "README.md": "", "tests/test_gitstudio.py": ""},
 }
 
 

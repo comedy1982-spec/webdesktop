@@ -9,3 +9,4 @@ __pycache__/
 vendor/
 dist/
 windows-ca.pem
+gitstudio.log

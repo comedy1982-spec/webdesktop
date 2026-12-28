@@ -1091,6 +1091,9 @@ const APPS = {
   // SW DFMEA 워크벤치 (swdfmea 저장소): DFMEA 행을 ECU ALM 의 SWE.1~6 에 잇고 게이트 · 실패 환류를 계산. 런처가 Python 서버를 켬
   dfmea: { name: "SW DFMEA", color: "#7c3aed", w: 1320, h: 820, mount: mountDfmea,
            glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M8 5.2v3.6M8 11h.01"/></svg>` },
+  // GitStudio (git-studio 저장소): SourceTree 처럼 쓰는 Git 화면. ECU ALM 의 CR · 문제 · 요구사항으로 브랜치와 pull request 를 만듦. 런처가 Python 서버를 켬
+  gitstudio: { name: "GitStudio", color: "#0b5cad", w: 1320, h: 820, mount: mountGitStudio,
+               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 7.1c0 2.6-3.2 2.4-7 3.4"/></svg>` },
   // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic, icon: "icons/aic.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
@@ -2476,6 +2479,69 @@ function mountDfmea(root, opts = {}) {
   if (!IS_LOCAL) st.textContent = "SW DFMEA 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
   return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
+}
+
+// GitStudio: 런처가 켠 서버(기본 8770)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 ECU ALM 의 CR · 요구사항을 읽고 씀 (토큰 없이)
+function mountGitStudio(root, opts = {}) {
+  let alive = true, timer = 0;
+  const app = APPS.gitstudio, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">GitStudio 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">git-studio 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\git-studio" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="GitStudio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+  };
+  const fail = (s) => {
+    st.textContent = "GitStudio 서버를 켜지 못했습니다";
+    msg.textContent = s.message || s.error || ""; msg.hidden = false; retry.hidden = false;
+    log.textContent = s.log || ""; log.hidden = !s.log;
+  };
+  let asked = false;
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/gitstudio/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (!s.found) { st.textContent = "GitStudio 폴더를 찾지 못했습니다 — Update.bat 으로 받거나 폴더를 지정하세요"; cfg.hidden = false; return; }
+    if (s.state === "error") return fail(s);
+    // 이 런처가 켠 서버일 때만 바로 보여 줌: 지난번에 남은 서버는 옛 코드일 수 있어 런처가 끄고 새로 켬
+    if (s.state === "running" && (s.started_here || asked)) return show(s.url);
+    if (!asked && s.state !== "starting") {
+      asked = true;
+      const r = await post("/api/gitstudio/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) return fail(r);
+    }
+    st.textContent = s.message || "GitStudio 서버를 켜는 중…";
+    timer = setTimeout(poll, 700);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; asked = true; post("/api/gitstudio/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/gitstudio/config", { gitstudio_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; asked = false; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "GitStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); };
 }
 
 function mountAod(root, opts = {}) { return mountPeer("aod", root, opts); }
@@ -5566,7 +5632,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["진단 임계값", "진단 임계"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
