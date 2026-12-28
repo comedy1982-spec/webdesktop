@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- SW DFMEA: a risk matrix sheet with a warning sign -->
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a99bff"/><stop offset="1" stop-color="#6a4be3"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9e6fb"/></linearGradient>
+    <linearGradient id="tri" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#ffe66b"/><stop offset="1" stop-color="#f7a614"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ee0a8"/><stop offset="1" stop-color="#22b77d"/></linearGradient>
+    <linearGradient id="y" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd966"/><stop offset="1" stop-color="#f5b01f"/></linearGradient>
+    <linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9f8a"/><stop offset="1" stop-color="#f4694f"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7186"/><stop offset="1" stop-color="#e02a4a"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2"/><feOffset dy="4"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g id="fit" transform="translate(64 64) scale(.94) translate(-65 -67)">
+  <g filter="url(#sh)">
+    <g transform="rotate(-6 60 60)">
+      <rect x="9" y="24" width="98" height="78" rx="12" transform="translate(0 6)" fill="#4a35b5"/>
+      <rect x="9" y="24" width="98" height="78" rx="12" fill="url(#frame)"/>
+      <rect x="9" y="24" width="98" height="30" rx="12" fill="#fff" opacity=".16"/>
+      <rect x="16" y="31" width="84" height="64" rx="7" fill="url(#panel)"/>
+      <g>
+        <rect x="21" y="36" width="23" height="15.5" rx="4" fill="url(#y)"/><rect x="46.5" y="36" width="23" height="15.5" rx="4" fill="url(#o)"/><rect x="72" y="36" width="23" height="15.5" rx="4" fill="url(#r)"/>
+        <rect x="21" y="55" width="23" height="15.5" rx="4" fill="url(#g)"/><rect x="46.5" y="55" width="23" height="15.5" rx="4" fill="url(#y)"/><rect x="72" y="55" width="23" height="15.5" rx="4" fill="url(#o)"/>
+        <rect x="21" y="74" width="23" height="15.5" rx="4" fill="url(#g)"/><rect x="46.5" y="74" width="23" height="15.5" rx="4" fill="url(#g)"/><rect x="72" y="74" width="23" height="15.5" rx="4" fill="url(#y)"/>
+      </g>
+    </g>
+    <g>
+      <path d="M94 68 118 108H70Z" transform="translate(0 5)" fill="#b96a06" stroke="#b96a06" stroke-width="9" stroke-linejoin="round"/>
+      <path d="M94 68 118 108H70Z" fill="url(#tri)" stroke="url(#tri)" stroke-width="9" stroke-linejoin="round"/>
+      <path d="M94 72 104 89H84Z" fill="#fff" opacity=".28"/>
+      <path d="M94 80V94" stroke="#5a3300" stroke-width="6.5" stroke-linecap="round"/><circle cx="94" cy="103.5" r="3.7" fill="#5a3300"/>
+    </g>
+  </g>
+  </g>
+</svg>

@@ -94,9 +94,10 @@
   #home .chip b { display: block; font-size: 13px; font-weight: 600; }
   #home .chip small { display: block; font-size: 11.5px; color: var(--home-sub); margin-top: 2px; }
   #home .chip svg { flex-shrink: 0; color: var(--home-sub); }
-  #tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 44px; width: min(820px, 100%); }
+  /* 바로가기: 여덟 개까지 한 줄, 그보다 많으면 두 줄로 고르게 (--per = 한 줄에 놓을 개수, paintTiles 가 정함). 자리가 모자라면 96px 까지 줄이고 그다음은 줄을 넘김 */
+  #tiles { --per: 8; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 44px; width: min(calc(var(--per) * 116px), 100%); }
   .tile {
-    position: relative; width: 112px; padding: 14px 6px 10px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+    position: relative; width: clamp(96px, calc((100% - (var(--per, 8) - 1) * 4px) / var(--per, 8)), 112px); padding: 14px 2px 10px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--home-fg); font: inherit;
   }
   .tile:hover, .tile:focus-visible { background: var(--home-tile); outline: none; }
@@ -1082,7 +1083,7 @@ const APPS = {
               glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16"><path d="M8 1.5l3.2 3.4L8 8.3 4.8 4.9z" fill="#fde047"/><circle cx="4.3" cy="11" r="3" fill="#f87171"/><path d="M11.7 7.8l3 5.2h-6z" fill="#4ade80"/></svg>` },
   star:     { name: "별빛 방어대", color: "#be185d", w: 440, h: 640, mount: mountStarDefense,
               glyph: `<svg width="64%" height="64%" viewBox="0 0 16 16" fill="#fff"><path d="M8 1.5l2 5.5 3.5 2.5v2L10 10.5 9 13H7l-1-2.5L2.5 11.5v-2L6 7z"/><circle cx="3" cy="3" r=".8"/><circle cx="13" cy="4" r=".6"/></svg>` },
-  browser:  { name: "브라우저", color: "#7c3aed", w: 900, h: 600, mount: mountBrowser,
+  browser:  { name: "브라우저", color: "#7c3aed", w: 900, h: 600, mount: mountBrowser, icon: "icons/browser.png",
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c-2.2 2.4-2.2 10.2 0 12.6M8 1.7c2.2 2.4 2.2 10.2 0 12.6"/></svg>` },
   terminal: { name: "터미널", glyph: ">_", color: "#475569", w: 560, h: 340, mount: mountTerminal, icon: "icons/terminal.png" },
   // ECU-ALM 저장소의 로고(파란 사각형 + 가로줄 3개)를 그대로 사용
@@ -1094,22 +1095,22 @@ const APPS = {
   aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod, icon: "icons/aod.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
   // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
-  diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag,
+  diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
   // TestAutoStudio (test-automation-studio 저장소의 TestAutoStudio 폴더): TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 웹 대시보드. 런처가 Flask 서버를 켬
   tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas,
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
   // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
-  safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety,
+  safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety, icon: "icons/safety.png",
             glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M5.6 7.9l1.8 1.8 3.2-3.5"/></svg>` },
   // 음성 기록 (voice-history 저장소, 런처의 /voice/): 말하면 받아써서 대화 이력으로 저장
-  voice: { name: "음성 기록", color: "#c2410c", w: 460, h: 760, mount: mountVoice,
+  voice: { name: "음성 기록", color: "#c2410c", w: 460, h: 760, mount: mountVoice, icon: "icons/voice.png",
            glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5"/><path d="M3.3 7.6a4.7 4.7 0 0 0 9.4 0M8 12.3v2"/></svg>` },
   // 회의 (meeting-app 저장소): 화상회의 · 화면 공유 · 채팅 · 실시간 받아쓰기 · 회의록. 런처가 Node 서버를 켬
-  meet: { name: "회의", color: "#2563eb", w: 1100, h: 720, mount: mountMeet,
+  meet: { name: "회의", color: "#2563eb", w: 1100, h: 720, mount: mountMeet, icon: "icons/meet.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="M10.5 7l4-2.3v6.6l-4-2.3"/></svg>` },
   // SW DFMEA 워크벤치 (swdfmea 저장소): DFMEA 행을 ECU ALM 의 SWE.1~6 에 잇고 게이트 · 실패 환류를 계산. 런처가 Python 서버를 켬
-  dfmea: { name: "SW DFMEA", color: "#7c3aed", w: 1320, h: 820, mount: mountDfmea,
+  dfmea: { name: "SW DFMEA", color: "#7c3aed", w: 1320, h: 820, mount: mountDfmea, icon: "icons/dfmea.png",
            glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M8 5.2v3.6M8 11h.01"/></svg>` },
   // GitStudio (git-studio 저장소): SourceTree 처럼 쓰는 Git 화면. ECU ALM 의 CR · 문제 · 요구사항으로 브랜치와 pull request 를 만듦. 런처가 Python 서버를 켬
   gitstudio: { name: "GitStudio", color: "#0b5cad", w: 1320, h: 820, mount: mountGitStudio,
@@ -8669,7 +8670,7 @@ Object.entries(APPS).forEach(([id, a]) => {
 const Home = {
   KEY: "webdesktop.home.pins",
   DEFAULT: ["alm", "aod", "aic", "dfmea", "diag", "safety", "assistant", "aspice", "meet", "voice", "browser"],
-  MAX: 11,
+  MAX: 16,         // 한 줄에 여덟 개씩 두 줄
   el: document.getElementById("home"),
   // 툴 셋은 네 툴이 함께 쓰는 차분한 툴 색, 나머지 앱은 제 색을 회색 쪽으로 눌러서 씀
   color(id) {
@@ -8705,6 +8706,8 @@ const Home = {
       add.onclick = e => { e.stopPropagation(); this.openPick(add); };
       box.appendChild(add);
     }
+    const n = box.children.length;
+    box.style.setProperty("--per", Math.min(8, n > 8 ? Math.ceil(n / 2) : Math.max(1, n)));
   },
   // 바로가기 추가: 아직 안 넣은 앱을 고름
   openPick(anchor) {
