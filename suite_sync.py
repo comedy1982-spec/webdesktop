@@ -46,7 +46,7 @@ REPOS = {
     "test-automation-studio": ("test-automation-studio", ()),      # TestAutoStudio/ 하나뿐. 그 안의 .gitignore 가 .venv · 설정 · 시험 결과를 가려 줘서 업데이트해도 남음
     "sw_ut_it": ("sw_ut_it", ("tests/*", ".gitattributes")),      # UT/IT Studio. 확정한 기대값(data/) · .venv 는 .gitignore 가 가려 줘서 업데이트해도 남음
     "git-studio": ("git-studio", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),          # 설정 · 토큰은 사용자 폴더(~/.gitstudio)에 있어 그대로 남음
-    "misrac-rule-checker": ("misrac-rule-checker", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),      # 프로젝트 목록 · 편차는 사용자 폴더(~/.misrac-rule-checker)에 있어 그대로 남음
+    "misrac-rule-checker": ("MisraCheck", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),      # 프로젝트 목록 · 편차는 사용자 폴더(~/.misrac-rule-checker)에 있어 그대로 남음
 }
 PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web", "diaginfo": "dist", "safety-analysis": "dadusafety",
            "voice-history": "recognizer.js", "meeting-app": "server", "swdfmea": "swdfmea", "git-studio": "gitstudio", "misrac-rule-checker": "misrac_checker", "test-automation-studio": "TestAutoStudio", "sw_ut_it": "app.py"}      # 이것이 있으면 '푼 폴더'

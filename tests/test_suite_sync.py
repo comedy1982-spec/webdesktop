@@ -49,7 +49,7 @@ class Suite:
     def __init__(self, t: Path) -> None:
         self.origin, self.root, self.lines = t / "origin", t / "suite", []
         for name, files in FILES.items():
-            d = self.origin / (name + ".git")
+            d = self.origin / (suite_sync.REPOS[name][0] + ".git")        # the folder and the repository may differ (misrac-rule-checker / MisraCheck)
             d.mkdir(parents=True)
             subprocess.run(["git", "init", "-q", "-b", "main", str(d)], check=True, capture_output=True)
             commit(d, files, "first")
