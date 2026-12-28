@@ -4988,6 +4988,14 @@ const ASST_AGENTS = [
     { name: "alm.find", kind: "read", args: { query: "text", project: "id?" }, desc: "항목을 ID 나 제목의 낱말로 찾음 (30개까지). ID 를 모를 때 먼저 부름" },
     { name: "alm.item", kind: "read", args: { id: "id", project: "id?" }, desc: "항목 하나의 제목 · 본문 · 상태 · 속성 · 위아래 추적 연결" },
     { name: "alm.diag", kind: "read", args: { project: "id?" }, desc: "ECU ALM 에 들어와 있는 진단 임계 결과와 DTC · 요구사항 연결 상태 (SYS.3 > 진단)" },
+    { name: "alm.schedule", kind: "read", args: { only: "one:open|late|milestones|all?", project: "id?" }, desc: "일정(MAN.3): 지표(진척 · SPI · 늦은 일 수 · 다음 마일스톤)와 일 목록. only: open(끝나지 않은 일, 기본) · late(늦은 일) · milestones · all. 60개까지, 넘으면 more 에 남은 수" },
+    { name: "alm.trace", kind: "read", args: { stage: "one:SYS1|SYS2|SYS3|SYS4|SYS5|HWE1|HWE2|HWE3|HWE4|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6?", rule: "one:no_upstream|unallocated|unverified?", project: "id?" },
+      desc: "추적성: 전체 커버리지, 단계마다 빠진 연결 수(no_upstream 상위 근거 없음 · unallocated 하위 전개 없음 · unverified 검증 연결 없음), 확인이 필요한(suspect) 연결 수, 빠진 항목 목록(60개까지). stage · rule 로 좁힘" },
+    { name: "alm.audit", kind: "read", args: { sev: "one:error|warn|info?", rule: "line?", item: "id?", project: "id?" },
+      desc: "감사 경고: 오류 · 경고 수, 커버리지, 규칙마다 건수(by_rule), 경고 목록(오류 먼저, 60개까지). sev 를 비우면 error 와 warn. rule 은 by_rule 에 나온 이름, item 은 그 항목에 걸린 것만" },
+    { name: "alm.records", kind: "read", args: { kind: "one:CR|PR|RSK|REL|QA|QF|COM|SG|SA|AA|STR|VAL?", open: "one:yes|no?", project: "id?" },
+      desc: "지원 프로세스의 기록 목록: CR(변경 요청) · PR(문제) · RSK(리스크) · REL(릴리스) · QA/QF(QA 점검 · 지적) 등. 종류마다 전체 · 열린 수와 기록(상태 · 담당 · 기한 · 우선순위). open: yes 면 끝나지 않은 것만" },
+    { name: "alm.record", kind: "read", args: { id: "id", project: "id?" }, desc: "기록 하나(CR-001 · PR-003 …): 내용, 걸린 항목, 이력, 다음에 갈 수 있는 상태와 막는 것" },
     { name: "alm.ask", kind: "delegate", args: { request: "text", project: "id?" },
       desc: "ECU ALM 의 AI 에이전트에게 일을 맡김: 여러 항목의 분석 · 전개 · 검토 · 링크 · 변경 요청 · 수정. request 는 그 에이전트에게 줄 요청(한국어, 필요한 항목 ID 포함). 데이터를 바꾸는 단계는 사용자 승인 뒤에만 실행됨. 결과로 그 에이전트의 답과 실행한 단계가 옴" },
     { name: "alm.open", kind: "view", args: { id: "id" }, desc: "ECU ALM 창에서 항목 하나를 엶" },
@@ -5058,6 +5066,37 @@ const ASST_AGENTS = [
     { name: "safety.edit", kind: "change", batch: true, args: { id: "id", field: "one:s|e|c|ftti|fdti|frti|comm|margin", value: "value" },
       desc: "값 하나를 고침. 위험원(HZ)은 s(0~3) · e(0~4) · c(0~3), 안전 목표(SG)는 ftti · fdti(검출) · frti(차단) · comm(통신 · 기구) · margin(여유), 모두 ms. ASIL 은 S · E · C 로 정해지므로 직접 고치지 못함. 계산된 값으로 되돌리려면 \"auto\"" },
     { name: "safety.to_alm", kind: "change", args: { project: "id?" }, desc: "안전 목표(SG)와 고장 분석(SA) 기록을 ECU ALM 프로젝트의 지원(SUP) > 기능 안전에 넣음. 화면에서 바꾼 값도 함께 감. 요구사항의 내용과 ASIL 은 바뀌지 않고, 승인된 기록은 그대로 둠" },
+  ] },
+  // 아래 넷은 서버나 브라우저 저장소에 바로 묻는 앱 (aside: 총괄 그림의 여섯 툴에는 들지 않음). 창이 꺼져 있으면 먼저 열어야 함
+  { id: "tas", name: "TestAutoStudio", aside: true, about: "TRACE32 · CANoe · CANape 와 전원 · 릴레이로 SW 시험 사양(SwTS)을 자동 실행하는 도구. TestAutoStudio 창을 열어야 서버가 켜짐 (꺼져 있으면 desktop.open 으로 tas 를 먼저 엶)", tools: [
+    { name: "tas.status", kind: "read", args: {}, desc: "장비 연결 상태(Trace32 · CANape · 전원 · 릴레이 · CANoe), 시험이 실행 중인지, 불러온 사양, 마지막 실행" },
+    { name: "tas.specs", kind: "read", args: {}, desc: "시험 사양(SwTS 엑셀) 파일 목록. 파일 이름을 tas.run 의 spec 에 씀" },
+    { name: "tas.results", kind: "read", args: {}, desc: "마지막 실행의 요약과 TC 마다의 결과 (FAIL 먼저, 150개까지)" },
+    { name: "tas.history", kind: "read", args: {}, desc: "이 서버가 켜진 뒤의 실행 이력 (최근 30개)" },
+    { name: "tas.run", kind: "change", args: { spec: "line", tcs: "ids?" }, desc: "시험 사양 하나를 실행 (spec: tas.specs 의 파일 이름, tcs: 그 TC 만). 실제 장비가 움직이므로 사용자가 실행하라고 한 사양만. Trace32 가 연결되지 않았으면 정적 검사만 됨. 결과는 끝난 뒤 tas.results 로 읽음" },
+    { name: "tas.stop", kind: "change", args: {}, desc: "실행 중인 시험을 멈춤" },
+  ] },
+  { id: "gitstudio", name: "GitStudio", aside: true, about: "Git 저장소를 SourceTree 처럼 보는 도구. 코드 내용(diff)은 비서에게 주지 않고 파일 이름까지만 줌. GitStudio 창을 열어야 서버가 켜짐 (꺼져 있으면 desktop.open 으로 gitstudio 를 먼저 엶). 강제 푸시 · 되돌리기(reset · revert) · 브랜치 지우기 · 변경 버리기는 비서로 하지 못함", tools: [
+    { name: "gitstudio.repos", kind: "read", args: {}, desc: "GitStudio 에 열어 둔 저장소와 지금 고른 저장소. 이름을 다른 도구의 repo 에 씀 (비우면 지금 고른 저장소)" },
+    { name: "gitstudio.state", kind: "read", args: { repo: "line?" }, desc: "지금 브랜치, 원격보다 앞선 · 뒤진 커밋 수, 스테이지한 파일 · 바뀐 파일 · 충돌, 브랜치와 원격 목록, 브랜치 이름에 든 ECU ALM ID" },
+    { name: "gitstudio.log", kind: "read", args: { repo: "line?", grep: "line?", author: "line?", path: "line?" }, desc: "커밋 이력 (최근 30개): sha · 날짜 · 작성자 · 제목 · 제목에 든 ECU ALM ID. grep(제목의 낱말) · author · path 로 좁힘" },
+    { name: "gitstudio.show", kind: "read", args: { sha: "id", repo: "line?" }, desc: "커밋 하나: 메시지와 바뀐 파일 이름 (코드 내용은 주지 않음). sha 는 gitstudio.log 의 것" },
+    { name: "gitstudio.fetch", kind: "change", args: { repo: "line?" }, desc: "원격에서 새 커밋 · 브랜치 정보를 가져옴 (작업 중인 파일은 바뀌지 않음)" },
+    { name: "gitstudio.pull", kind: "change", args: { repo: "line?" }, desc: "지금 브랜치에 원격의 커밋을 받아 합침" },
+    { name: "gitstudio.stage", kind: "change", args: { path: "line?", repo: "line?" }, desc: "바뀐 파일을 스테이지함 (path: 그 파일 하나, 비우면 바뀐 파일 전부)" },
+    { name: "gitstudio.commit", kind: "change", args: { message: "text", repo: "line?" }, desc: "스테이지한 파일을 커밋함. message 는 사용자가 말한 내용으로 (ECU ALM ID 는 사용자가 말했거나 읽은 것만)" },
+    { name: "gitstudio.push", kind: "change", args: { repo: "line?" }, desc: "지금 브랜치의 커밋을 원격으로 보냄 (강제 푸시는 하지 않음)" },
+    { name: "gitstudio.checkout", kind: "change", args: { branch: "line", repo: "line?" }, desc: "다른 브랜치로 바꿈 (branch: gitstudio.state 의 브랜치 이름)" },
+    { name: "gitstudio.branch", kind: "change", args: { name: "line", repo: "line?" }, desc: "지금 커밋에서 새 브랜치를 만들고 그 브랜치로 바꿈" },
+  ] },
+  { id: "meet", name: "회의", aside: true, about: "화상 회의와 자동 회의록. 회의 앱의 계정은 ECU ALM 계정과 따로이고, 회의 창에서 로그인한 사람의 회의만 보임. 회의 창을 열어야 서버가 켜짐 (꺼져 있으면 desktop.open 으로 meet 를 먼저 엶)", tools: [
+    { name: "meet.list", kind: "read", args: {}, desc: "내 회의 목록: 제목 · 상태 · 참가 코드 · 회의록 정리 상태. id 는 meet.record 에 씀" },
+    { name: "meet.record", kind: "read", args: { id: "id" }, desc: "회의 하나의 회의록(정리 · 결정 · 할 일)과 받아쓴 발언" },
+    { name: "meet.create", kind: "change", args: { title: "line" }, desc: "새 회의를 만듦 (참가 코드가 나옴). 제목은 사용자가 말한 것으로" },
+  ] },
+  { id: "voice", name: "음성 기록", aside: true, about: "말을 받아써 둔 대화 기록. 이 브라우저에 저장된 것만 읽음 (바꾸지 않음)", tools: [
+    { name: "voice.list", kind: "read", args: {}, desc: "저장된 대화 목록: 제목 · 마지막으로 바뀐 때 · 줄 수. id 는 voice.read 에 씀" },
+    { name: "voice.read", kind: "read", args: { id: "id" }, desc: "대화 하나의 받아쓴 문장 (최근 400줄 · 12,000자까지)" },
   ] },
 ];
 const ASST_TOOLS = Object.fromEntries(ASST_AGENTS.flatMap(a => a.tools.map(t => [t.name, { ...t, agent: a.id }])));
@@ -5202,6 +5241,33 @@ function asstDescribe(tool, a = {}) {
     "safety.show": () => `안전 분석에서 ${a.id} 보기`,
     "safety.edit": () => `${a.id} 의 ${ASST_SAFE[a.field] || a.field} 고치기: ${a.value === "auto" ? "계산된 값" : /^[sec]$/.test(a.field) ? String(a.field).toUpperCase() + a.value : a.value + " ms"}`,
     "safety.to_alm": () => `안전 목표 · 고장 분석을 ECU ALM 에 보내기${pj}`,
+    "alm.schedule": () => `일정 ${{ late: "(늦은 일) ", milestones: "(마일스톤) ", all: "(전부) " }[a.only] || ""}보기${pj}`,
+    "alm.trace": () => `추적성 보기${[a.stage && ` · ${a.stage}`, a.rule && ` · ${a.rule}`].filter(Boolean).join("")}${pj}`,
+    "alm.audit": () => `감사 경고 보기${[a.sev && ` · ${a.sev}`, a.rule && ` · ${a.rule}`, a.item && ` · ${a.item}`].filter(Boolean).join("")}${pj}`,
+    "alm.records": () => `${a.kind || "지원 프로세스"} 기록 목록${a.open === "yes" ? " (열린 것)" : ""}${pj}`,
+    "alm.record": () => `${a.id} 기록 읽기${pj}`,
+    "tas.status": () => "TestAutoStudio 장비 · 실행 상태 확인",
+    "tas.specs": () => "TestAutoStudio 시험 사양 목록",
+    "tas.results": () => "TestAutoStudio 마지막 실행 결과 읽기",
+    "tas.history": () => "TestAutoStudio 실행 이력 읽기",
+    "tas.run": () => `TestAutoStudio 에서 ${a.spec || "사양"} 실행${a.tcs && a.tcs.length ? ` (TC ${a.tcs.length}개)` : ""}`,
+    "tas.stop": () => "TestAutoStudio 의 실행 중인 시험 멈추기",
+    "gitstudio.repos": () => "GitStudio 저장소 목록",
+    "gitstudio.state": () => `GitStudio ${a.repo || "저장소"} 상태 읽기`,
+    "gitstudio.log": () => `GitStudio ${a.repo || "저장소"} 커밋 이력${[a.grep && ` · "${a.grep}"`, a.author && ` · ${a.author}`, a.path && ` · ${a.path}`].filter(Boolean).join("")}`,
+    "gitstudio.show": () => `GitStudio 커밋 ${a.sha || ""} 읽기`,
+    "gitstudio.fetch": () => `GitStudio ${a.repo || "저장소"} 에서 원격 정보 가져오기 (fetch)`,
+    "gitstudio.pull": () => `GitStudio ${a.repo || "저장소"} 에서 원격의 커밋 받기 (pull)`,
+    "gitstudio.stage": () => `GitStudio 에서 ${a.path || "바뀐 파일 전부"} 스테이지`,
+    "gitstudio.commit": () => "GitStudio 에서 스테이지한 파일 커밋",
+    "gitstudio.push": () => `GitStudio ${a.repo || "저장소"} 의 커밋을 원격으로 보내기 (push)`,
+    "gitstudio.checkout": () => `GitStudio 에서 ${a.branch || ""} 브랜치로 바꾸기`,
+    "gitstudio.branch": () => `GitStudio 에서 새 브랜치 ${a.name || ""} 만들기`,
+    "meet.list": () => "내 회의 목록 보기",
+    "meet.record": () => `회의 ${a.id} 의 회의록 읽기`,
+    "meet.create": () => `새 회의 만들기: ${a.title || ""}`,
+    "voice.list": () => "음성 기록의 대화 목록 보기",
+    "voice.read": () => `음성 기록 ${a.id} 읽기`,
   };
   return (Object.hasOwn(map, tool) ? map[tool] : () => tool)();
 }
@@ -5210,7 +5276,7 @@ function asstSystemPrompt(apps = []) {
   const agents = ASST_AGENTS.map(a => `## ${a.name} (${a.id})\n${a.about}\n` + a.tools.map(t =>
     `- ${t.name} [${t.kind}] ${JSON.stringify(Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v === "app" ? apps.join("|") : v.replace(/^one:/, "")])))}: ${t.desc}`).join("\n")).join("\n\n");
   return `당신은 웹 데스크톱의 AI 비서입니다. 사용자는 자동차 ECU 개발자이고, 웹 데스크톱 안에서 ECU ALM(ASPICE 산출물 관리),
-AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), 진단 임계(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
+AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), 진단 임계(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 쓰고, TestAutoStudio(SW 시험 자동 실행), GitStudio(Git), 회의, 음성 기록도 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
 
 # 툴별 에이전트와 도구
 [read] 는 읽기만, [view] 는 화면을 열거나 내려받기, [delegate] 는 그 툴의 에이전트에게 맡기기, [change] 는 바꾸기(사용자가 승인해야 실행)입니다. ? 가 붙은 인자는 없어도 됩니다.
@@ -6496,6 +6562,36 @@ async function asstDiagKept(linked) {
 }
 const asstKeptLine = k => (k.design.endsWith("저장함") ? " · 설계에도 저장" : ` · ${k.design}`);
 
+// ---- TestAutoStudio · GitStudio · 회의 · 음성 기록: 런처의 /asst/<앱>/… 로 그 서버에 묻고 시킴 (꺼져 있으면 그 창을 열라고 알려 줌)
+const asstApp = (app, api, body) => asstJSON(`/asst/${app}${api}`, body);
+const asstGit = (op, body = {}) => asstJSON(`/asst/gitstudio/${op}`, body);
+const asstBase = p => String(p).split(/[\\/]/).pop();
+const asstMore = (n, how = "") => (n > 0 ? { more: n, note: `${n}건은 싣지 않았습니다${how ? ` (${how} 다시 읽으세요)` : ""}` } : {});
+// 사양: 파일 이름이나 전체 경로로. TestAutoStudio 가 아는 사양 가운데 하나여야 함
+async function asstTasSpec(name) {
+  const all = (await asstApp("tas", "/api/specs")).specs || [], want = String(name).trim().toLowerCase();
+  const hit = all.filter(p => p.toLowerCase() === want || asstBase(p).toLowerCase() === want || asstBase(p).toLowerCase().replace(/\.xls[xm]?$/, "") === want);
+  if (hit.length !== 1) throw new Error(hit.length ? `${name} 에 맞는 사양이 여럿입니다: ${hit.map(asstBase).join(", ")}` : `TestAutoStudio 에 ${name} 사양이 없습니다. tas.specs 로 파일 이름을 먼저 보세요.`);
+  return hit[0];
+}
+// 저장소: 이름이나 경로로. 비우면 GitStudio 에서 지금 고른 저장소
+async function asstGitRepo(name) {
+  const c = await asstGit("config.get"), repos = c.repos || [], names = repos.map(r => r.name).join(", ");
+  if (!repos.length) throw new Error("GitStudio 에 열어 둔 저장소가 없습니다. GitStudio 창에서 저장소를 먼저 여세요.");
+  if (!name) { const p = repos.find(r => r.path === c.active) || (repos.length === 1 ? repos[0] : null); if (!p) throw new Error(`어느 저장소인지 정해 주세요: ${names}`); return p; }
+  const hit = repos.filter(r => r.path === name || r.name === name);
+  if (hit.length !== 1) throw new Error(hit.length ? `${name} 이라는 저장소가 여럿입니다. 경로로 정해 주세요.` : `GitStudio 에 ${name} 저장소가 없습니다. 열어 둔 저장소: ${names}`);
+  return hit[0];
+}
+// 스테이지할 파일: 하나를 정했으면 바뀐 파일 가운데 그것, 아니면 바뀐 파일 전부
+async function asstGitPaths(rp, path) {
+  const s = (await asstGit("state", { repo: rp.path })).status, all = (s.unstaged || []).map(x => x.path);
+  if (!all.length) throw new Error("스테이지할 바뀐 파일이 없습니다.");
+  if (path && !all.includes(path)) throw new Error(`${path} 는 바뀐 파일이 아닙니다. gitstudio.state 의 changed 에 나온 경로를 쓰세요.`);
+  return path ? [path] : all;
+}
+const asstGitDirty = s => (s.staged.length + s.changed.length ? [`주의: 커밋하지 않은 변경이 ${s.staged.length + s.changed.length}개 있습니다. 겹치면 GitStudio 가 멈추고 바꾸지 않습니다.`] : []);
+const asstVoice = () => { let d = {}; try { d = JSON.parse(localStorage.getItem("voice-history.v1") || "{}") || {}; } catch { d = {}; } return { convs: d.convs || {}, parts: d.parts || {} }; };
 const ASST_EXEC = {
   "desktop.windows": () => {
     const list = [...WM.wins.values()].map(w => ({ app: w.app, title: w.title, minimized: w.el.classList.contains("hidden") }));
@@ -6544,6 +6640,113 @@ const ASST_EXEC = {
     return { project: pj, loaded: r.loaded, board: r.name || "", at: r.at || "", summary: r.summary, dtcs: r.dtcs,
              diagnostics: (r.diags || []).map(d => ({ id: d.id, signal: d.signal, name: d.name, threshold: d.threshold, count: d.count, sample_ms: d.sample_ms, dtc: d.dtc, dtc_state: d.dtc_state, elements: d.elements, requirements: d.reqs, gaps: d.gaps })),
              source: asstAlmSrc(pj, "SYS.3 진단"), _summary: r.loaded ? `진단 ${r.diags.length}개` : "아직 받은 진단 없음" };
+  },
+  // ---- ECU ALM: 일정 · 추적성 · 감사 경고 · 지원 프로세스의 기록 (런처가 ECU ALM 의 답을 추려서 줌)
+  "alm.schedule": async a => {
+    const pj = await asstAlm(a.project), r = await asstJSON("/alm/plan" + asstQ({ only: a.only, project: pj })), m = r.metrics || {}, ms = m.next_milestone;
+    return { project: pj, ...r, ...asstMore(r.more, "only 로 좁혀"), source: asstAlmSrc(pj, "일정"), _summary: r.counts.tasks ? `일 ${r.counts.tasks} · 늦음 ${r.counts.late}${ms ? ` · 다음 마일스톤 ${ms.name} ${ms.date}` : ""}` : "아직 일정이 없음" };
+  },
+  "alm.trace": async a => {
+    const pj = await asstAlm(a.project), r = await asstJSON("/alm/trace" + asstQ({ stage: a.stage, rule: a.rule, project: pj })), s = r.summary || {};
+    return { project: pj, ...r, ...asstMore(r.more, "stage · rule 로 좁혀"), source: asstAlmSrc(pj, "추적성"), _summary: `커버리지 ${s.coverage ?? "-"}% · 빠진 연결 ${s.defects ?? 0} · suspect ${r.suspect_links}` };
+  },
+  "alm.audit": async a => {
+    const pj = await asstAlm(a.project), r = await asstJSON("/alm/audit" + asstQ({ sev: a.sev, rule: a.rule, item: a.item, project: pj })), s = r.summary || {};
+    return { project: pj, ...r, ...asstMore(r.more, "sev · rule · item 으로 좁혀"), source: asstAlmSrc(pj, "감사"), _summary: `오류 ${s.errors ?? 0} · 경고 ${s.warnings ?? 0}` };
+  },
+  "alm.records": async a => {
+    const pj = await asstAlm(a.project), r = await asstJSON("/alm/records" + asstQ({ kind: a.kind, open: a.open === "yes" ? "1" : "", project: pj }));
+    return { project: pj, ...r, ...asstMore(r.more, "kind · open 으로 좁혀"), source: asstAlmSrc(pj, a.kind ? `${a.kind} 기록` : "지원 프로세스 기록"), _summary: `${r.records.length + r.more}건` };
+  },
+  "alm.record": async a => {
+    const pj = await asstAlm(a.project), r = await asstJSON("/alm/record" + asstQ({ id: a.id, project: pj }));
+    return { project: pj, ...r, source: asstAlmSrc(pj, r.id), _summary: `${r.title} · ${r.status_label || r.status}` };
+  },
+  // ---- TestAutoStudio (런처가 그 서버의 정해 둔 경로만 넘김)
+  "tas.status": async () => {
+    const [s, d] = await Promise.all([asstApp("tas", "/api/status"), asstApp("tas", "/api/device_status")]);
+    const dev = (d.devices || []).map(x => ({ id: x.id, name: x.name, connected: !!x.connected })), p = d.power_status || {};
+    return { running: !!s.running, t32_connected: !!s.connected, spec: s.spec || "", last_run: s.last_run || "", devices: dev, power: { voltage: p.psu_voltage ?? null, current: p.psu_current ?? null },
+             source: "TestAutoStudio · 상태", _summary: `${s.running ? "실행 중" : "대기"} · 연결된 장비 ${dev.filter(x => x.connected).length}/${dev.length}` };
+  },
+  "tas.specs": async () => {
+    const r = await asstApp("tas", "/api/specs"), list = (r.specs || []).map(asstBase);
+    return { folder: r.current || r.root || "", specs: list.slice(0, 200), ...asstMore(Math.max(0, list.length - 200)), source: "TestAutoStudio · 시험 사양", _summary: `${list.length}개` };
+  },
+  "tas.results": async () => {
+    const acc = await asstApp("tas", "/api/accumulated");
+    const last = await asstApp("tas", "/api/results").then(r => r.result, e => { if (/결과 없음|오류 404/.test(e.message)) return null; throw e; });
+    const rank = s => (/fail|error/i.test(s) ? 0 : /pass|ok/i.test(s) ? 2 : 1), tcs = (acc.tcs || []).map(t => ({ tc: t.tc_id, status: String(t.status), sec: t.elapsed_sec })).sort((x, y) => rank(x.status) - rank(y.status));
+    const counts = {}; for (const t of tcs) counts[t.status] = (counts[t.status] || 0) + 1;
+    return { last_run: last ? { run_id: last.run_id, started_at: last.started_at, elapsed_sec: last.total_elapsed_sec, summary: last.summary } : null, counts, tcs: tcs.slice(0, 150), ...asstMore(Math.max(0, tcs.length - 150)),
+             source: "TestAutoStudio · 결과", _summary: tcs.length ? Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(" · ") : "아직 결과 없음" };
+  },
+  "tas.history": async () => {
+    const r = await asstApp("tas", "/api/history"), list = (r.history || []).slice(-30).reverse().map(h => ({ run_id: h.run_id, started_at: h.started_at, at: h.ts, ok: h.success, message: h.message, summary: h.summary, elapsed_sec: h.total_elapsed_sec }));
+    return { runs: list, source: "TestAutoStudio · 실행 이력", _summary: `${list.length}번` };
+  },
+  "tas.run": async a => {
+    const spec = await asstTasSpec(a.spec), r = await asstApp("tas", "/api/run", { spec, ...(a.tcs && a.tcs.length ? { tc_filter: a.tcs } : {}), params: {} });
+    if (r.ok === false) throw new Error(r.message || "실행하지 못했습니다");
+    return { started: true, spec: asstBase(spec), message: r.message || "", note: "끝나면 tas.results 로 결과를 읽으세요", _summary: r.message || "실행을 시작함" };
+  },
+  "tas.stop": async () => { const r = await asstApp("tas", "/api/stop", {}); return { message: r.message || "", _summary: r.message || "중단을 요청함" }; },
+  // ---- GitStudio (코드 내용은 읽지 않음. 강제 푸시 · 되돌리기 · 지우기는 런처가 넘기지 않음)
+  "gitstudio.repos": async () => {
+    const c = await asstGit("config.get"), list = (c.repos || []).map(r => ({ name: r.name, path: r.path, active: r.path === c.active }));
+    return { repos: list, source: "GitStudio · 저장소", _summary: list.length ? `${list.length}개 · 지금 ${list.find(r => r.active)?.name || "-"}` : "열어 둔 저장소 없음" };
+  },
+  "gitstudio.state": async a => {
+    const rp = await asstGitRepo(a.repo), r = await asstGit("state", { repo: rp.path }), s = r.status, f = l => (l || []).slice(0, 80).map(x => `${x.code} ${x.path}`), refs = r.refs || {};
+    return { repo: rp.name, branch: s.branch, upstream: s.upstream || "", ahead: s.ahead, behind: s.behind, detached: !!s.detached, in_progress: s.state || "", staged: f(s.staged), changed: f(s.unstaged), conflicts: f(s.conflicts),
+             branches: (refs.branches || []).slice(0, 60).map(b => ({ name: b.name, current: !!b.current, upstream: b.upstream || "", ahead: b.ahead, behind: b.behind })), remote_branches: (refs.remote_branches || []).slice(0, 60).map(b => b.name),
+             remotes: (refs.remotes || []).map(x => x.name), stashes: (refs.stashes || []).length, alm_ids: r.alm_ids || [], default_base: r.default_base || "", committer: r.identity ? `${r.identity.name} <${r.identity.email}>` : "",
+             source: `GitStudio ${rp.name} · ${s.branch}`, _summary: `${s.branch} · 스테이지 ${(s.staged || []).length} · 바뀜 ${(s.unstaged || []).length}${s.ahead ? ` · 앞섬 ${s.ahead}` : ""}${s.behind ? ` · 뒤짐 ${s.behind}` : ""}` };
+  },
+  "gitstudio.log": async a => {
+    const rp = await asstGitRepo(a.repo), r = await asstGit("log", { repo: rp.path, limit: 30, grep: a.grep || "", author: a.author || "", path: a.path || "" });
+    const list = (r.commits || []).map(c => ({ sha: c.sha.slice(0, 10), at: asstWhen(c.time), author: c.author, subject: c.subject, refs: (c.refs || []).map(x => x.name), alm: c.alm || [] }));
+    return { repo: rp.name, commits: list, source: `GitStudio ${rp.name} · 커밋 이력`, _summary: `${list.length}개` };
+  },
+  "gitstudio.show": async a => {
+    const rp = await asstGitRepo(a.repo), c = await asstGit("commit.detail", { repo: rp.path, sha: a.sha }), files = (c.files || []).map(x => `${x.code} ${x.path}`);
+    return { repo: rp.name, sha: c.sha.slice(0, 10), at: asstWhen(c.time), author: c.author, message: asstClip(c.message, 2000), files: files.slice(0, 200), ...asstMore(Math.max(0, files.length - 200)), alm: c.alm || [],
+             source: `GitStudio ${rp.name} · ${c.sha.slice(0, 10)}`, _summary: String(c.message).split("\n")[0] };
+  },
+  "gitstudio.fetch": async a => { const rp = await asstGitRepo(a.repo), r = await asstGit("fetch", { repo: rp.path }); return { repo: rp.name, output: asstClip(r.output, 1500), _summary: "원격 정보를 가져옴" }; },
+  "gitstudio.pull": async a => { const rp = await asstGitRepo(a.repo), r = await asstGit("pull", { repo: rp.path }); return { repo: rp.name, output: asstClip(r.output, 1500), _summary: "원격의 커밋을 받음" }; },
+  "gitstudio.stage": async a => {
+    const rp = await asstGitRepo(a.repo), paths = await asstGitPaths(rp, a.path);
+    await asstGit("stage", { repo: rp.path, paths });
+    return { repo: rp.name, staged: paths.slice(0, 80), _summary: `${paths.length}개 스테이지` };
+  },
+  "gitstudio.commit": async a => { const rp = await asstGitRepo(a.repo), r = await asstGit("commit", { repo: rp.path, message: a.message }); return { repo: rp.name, sha: String(r.sha || "").slice(0, 10), _summary: `커밋 ${String(r.sha || "").slice(0, 10)}` }; },
+  "gitstudio.push": async a => { const rp = await asstGitRepo(a.repo), r = await asstGit("push", { repo: rp.path }); return { repo: rp.name, output: asstClip(r.output, 1500), _summary: "원격으로 보냄" }; },
+  "gitstudio.checkout": async a => { const rp = await asstGitRepo(a.repo); await asstGit("checkout", { repo: rp.path, name: a.branch }); return { repo: rp.name, branch: a.branch, _summary: `${a.branch} 로 바꿈` }; },
+  "gitstudio.branch": async a => { const rp = await asstGitRepo(a.repo); await asstGit("branch.create", { repo: rp.path, name: a.name, checkout: true }); return { repo: rp.name, branch: a.name, _summary: `${a.name} 을 만들고 바꿈` }; },
+  // ---- 회의 (회의 앱에 로그인한 사람의 것만)
+  "meet.list": async () => {
+    const [me, r] = await Promise.all([asstApp("meet", "/api/me"), asstApp("meet", "/api/meetings")]);
+    const list = (r.meetings || []).map(m => ({ id: m.id, title: m.title, status: m.status, code: m.code, host: m.hostName, created: asstWhen(m.createdAt), started: m.startedAt ? asstWhen(m.startedAt) : "", ended: m.endedAt ? asstWhen(m.endedAt) : "", record: m.summaryStatus || "" }));
+    return { signed_in: me.user ? me.user.displayName || me.user.username : "", meetings: list.slice(0, 60), ...asstMore(Math.max(0, list.length - 60)), source: "회의 · 내 회의", _summary: `${list.length}개` };
+  },
+  "meet.record": async a => {
+    const r = await asstApp("meet", `/api/meetings/${encodeURIComponent(a.id)}/record.md`), t = String(r.text || "");
+    return { id: a.id, record: asstClip(t, 14000), source: `회의 · ${a.id} 회의록`, _summary: (t.split("\n").find(l => l.trim()) || "").replace(/^#+\s*/, "").slice(0, 60) };
+  },
+  "meet.create": async a => { const m = (await asstApp("meet", "/api/meetings", { title: a.title })).meeting; return { id: m.id, title: m.title, code: m.code, _summary: `${m.title} · 참가 코드 ${m.code}` }; },
+  // ---- 음성 기록 (이 브라우저에 저장된 것을 읽기만)
+  "voice.list": () => {
+    const v = asstVoice(), list = Object.entries(v.convs).map(([id, c]) => ({ id, title: c.title || "", updated: asstWhen(c.updatedAt), lines: c.count || 0, at: c.updatedAt || 0 })).sort((x, y) => y.at - x.at).map(({ at, ...x }) => x);
+    return { conversations: list.slice(0, 100), ...asstMore(Math.max(0, list.length - 100)), source: "음성 기록 · 이 브라우저에 저장된 대화", _summary: `${list.length}개` };
+  },
+  "voice.read": a => {
+    const v = asstVoice(), c = Object.hasOwn(v.convs, a.id) ? v.convs[a.id] : null;
+    if (!c) throw new Error(`음성 기록에 ${a.id} 대화가 없습니다. voice.list 로 다시 보세요.`);
+    const all = Object.values(v.parts).filter(p => p && p.conv === a.id).sort((x, y) => x.n - y.n).flatMap(p => p.lines || []), out = [];
+    let size = 0;
+    for (const l of all.slice(-400).reverse()) { const t = String(l.t || l.raw || ""); size += t.length; if (size > 12000) break; out.unshift({ at: asstWhen(l.at), speaker: l.sp ?? "", text: t }); }
+    return { id: a.id, title: c.title || "", lines: out, ...(all.length > out.length ? { more: all.length - out.length, note: `앞의 ${all.length - out.length}줄은 싣지 않았습니다 (최근 것만)` } : {}), source: `음성 기록 · ${c.title || a.id}`, _summary: `${out.length}줄` };
   },
   "alm.open": async a => { const it = await ASST_EXEC["alm.item"]({ id: a.id }); Bridge.send("alm", { type: "alm.open", id: a.id }); return { opened: a.id, title: it.title, _summary: it.title || a.id }; },      // 없는 항목이면 열었다고 하지 않음
   "alm.ask": (a, run) => asstAlmAgent(a, run),
@@ -6753,6 +6956,48 @@ const ASST_EXEC = {
 };
 
 const ASST_PREVIEW = {
+  // ---- TestAutoStudio · GitStudio · 회의: 바꾸기 전에 지금 상태를 읽어 카드에 보임
+  "tas.run": async a => {
+    const spec = await asstTasSpec(a.spec), s = await ASST_EXEC["tas.status"]();
+    if (s.running) throw new Error("이미 시험이 실행 중입니다. 끝난 뒤에 하거나 tas.stop 으로 멈추세요.");
+    return { lines: [`사양: ${spec}`, a.tcs && a.tcs.length ? `TC ${a.tcs.length}개만: ${a.tcs.slice(0, 12).join(", ")}${a.tcs.length > 12 ? " …" : ""}` : "사양의 TC 전부",
+      `장비: ${s.devices.map(d => `${d.name} ${d.connected ? "연결" : "끊김"}`).join(" · ")}`,
+      s.t32_connected ? "주의: 실제 장비(TRACE32 · 전원 · 릴레이)가 움직입니다. 시료와 배선을 확인한 뒤 승인하세요." : "Trace32 가 연결되지 않아 정적 검사(CODE_CHK · LSL_SIZE_CHK)만 실행됩니다. 다른 TC 가 들어 있으면 TestAutoStudio 가 거절합니다."] };
+  },
+  "tas.stop": async () => { const s = await ASST_EXEC["tas.status"](); return { lines: [s.running ? `실행 중인 시험을 멈춥니다${s.spec ? ` (${asstBase(s.spec)})` : ""}. 하던 TC 는 끝까지 하지 못할 수 있습니다.` : "지금 실행 중인 시험이 없습니다 (멈출 것이 없음)."] }; },
+  "gitstudio.fetch": async a => { const s = await ASST_EXEC["gitstudio.state"](a); if (!s.remotes.length) throw new Error("이 저장소에는 원격이 없습니다."); return { lines: [`저장소: ${s.repo} · 브랜치 ${s.branch}`, `원격: ${s.remotes.join(", ")}`, "작업 중인 파일과 브랜치는 바뀌지 않습니다."] }; },
+  "gitstudio.pull": async a => {
+    const s = await ASST_EXEC["gitstudio.state"](a);
+    if (!s.upstream) throw new Error(`${s.branch} 브랜치에 연결된 원격 브랜치가 없어 받을 곳이 없습니다.`);
+    return { lines: [`저장소: ${s.repo}`, `${s.upstream} → ${s.branch} (원격이 ${s.behind}개 앞섬 — fetch 한 뒤의 수)`, ...asstGitDirty(s)] };
+  },
+  "gitstudio.stage": async a => { const rp = await asstGitRepo(a.repo), paths = await asstGitPaths(rp, a.path); return { lines: [`저장소: ${rp.name}`, `스테이지할 파일 ${paths.length}개:`, ...paths.slice(0, 30), ...(paths.length > 30 ? [`… 외 ${paths.length - 30}개`] : [])] }; },
+  "gitstudio.commit": async a => {
+    const s = await ASST_EXEC["gitstudio.state"](a);
+    if (!s.staged.length) throw new Error("스테이지한 파일이 없습니다. gitstudio.stage 로 먼저 스테이지하세요.");
+    if (s.conflicts.length) throw new Error("충돌한 파일이 있습니다. GitStudio 창에서 충돌을 먼저 푸세요.");
+    return { after: a.message, lines: [`저장소: ${s.repo} · 브랜치 ${s.branch}`, `커밋하는 사람: ${s.committer || "정해지지 않음"}`, `커밋할 파일 ${s.staged.length}개:`, ...s.staged.slice(0, 30), ...(s.staged.length > 30 ? ["…"] : []),
+      ...(s.changed.length ? [`스테이지하지 않은 ${s.changed.length}개는 이 커밋에 들어가지 않습니다.`] : []), "커밋 메시지는 AI 비서가 쓴 글입니다. 확인하세요."] };
+  },
+  "gitstudio.push": async a => {
+    const s = await ASST_EXEC["gitstudio.state"](a);
+    if (!s.remotes.length) throw new Error("이 저장소에는 원격이 없습니다.");
+    if (s.upstream && !s.ahead) throw new Error("원격에 보낼 새 커밋이 없습니다.");
+    return { lines: [`저장소: ${s.repo}`, s.upstream ? `${s.branch} → ${s.upstream} (커밋 ${s.ahead}개)` : `${s.branch} 를 원격 ${s.remotes[0]} 에 새 브랜치로 올림`,
+      ...(s.behind ? [`주의: 원격이 ${s.behind}개 앞서 있어 거절될 수 있습니다 (먼저 pull). 강제로 보내지는 않습니다.`] : []), "보낸 커밋은 다른 사람에게 보입니다. 비서로는 되돌리지 못합니다."] };
+  },
+  "gitstudio.checkout": async a => {
+    const s = await ASST_EXEC["gitstudio.state"](a), known = [...s.branches.map(b => b.name), ...s.remote_branches];
+    if (!known.includes(a.branch)) throw new Error(`${a.branch} 브랜치가 없습니다. 있는 브랜치: ${s.branches.map(b => b.name).slice(0, 20).join(", ")}`);
+    if (s.branch === a.branch) throw new Error(`이미 ${a.branch} 브랜치입니다.`);
+    return { before: s.branch, after: a.branch, lines: [`저장소: ${s.repo}`, ...asstGitDirty(s)] };
+  },
+  "gitstudio.branch": async a => {
+    const s = await ASST_EXEC["gitstudio.state"](a);
+    if (s.branches.some(b => b.name === a.name)) throw new Error(`${a.name} 브랜치가 이미 있습니다.`);
+    return { before: s.branch, after: a.name, lines: [`저장소: ${s.repo}`, `${s.branch} 의 지금 커밋에서 새 브랜치를 만들고 그 브랜치로 바꿉니다.`, ...asstGitDirty(s)] };
+  },
+  "meet.create": async a => { const me = await asstApp("meet", "/api/me"); return { lines: [`회의 제목: ${a.title}`, `진행자: ${me.user ? me.user.displayName || me.user.username : "(회의 앱에 로그인하지 않음)"}`, "만든 회의는 회의 창의 목록에 나타납니다. 비서로는 지우지 못합니다."] }; },
   "desktop.undo": async (a, run, earlier = []) => {
     const all = await ASST_LOG.list(), at = id => all.findIndex(x => x.id === id), i = at(a.change), e = all[i];
     if (!e) throw new Error(`변경 기록에 ${a.change} 가 없습니다. desktop.changes 로 다시 보세요.`);
@@ -6988,7 +7233,8 @@ const ASST_LOG = {
     return [...m.values()].reverse();
   },
 };
-const asstNoUndo = tool => ({ "aod.run": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "aod.ask": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "diag.load": "다른 회로로 진단을 다시 만들면 됩니다", "dfmea.add": "행 지우기는 SW DFMEA 창에서 합니다", "alm.undo_send": "다시 넣으려면 그 툴에서 다시 보내면 됩니다", "dfmea.make_spec": "만든 사양은 SW DFMEA 창에서 지웁니다", "dfmea.confirm_link": "연결 확인은 되돌리지 않습니다",
+const asstNoUndo = tool => ({ "tas.run": "실행한 시험은 되돌릴 수 없습니다", "tas.stop": "멈춘 시험은 다시 실행하면 됩니다", "gitstudio.fetch": "가져온 원격 정보는 되돌릴 것이 없습니다", "gitstudio.pull": "받은 커밋은 GitStudio 창에서 되돌립니다", "gitstudio.stage": "GitStudio 창에서 스테이지를 풉니다", "gitstudio.commit": "커밋은 GitStudio 창에서 되돌립니다", "gitstudio.push": "원격에 보낸 커밋은 비서로 되돌리지 못합니다", "gitstudio.checkout": "원래 브랜치로 다시 바꾸면 됩니다", "gitstudio.branch": "만든 브랜치는 GitStudio 창에서 지웁니다", "meet.create": "만든 회의는 회의 창에서 정리합니다",
+  "aod.run": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "aod.ask": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "diag.load": "다른 회로로 진단을 다시 만들면 됩니다", "dfmea.add": "행 지우기는 SW DFMEA 창에서 합니다", "alm.undo_send": "다시 넣으려면 그 툴에서 다시 보내면 됩니다", "dfmea.make_spec": "만든 사양은 SW DFMEA 창에서 지웁니다", "dfmea.confirm_link": "연결 확인은 되돌리지 않습니다",
   "alm.ask": "ECU ALM 의 항목 이력에서 되돌립니다", "dfmea.to_alm": "만든 초안은 ECU ALM 에서 지웁니다", ...Object.fromEntries(["aod.send", "aic.send", "diag.to_alm", "safety.to_alm"].map(t => [t, "보낼 때 바뀐 것이 없었거나, 되돌리기가 없던 ECU ALM 에 보낸 것입니다. alm.sends 로 보낸 기록을 확인하세요"])) }[tool] || "되돌릴 내용이 남아 있지 않습니다");
 // 되돌리기 전에 보일 것: 지금 값 → 되돌린 값. 그 뒤에 또 바뀌었으면 알림
 // first: 한 묶음에서 이것보다 먼저 되돌릴 기록들 (그때는 지금 값이 아니라 기록의 값을 보이고, 실행할 때 맞는지 다시 봄)

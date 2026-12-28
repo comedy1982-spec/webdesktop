@@ -839,6 +839,18 @@ class GitStudioManager:
         except (OSError, ValueError):
             return None
 
+    def token(self, fresh: bool = False) -> str:
+        """GitStudio 가 제 화면에 심어 주는 요청 토큰 (서버가 다시 켜지면 바뀜). AI 비서의 요청을 런처가 대신 보낼 때 씀."""
+        if fresh or not getattr(self, "_token", ""):
+            self._token = ""
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/", timeout=5) as r:
+                    m = re.search(r'<meta name="gs-token" content="([A-Za-z0-9_-]{8,200})"', r.read(8192).decode("utf-8", "replace"))
+                self._token = m.group(1) if m else ""
+            except (OSError, ValueError):
+                pass
+        return self._token
+
     def ours(self) -> bool:
         return bool(self.proc and self.proc.poll() is None)
 
@@ -1131,6 +1143,112 @@ class TasManager:
             p.kill()
         self._set("stopped", "")
         return {"ok": True}
+
+
+# ---------------------------------------------------------------- AI 비서: ECU ALM 의 일정 · 추적성 · 감사 · 기록을 읽을 만큼만 추림
+# ECU ALM 의 답은 화면용이라 크다 (감사 · 추적성은 수백 KB). 비서에게는 요약과 고른 줄만 넘기고, 몇 건을 뺐는지 적음.
+ALM_ROWS = 60
+
+
+def _alm_cut(rows: list, n: int = ALM_ROWS) -> tuple[list, int]:
+    return rows[:n], max(0, len(rows) - n)
+
+
+def alm_plan_digest(j: dict, only: str = "") -> dict:
+    """일정(MAN.3): 지표, 상태별 수, 늦은 일, 마일스톤. only: late(늦은 것) · open(끝나지 않은 것, 기본) · milestones · all."""
+    tasks = [t for t in j.get("tasks") or [] if not t.get("summary")]
+    pick = lambda t: {k: t[k] for k in ("id", "wbs", "name", "process", "stage", "owner", "start", "finish", "progress", "status", "milestone", "flags", "slip_days")
+                      if k in t and (t[k] not in (None, "", [], False, 0, 0.0) or k in ("id", "name", "status"))}
+    late = [t for t in tasks if t.get("flags") and t.get("status") != "done"]
+    rows = {"late": late, "milestones": [t for t in tasks if t.get("milestone")], "all": tasks}.get(only, [t for t in tasks if t.get("status") != "done"])
+    rows = sorted(rows, key=lambda t: (t.get("finish") or "9999", t.get("id") or ""))
+    shown, more = _alm_cut(rows)
+    by: dict = {}
+    for t in tasks:
+        by[t.get("status") or "?"] = by.get(t.get("status") or "?", 0) + 1
+    return {"today": j.get("today", ""), "metrics": j.get("metrics") or {}, "counts": {"tasks": len(tasks), **by, "late": len(late)}, "statuses": j.get("statuses") or {},
+            "only": only or "open", "tasks": [pick(t) for t in shown], "more": more}
+
+
+def alm_trace_digest(j: dict, stage: str = "", rule: str = "") -> dict:
+    """추적성: 단계 · 규칙마다 빠진 수와, 고른 단계 · 규칙의 빠진 항목. rule: no_upstream · unallocated · unverified."""
+    at = {n.get("id"): n for n in j.get("nodes") or []}
+    rows = [d for d in j.get("defects") or [] if (not rule or d.get("rule") == rule) and (not stage or (at.get(d.get("id")) or {}).get("stage") == stage)]
+    shown, more = _alm_cut(rows)
+    return {"summary": j.get("summary") or {}, "rules": {k: v.get("label", k) for k, v in (j.get("rules") or {}).items()},
+            "checks": [{k: c.get(k) for k in ("stage", "process", "name", "rule", "total", "missing")} for c in j.get("checks") or [] if c.get("missing")],
+            "stage": stage, "rule": rule, "suspect_links": sum(1 for e in j.get("edges") or [] if e.get("suspect")),
+            "missing": [{"id": d.get("id"), "stage": (at.get(d.get("id")) or {}).get("stage", ""), "rule": d.get("rule"), "msg": str(d.get("msg") or "")[:200]} for d in shown], "more": more}
+
+
+def alm_audit_digest(j: dict, sev: str = "", rule: str = "", item: str = "") -> dict:
+    """감사: 요약 · 커버리지 · 규칙마다 건수와, 고른 것의 경고. sev 를 비우면 error 와 warning (info 는 sev=info 일 때만)."""
+    fs = j.get("findings") or []
+    by: dict = {}
+    for f in fs:
+        k = (f.get("sev") or "", f.get("rule") or "")
+        by[k] = by.get(k, 0) + 1
+    order = {"error": 0, "warning": 1, "warn": 1, "info": 2}
+    want = lambda f: (f.get("sev") == sev if sev else f.get("sev") != "info") and (not rule or f.get("rule") == rule) and (not item or f.get("item") == item or item in (f.get("related") or []))
+    rows = sorted((f for f in fs if want(f)), key=lambda f: order.get(f.get("sev"), 3))
+    shown, more = _alm_cut(rows)
+    return {"summary": j.get("summary") or {}, "coverage": j.get("coverage") or {},
+            "by_rule": [{"sev": s, "rule": r, "count": n} for (s, r), n in sorted(by.items(), key=lambda x: (order.get(x[0][0], 3), -x[1]))],
+            "sev": sev, "rule": rule, "item": item,
+            "findings": [{"sev": f.get("sev"), "rule": f.get("rule"), "item": f.get("item"), "msg": str(f.get("msg") or "")[:240], "related": (f.get("related") or [])[:4]} for f in shown], "more": more}
+
+
+def alm_records_digest(j: dict, kind: str = "", open_only: bool = False) -> dict:
+    """지원 프로세스의 기록: 변경 요청(CR) · 문제(PR) · 리스크(RSK) · 릴리스(REL) … kind 를 비우면 전부."""
+    kinds = j.get("kinds") or {}
+    done = lambda r: r.get("status") in ((kinds.get(r.get("kind")) or {}).get("terminal") or [])
+    recs = j.get("records") or []
+    counts: dict = {}
+    for r in recs:
+        c = counts.setdefault(r.get("kind") or "?", {"total": 0, "open": 0})
+        c["total"] += 1
+        c["open"] += 0 if done(r) else 1
+    rows = [r for r in recs if (not kind or r.get("kind") == kind) and not (open_only and done(r))]
+    shown, more = _alm_cut(rows)
+    day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t)) if isinstance(t, (int, float)) and t else ""
+    return {"kinds": {k: {"label": v.get("label", k), "process": v.get("process", ""), "statuses": v.get("statuses") or {}} for k, v in kinds.items() if k in counts or k == kind},
+            "counts": counts, "kind": kind, "open_only": open_only, "today": j.get("today", ""),
+            "records": [{**{k: r.get(k) for k in ("id", "kind", "title", "status", "status_label", "owner", "due", "priority", "severity", "safety", "source", "items", "overdue", "created_by")
+                            if r.get(k) not in (None, "", False)}, "created": day(r.get("created")), "updated": day(r.get("updated"))} for r in shown], "more": more}
+
+
+def alm_record_digest(j: dict) -> dict:
+    """기록 하나: 내용 · 걸린 항목 · 이력 · 다음에 갈 수 있는 상태와 막는 것. 화면용 안내 글은 뺌."""
+    day = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if isinstance(t, (int, float)) and t else ""
+    out = {k: j.get(k) for k in ("id", "kind", "title", "status", "status_label", "owner", "due", "overdue", "fields", "created_by", "updated_by", "next", "blockers") if k in j}
+    out["created"], out["updated"] = day(j.get("created")), day(j.get("updated"))
+    out["items"] = [{k: r.get(k) for k in ("id", "role", "type", "title", "status", "version", "result") if r.get(k) not in (None, "")} for r in (j.get("item_rows") or [])[:80]]
+    out["refs"] = [{k: r.get(k) for k in ("id", "kind", "title", "status") if r.get(k) not in (None, "")} for r in (j.get("ref_rows") or [])[:40]]
+    out["history"] = [{"at": day(h.get("at")), "by": h.get("by", ""), "action": h.get("action", ""), "from": h.get("from_status", ""), "to": h.get("to_status", ""), "comment": str(h.get("comment") or "")[:300]}
+                      for h in (j.get("history") or [])[-30:]]
+    return out
+
+
+# ---------------------------------------------------------------- AI 비서: 서버로 도는 다른 앱에 묻고 시키는 길 (/asst/<앱>/…)
+# 정해 둔 경로 · 명령만 넘김. 바꾸는 것(POST · GitStudio 의 True)은 화면에서 사용자가 승인한 뒤에 비서가 부름.
+ASST_APPS = {
+    "tas": {"name": "TestAutoStudio", "GET": {"/api/status", "/api/device_status", "/api/results", "/api/accumulated", "/api/history", "/api/specs"},
+            "POST": {"/api/run", "/api/stop"}},
+    "meet": {"name": "회의", "GET": {"/api/me", "/api/meetings"}, "POST": {"/api/meetings"}},
+}
+MEET_ONE = re.compile(r"^/api/meetings/[\w-]{6,40}(/record\.md)?$")
+# GitStudio 의 명령과 넘길 값. 강제 푸시 · 되돌리기 · 지우기 · 버리기 · amend 는 비서에게 주지 않음 (넘길 값에 없어 보내도 빠짐)
+GITSTUDIO_OPS = {
+    "config.get": (False, ()), "state": (False, ("repo",)), "log": (False, ("repo", "limit", "grep", "author", "path")), "commit.detail": (False, ("repo", "sha")),
+    "fetch": (True, ("repo", "remote")), "pull": (True, ("repo", "rebase")), "push": (True, ("repo", "branch", "remote")), "stage": (True, ("repo", "paths")),
+    "commit": (True, ("repo", "message")), "checkout": (True, ("repo", "name")), "branch.create": (True, ("repo", "name", "start", "checkout")),
+}
+
+
+def meet_cookie(cookie: str) -> str:
+    """회의 앱의 로그인 쿠키만 (같은 PC 의 다른 포트라 브라우저가 런처에도 보냄). 다른 쿠키는 넘기지 않음."""
+    m = re.search(r"(?:^|;\s*)(mtg_session=[A-Za-z0-9_.~+/=-]{8,200})", cookie or "")
+    return m.group(1) if m else ""
 
 
 # ---------------------------------------------------------------- 브라우저 라이브러리 (vendor/)
@@ -2652,6 +2770,25 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_forward("GET", "/api/diag", cookie, project, timeout=60)
         if path == "/alm/sends":     # AI 비서: 다른 툴이 ECU ALM 에 보낸 것과 되돌릴 수 있는지
             return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
+        g = lambda k: (q.get(k) or [""])[0]
+        if path == "/alm/plan":      # AI 비서: 일정 (MAN.3) — 지표 · 늦은 일 · 마일스톤
+            return self._alm_digest("/api/plan", cookie, project, lambda j: alm_plan_digest(j, g("only") if g("only") in ("late", "open", "milestones", "all") else ""))
+        if path == "/alm/trace":     # AI 비서: 추적성 — 단계마다 빠진 연결
+            if (g("stage") and not PROJECT_RE.match(g("stage"))) or (g("rule") and not PROJECT_RE.match(g("rule"))):
+                return self._json({"error": "단계 · 규칙 이름 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/trace", cookie, project, lambda j: alm_trace_digest(j, g("stage"), g("rule")), timeout=120)
+        if path == "/alm/audit":     # AI 비서: 감사 경고 — 규칙마다 건수와 고른 것
+            if any(g(k) and not PROJECT_RE.match(g(k)) for k in ("sev", "item")) or (g("rule") and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", g("rule"))):
+                return self._json({"error": "정도 · 규칙 · 항목 ID 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/audit", cookie, project, lambda j: alm_audit_digest(j, g("sev"), g("rule"), g("item")), timeout=120)
+        if path == "/alm/records":   # AI 비서: 변경 요청(CR) · 문제(PR) · 리스크 … 의 목록
+            if g("kind") and not re.fullmatch(r"[A-Z]{2,4}", g("kind")):
+                return self._json({"error": "기록 종류 형식이 아닙니다 (CR · PR · RSK …)"}, 400)
+            return self._alm_digest("/api/sup", cookie, project, lambda j: alm_records_digest(j, g("kind"), g("open") == "1"))
+        if path == "/alm/record":    # AI 비서: 기록 하나 (CR-001)
+            if not PROJECT_RE.match(g("id")):
+                return self._json({"error": "기록 ID 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/sup/" + quote(g("id")), cookie, project, alm_record_digest)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
         if path == "/alm/ai":                        # ECU ALM 안의 AI 설정이 쓸 수 있는 상태인지 (ECU ALM 은 AI 설정을 따로 가짐)
@@ -2738,6 +2875,98 @@ class Handler(SimpleHTTPRequestHandler):
         if code != 200:
             return self._json({"error": alm_error(code, out)}, code)
         return self._raw(200, out)
+
+    def _alm_digest(self, upstream: str, cookie: str, project: str, digest, timeout: float = 60):
+        """ECU ALM 에서 읽어 비서가 볼 만큼만 추려서 줌. 읽기만."""
+        try:
+            code, out = alm_call(self._alm_base(), "GET", upstream, cookie, project, timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code != 200:
+            return self._json({"error": alm_error(code, out)}, code)
+        try:
+            return self._json(digest(json.loads(out.decode("utf-8"))))
+        except (ValueError, AttributeError, TypeError) as e:
+            return self._json({"error": f"ECU ALM 의 답을 읽지 못했습니다 ({type(e).__name__}). ECU ALM 을 업데이트하세요."}, 502)
+
+    def _asst_app(self, method: str, path: str, query: str):
+        """AI 비서가 TestAutoStudio · 회의 · GitStudio 서버에 묻고 시키는 길 (/asst/<앱>/…). 웹 데스크톱 화면에서 온, 정해 둔 경로만 넘김.
+        바꾸는 요청은 웹 데스크톱에 로그인한 사람만. 회의는 그 앱의 로그인(mtg_session)으로 그 사람의 회의만 보임."""
+        if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
+            return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        kind, _, rest = path[len("/asst/"):].partition("/")
+        api, body = "/" + rest, None
+        if method == "POST":
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                return self._json({"error": "JSON 만 받습니다"}, 415)
+            body = self._body(64 * 1024)
+            if body is None:
+                return self._json({"error": "요청이 너무 큽니다"}, 413)
+        if kind == "gitstudio":
+            return self._asst_git(rest, body)
+        spec = ASST_APPS.get(kind)
+        if not spec or not (api in spec[method] or (kind == "meet" and method == "GET" and MEET_ONE.match(api))):
+            return self._json({"error": "없는 경로입니다"}, 404)
+        if method == "POST" and self._login_needed():
+            return self._need_login()
+        mgr = self.tas if kind == "tas" else self.meet
+        if not mgr.port_open() or (kind == "tas" and not mgr.running_app()):
+            return self._json({"error": f"{spec['name']} 서버가 꺼져 있습니다. 그 창을 먼저 여세요.", "off": True}, 503)
+        headers = {"Accept": "application/json"}
+        if kind == "meet":
+            headers["Cookie"] = meet_cookie(self.headers.get("Cookie", ""))
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"http://127.0.0.1:{mgr.port}{api}", data=body, headers=headers, method=method)
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as r:
+                out = r.read(4 * 1024 * 1024)
+        except urllib.error.HTTPError as e:
+            try:
+                j = json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                j = {}
+            msg = (j.get("error") or j.get("message") or f"오류 {e.code}") if isinstance(j, dict) else f"오류 {e.code}"
+            if kind == "meet" and e.code == 401:
+                msg = "회의 앱에 로그인하지 않았습니다. 회의 창에서 로그인하세요."
+            return self._json({"error": msg}, e.code)
+        except (OSError, ValueError) as e:
+            return self._json({"error": f"{spec['name']} 서버에 닿지 않습니다 ({e})"}, 502)
+        if api.endswith("/record.md"):
+            return self._json({"text": out.decode("utf-8", "replace")})
+        return self._raw(200, out)
+
+    def _asst_git(self, op: str, body: bytes | None):
+        if op not in GITSTUDIO_OPS or body is None:
+            return self._json({"error": "없는 GitStudio 명령입니다"}, 404)
+        change, keys = GITSTUDIO_OPS[op]
+        if change and self._login_needed():
+            return self._need_login()
+        try:
+            b = json.loads(body.decode("utf-8") or "{}")
+        except ValueError:
+            b = None
+        if not isinstance(b, dict):
+            return self._json({"error": "JSON 객체가 아닙니다"}, 400)
+        b = {k: b[k] for k in keys if k in b}
+        if op == "log":
+            n = b.get("limit")
+            b["limit"] = max(1, min(n, 100)) if isinstance(n, int) and not isinstance(n, bool) else 30
+        gs = self.gitstudio
+        if not gs.port_open() or not gs.running_app():
+            return self._json({"error": "GitStudio 서버가 꺼져 있습니다. 그 창을 먼저 여세요.", "off": True}, 503)
+        for fresh in (False, True):                       # 서버가 다시 켜졌으면 토큰이 바뀌었으니 한 번 새로 읽음
+            req = urllib.request.Request(f"http://127.0.0.1:{gs.port}/api/{op}", data=json.dumps(b).encode("utf-8"), method="POST",
+                                         headers={"Content-Type": "application/json", "X-GS-Token": gs.token(fresh), "Cookie": alm_cookie(self.headers.get("Cookie", ""))})
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=180) as r:
+                    return self._raw(200, r.read())
+            except urllib.error.HTTPError as e:
+                if e.code == 403 and not fresh:
+                    continue
+                return self._raw(e.code, e.read())
+            except (OSError, ValueError) as e:
+                return self._json({"error": f"GitStudio 서버에 닿지 않습니다 ({e})"}, 502)
 
     def _alm_undo_send(self, query: str):
         """AI 비서가 ECU ALM 에 보낸 것 하나를 되돌림. apply 가 없으면 무엇이 되돌아가는지만 (승인 카드에 보일 것).
@@ -3009,6 +3238,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(301); self.send_header("Location", AicSite.INDEX); self.end_headers(); return None
         if path.startswith("/dfmea/"):
             return self._dfmea("GET", path, u.query)
+        if path.startswith("/asst/"):
+            return self._asst_app("GET", path, u.query)
         if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
@@ -3102,6 +3333,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
             return self._dfmea("POST", u.path, u.query)
+        if u.path.startswith("/asst/"):
+            return self._asst_app("POST", u.path, u.query)
         if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
