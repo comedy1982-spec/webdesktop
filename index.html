@@ -5235,7 +5235,7 @@ const ASST_AGENTS = [
       desc: "콘솔의 바꾸는 명령 하나 (되돌리기 가능). 예 — schematic: value R5 10k · add … · connect U3.4 GND · apply / pcb: place · route · board layers 4 / system: impl … · generate. 문법은 aod.query 의 help 로 먼저 확인" },
     { name: "aod.ask", kind: "delegate", args: { console: "one:system|schematic|pcb|cad", request: "text" },
       desc: "AllInOneDesign 의 설계 AI 에게 일을 맡김: 블록 구성(system) · 회로 고치기와 부품 추가(schematic) · 배치와 배선(pcb) · 하우징(cad)처럼 설계 판단과 명령 여러 개가 필요한 일. 명령 하나로 되는 일은 aod.run 으로 함. request 는 사용자가 말한 요구와 값을 그대로 담은 요청. 바꾸는 명령은 사용자 승인 뒤에만 실행됨" },
-    { name: "aod.send", kind: "change", args: { reason: "one:auto|customer|problem|internal|safety|security|regulation?" }, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. 진단 임계 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감. reason: 이미 설계한 블록이 바뀌어 ECU ALM 이 변경 요청(CR)을 열 때 적을 변경 사유 — customer 고객 요구 변경 · problem 문제 조치(SUP.9) · internal 내부 개선 · safety 안전 · security 보안 · regulation 법규·인증. 사용자가 사유를 말했을 때만 넣고, 말하지 않았으면 빼서 auto(ASIL 항목이 걸리면 안전, 아니면 내부 개선)로 둠" },
+    { name: "aod.send", kind: "change", args: { reason: "one:auto|customer|problem|internal|safety|security|regulation?" }, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. 진단 임계 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감. reason: 이미 설계한 블록이 바뀌어 ECU ALM 이 변경 요청(CR)을 열 때 적을 변경 사유 — customer 고객 요구 변경 · problem 문제 조치(SUP.9) · internal 내부 개선 · safety 안전 · security 보안 · regulation 법규·인증. 사용자가 사유를 말했을 때만 넣고, 말하지 않았으면 빼서 auto(ASIL 항목이 걸리면 안전, 아니면 내부 개선)로 둠. 마지막으로 승인한 리비전만 가고, 승인 뒤 고친 것이 있으면 보내지 않고 그 이유를 돌려줌(그 수정을 승인하거나 되돌리는 것은 사용자가 정함)" },
   ] },
   { id: "aic", name: "AllInOneCode", about: "ECU ALM 의 SWE.1~3·HSI 로 C 코드와 유닛 테스트를 만드는 도구", tools: [
     { name: "aic.summary", kind: "read", args: { project: "id?" },
@@ -7438,7 +7438,7 @@ const ASST_PREVIEW = {
   },
   "aod.send": async a => {
     const reason = a && a.reason && a.reason !== "auto" ? a.reason : "", r = await Bridge.ask("aod", "send", reason ? { reason } : {}), had = r.diags && r.diags.length ? await asstJSON("/alm/diag" + asstQ({ project: r.to })).catch(() => null) : null;
-    return { lines: [`받는 곳: ECU ALM ${r.to}`, `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : "", r.reason ? `변경 요청을 열면 적을 사유: ${r.reason}` : "", ...asstDiagSwap(r.diags, had)], ctx: { rev: r.rev, to: r.to, reason } };
+    return { lines: [`받는 곳: ECU ALM ${r.to}`, r.revision ? `보낼 리비전: ${r.revision} (마지막으로 승인한 설계)` : "", `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : "", r.reason ? `변경 요청을 열면 적을 사유: ${r.reason}` : "", ...asstDiagSwap(r.diags, had)], ctx: { rev: r.rev, to: r.to, reason } };
   },
   "aic.send": async () => {
     const r = await Bridge.ask("aic", "send", {}, { timeout: 120000 });
