@@ -46,7 +46,7 @@ http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITS
 
 MISRA C Rule Checker(misrac-rule-checker 저장소)도 받을 것이 없는 Python 서버라서, MISRA C 검사 창을 처음 열 때 런처가
 http://localhost:8795 에 켭니다. 폴더: --misra-dir, 환경 변수 MISRA_DIR, launcher.json 의 misra_dir,
-이 폴더 옆의 misrac-rule-checker 폴더 순.
+이 폴더 옆의 misrac-rule-checker · MisraCheck 폴더 순. GitHub 저장소 이름은 MisraCheck.
 
 TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)는 Flask 로 된 웹 대시보드(swts_web_server.py)라서,
 그 창을 처음 열 때 런처가 http://localhost:5000 에 켭니다 (이 PC 에서만 들어오게 127.0.0.1). 폴더: --tas-dir, 환경 변수 TAS_DIR,
@@ -217,7 +217,7 @@ def is_misra_dir(p: Path) -> bool:
 
 def find_misra_dir(cli_value: str | None) -> Path | None:
     candidates = [cli_value, os.environ.get("MISRA_DIR"), load_config().get("misra_dir")]
-    candidates += [str(HERE.parent / n) for n in ("misrac-rule-checker", "MisraC-rule-checker", "misrac_rule_checker")]
+    candidates += [str(HERE.parent / n) for n in ("misrac-rule-checker", "MisraCheck", "misracheck")]
     for c in candidates:
         if c and is_misra_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()

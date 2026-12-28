@@ -172,11 +172,11 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 
 ## MISRA C 검사 (MISRA C Rule Checker)
 
-[misrac-rule-checker](https://github.com/comedy1982-spec/misrac-rule-checker) 저장소: C 소스 폴더에서 MISRA C:2012 규칙 13개의 위반과 실행 오류 의심을 찾아 코드 · 이유 · 고치는 방법을 보여 주고, 편차 사유와 보고서(HTML · CSV · JSON)를 관리합니다.
+[MisraCheck](https://github.com/comedy1982-spec/MisraCheck) 저장소 (받는 폴더 이름은 `misrac-rule-checker`): C 소스 폴더에서 MISRA C:2012 규칙 13개의 위반과 실행 오류 의심을 찾아 코드 · 이유 · 고치는 방법을 보여 주고, 편차 사유와 보고서(HTML · CSV · JSON)를 관리합니다.
 
 - 앱 모음의 **MISRA C 검사** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8795) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 받을 라이브러리도, 컴파일러도 필요 없습니다.
 - 창의 밝기는 웹 데스크톱을 따르고, 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
-- 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
+- 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` · `MisraCheck` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 프로젝트 목록과 편차는 사용자 폴더의 `~/.misrac-rule-checker` 에 있어 업데이트해도 남습니다. 로그는 `webdesktop\misrac.log`.
 - 런처 API: `GET /api/misra/status`, `POST /api/misra/start` · `stop` · `config`.
 - AI 비서는 아직 이 창을 여는 것까지만 합니다.

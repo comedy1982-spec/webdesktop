@@ -150,7 +150,7 @@ class DesktopPageTest(unittest.TestCase):
         self.assertIn("misra: [] }", page)
 
     def test_the_suite_gets_it_and_the_package_takes_it_when_it_is_there(self):
-        self.assertEqual(suite_sync.REPOS["misrac-rule-checker"][0], "misrac-rule-checker")
+        self.assertEqual(suite_sync.REPOS["misrac-rule-checker"][0], "MisraCheck")
         self.assertEqual(suite_sync.PROGRAM["misrac-rule-checker"], "misrac_checker")
         self.assertIn("misra", make_package.OPTIONAL)
         self.assertEqual(make_package.NEEDS["misra"], ("misrac_checker/server.py", "misrac_checker/web/index.html"))

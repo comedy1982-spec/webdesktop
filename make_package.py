@@ -49,7 +49,7 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
     "voice": ("voice-history", ("voice-history",), suite_sync.REPOS["voice-history"][1]),
     "meet": ("meeting-app", ("meeting-app",), suite_sync.REPOS["meeting-app"][1]),
     "gitstudio": ("git-studio", ("git-studio", "gitstudio", "GitStudio"), suite_sync.REPOS["git-studio"][1]),
-    "misra": ("misrac-rule-checker", ("misrac-rule-checker", "MisraC-rule-checker", "misrac_rule_checker"), suite_sync.REPOS["misrac-rule-checker"][1]),
+    "misra": ("misrac-rule-checker", ("misrac-rule-checker", "MisraCheck", "misracheck"), suite_sync.REPOS["misrac-rule-checker"][1]),
     "tas": ("test-automation-studio", ("test-automation-studio",), suite_sync.REPOS["test-automation-studio"][1]),
     "utit": ("sw_ut_it", ("sw_ut_it",), suite_sync.REPOS["sw_ut_it"][1]),
     "dfmea": ("swdfmea", ("swdfmea", "SwDFMEA"), suite_sync.REPOS["swdfmea"][1] + ("projects/*",)),     # 이 PC 의 DFMEA 프로젝트는 묶음에 넣지 않음
