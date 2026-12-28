@@ -370,6 +370,7 @@
   .aiset .now b { display: block; }
   .aiset .now small, .aiset .h { color: var(--c-mute); font-size: 12.5px; }
   .aiset label { display: block; margin: 14px 0 4px; font-weight: 600; } .aiset .h { margin: 4px 0 0; }
+  .aiset label.chk { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; cursor: pointer; } .aiset label.chk input { width: auto; margin: 0; }
   .aiset input, .aiset select { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--c-line2); border-radius: 8px; background: var(--c-card); color: var(--c-fg); font: inherit; user-select: text; -webkit-user-select: text; }
   .aiset .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 18px 0 0; } .aiset .btns .pri { background: #3b6fb6; border-color: #3b6fb6; color: #fff; font-weight: 600; } .aiset .btns .pri:hover { background: #335f9c; }
   .aiset .msg { min-height: 21px; margin: 10px 0 0; color: var(--c-sub); word-break: break-word; } .aiset .msg.ok { color: var(--c-ok); } .aiset .msg.err { color: var(--c-err); }
@@ -417,7 +418,12 @@
   }
   /* ---------- AI 비서 ---------- */
   .asst { display: flex; flex-direction: column; height: 100%; background: #0b1220; font-size: 13px; user-select: text; -webkit-user-select: text; }
-  .asst .ahead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+  .asst .ahead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+  /* 읽는 프로젝트: 단추들 아래 한 줄 (좁은 창에서도 단추가 밀려 내려가지 않게) */
+  .asst .ahead .proj { order: 9; flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #94a3b8; white-space: nowrap; }
+  .asst .ahead .proj[hidden] { display: none; }
+  .asst .ahead .proj select { font: inherit; max-width: 240px; padding: 2px 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; }
+  .asst .ahead .proj.ask select { border-color: #f59e0b; color: #fcd34d; }
   .asst .ahead > b { white-space: nowrap; } .asst .ahead .llmw { flex: 1; min-width: 0; display: flex; }
   .asst button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; padding: 4px 10px; }
   .asst button:hover { background: #334155; }
@@ -4400,10 +4406,11 @@ const AiState = {
   },
   async readAlm() {
     if (!IS_LOCAL) return;
-    try { const r = await fetch("/alm/ai", { cache: "no-store" }); this.alm = r.ok ? (await r.json()).mode || "" : ""; } catch { this.alm = ""; }
+    try { const r = await fetch("/alm/ai", { cache: "no-store" }), j = r.ok ? await r.json() : {}; this.alm = j.mode || ""; this.almShared = !!j.shared; } catch { this.alm = ""; this.almShared = false; }
     this.paint();
   },
-  almText() { return this.alm === "llm" ? "ECU ALM 의 AI: 설정됨" : this.alm === "local" ? "ECU ALM 의 AI: 연결 안 됨 (규칙으로만 채움)" : ""; },
+  // shared: ECU ALM 프로젝트에 AI 설정이 없어 이 연결을 함께 쓰는 중 (런처의 /api/llm/shared)
+  almText() { return this.alm === "llm" ? (this.almShared ? "ECU ALM 의 AI: 이 연결을 함께 씀" : "ECU ALM 의 AI: 설정됨") : this.alm === "local" ? "ECU ALM 의 AI: 연결 안 됨 (규칙으로만 채움)" : ""; },
   paint() {
     const el = document.documentElement, b = document.getElementById("aist"), n = Home.el.querySelector(".aioff");
     this.state === "wait" ? el.removeAttribute("data-ai") : el.setAttribute("data-ai", this.state);
@@ -4804,13 +4811,15 @@ function mountAiSetup(root) {
         <label for="ais-u">서버 주소</label><input id="ais-u" name="base_url" spellcheck="false" autocomplete="off"><p class="h" data-h="base_url"></p>
         <label for="ais-m">모델</label><input id="ais-m" name="model" spellcheck="false" autocomplete="off"><p class="h" data-h="model"></p>
         <label for="ais-k">API 키</label><input id="ais-k" name="api_key" type="password" autocomplete="new-password"><p class="h" data-h="api_key"></p>
+        <label for="ais-s">ECU ALM</label><label class="chk"><input id="ais-s" name="share_alm" type="checkbox" checked> ECU ALM 도 이 연결을 함께 쓰기</label>
+        <p class="h">AI 를 따로 연결하지 않은 ECU ALM 프로젝트가 이 연결로 답합니다(ECU ALM 의 AI 명령 · 단계별 작성, AI 비서가 ECU ALM 에 맡기는 일). 키는 ECU ALM 에 넘기지 않습니다. 프로젝트에 AI 설정이 있으면 그 설정을 씁니다.</p>
         <div class="btns"><button type="submit" class="pri">저장</button><button type="button" data-act="test">연결 테스트</button></div>
       </form>
       <div class="btns alt"><button type="button" data-act="test">연결 테스트</button><button type="button" data-act="again">다시 확인</button></div>
       <p class="msg" role="status" aria-live="polite"></p>
       <div class="notes">
         <p><b>어디에 쓰나요</b> — AI 비서, 그리고 AllInOneDesign 의 AI가 이 연결을 씁니다(AllInOneDesign 안의 AI 창은 Claude API 일 때만).</p>
-        <p><b>ECU ALM 은 따로</b> — ECU ALM 안의 AI(단계별 작성, 시험 스크립트 초안)는 ECU ALM 의 AI 설정을 씁니다. AI 명령 창의 ⚙ 에서 관리자 계정으로 연결하세요. <button type="button" data-act="alm">ECU ALM 열기</button> <b class="almst"></b></p>
+        <p><b>ECU ALM 도 함께</b> — 위에서 켜 두면 ECU ALM 안의 AI(AI 명령, 단계별 작성, 시험 스크립트 초안)도 이 연결을 씁니다. ECU ALM 을 웹 데스크톱이 켰을 때만 되고, 켠 뒤에는 ECU ALM 창을 새로 고치면 'AI · 모델 (웹 데스크톱)'으로 보입니다. 한 프로젝트만 다른 AI 를 쓰려면 ECU ALM 의 AI 명령 창 ⚙ 에서 관리자 계정으로 따로 연결합니다. <button type="button" data-act="alm">ECU ALM 열기</button> <b class="almst"></b></p>
         <p><b>저장되는 곳</b> — 이 PC 의 launcher.json 에 API 키와 함께 그대로(평문) 저장됩니다. 키는 환경 변수 ANTHROPIC_API_KEY / OPENAI_API_KEY 로 줄 수도 있습니다.</p>
         <p><b>보내는 내용</b> — 요청과 툴에서 읽은 내용이 고른 LLM 서버로 갑니다. 회사 자료를 넣기 전에 보안 정책을 확인하고, 밖으로 보낼 수 없으면 'OpenAI 호환'으로 사내 LLM 을 연결하세요.</p>
       </div>
@@ -4819,7 +4828,7 @@ function mountAiSetup(root) {
   let alive = true, filled = "", busy = false;
   const say = (t, k = "") => { msg.textContent = t; msg.className = "msg " + k; };
   const D = { anthropic: ["https://api.anthropic.com", "비우면 https://api.anthropic.com 을 씁니다.", "비우면 claude-sonnet-5-5 를 씁니다."], openai: ["http://localhost:11434/v1", "비우면 http://localhost:11434/v1 (Ollama)을 씁니다. 사내 서버는 그 주소를 넣으세요.", "꼭 넣어야 합니다. 서버에 있는 모델 이름 그대로 넣으세요."] };
-  const values = () => ["provider", "base_url", "model", "api_key"].reduce((o, k) => ({ ...o, [k]: F(k).value.trim() }), {});
+  const values = () => ({ ...["provider", "base_url", "model", "api_key"].reduce((o, k) => ({ ...o, [k]: F(k).value.trim() }), {}), share_alm: F("share_alm").checked });
   const hints = () => {
     const c = LLM.cfg || {}, d = D[F("provider").value], same = F("provider").value === c.provider;
     $('[data-h="base_url"]').textContent = d[1]; $('[data-h="model"]').textContent = d[2];
@@ -4836,12 +4845,12 @@ function mountAiSetup(root) {
       : LLM.mode === "setup" ? "아래를 채우고 저장한 뒤 연결 테스트를 누르세요. 한 번만 하면 됩니다." : IS_LOCAL ? "start_web_desktop 으로 웹 데스크톱을 다시 실행해 주세요." : "start_web_desktop 으로 연 웹 데스크톱에서 설정할 수 있습니다.";
     form.hidden = !c; $(".alt").hidden = !!c; $('.alt [data-act="test"]').hidden = !on;
     if (c) {                                       // 고치던 글이 있으면 그대로 두고, 아니면 저장된 값을 넣음
-      const saved = JSON.stringify([c.provider, c.base_url, c.model]);
-      if (saved !== filled) { F("provider").value = c.provider; F("base_url").value = c.base_url; F("model").value = c.model; filled = saved; }
+      const saved = JSON.stringify([c.provider, c.base_url, c.model, c.share_alm !== false]);
+      if (saved !== filled) { F("provider").value = c.provider; F("base_url").value = c.base_url; F("model").value = c.model; F("share_alm").checked = c.share_alm !== false; filled = saved; }
       hints();
     }
   };
-  const unsaved = () => { const v = values(); return JSON.stringify([v.provider, v.base_url.replace(/\/+$/, ""), v.model]) !== filled || !!v.api_key; };
+  const unsaved = () => { const v = values(); return JSON.stringify([v.provider, v.base_url.replace(/\/+$/, ""), v.model, v.share_alm]) !== filled || !!v.api_key; };
   F("provider").onchange = () => { const c = LLM.cfg, same = F("provider").value === c?.provider; F("base_url").value = same ? c.base_url : ""; F("model").value = same ? c.model : ""; hints(); };   // 다른 제공자의 주소와 모델이 섞이지 않게
   form.onsubmit = async e => {
     e.preventDefault();
@@ -4983,9 +4992,9 @@ const ASST_AGENTS = [
     { name: "desktop.undo", kind: "change", batch: true, args: { change: "id" }, desc: "변경 기록의 하나를 되돌림 (change: desktop.changes 의 id). ECU ALM 에 보낸 것, 지우거나 만든 DFMEA 행도 됨. 되돌릴 수 있다고 나온 것만. 여럿이면 batch 하나에 모두, 나중에 바꾼 것부터" },
   ] },
   { id: "alm", name: "ECU ALM", about: "ASPICE 산출물(SYS.1~5, SWE.1~6, HWE.1~4), 요구사항·설계·추적성·변경 요청·검토·준수 매트릭스. 자체 AI 에이전트가 있어 조회·분석·전개·링크·수정을 함", tools: [
-    { name: "alm.status", kind: "read", args: {}, desc: "ECU ALM 이 켜져 있는지, 로그인했는지, 현재 프로젝트와 프로젝트 목록" },
+    { name: "alm.status", kind: "read", args: {}, desc: "ECU ALM 이 켜져 있는지, 로그인했는지, 비서가 읽는 프로젝트(reading)와 프로젝트 목록(항목 수)" },
     { name: "alm.overview", kind: "read", args: { project: "id?" }, desc: "단계별 항목 수 · 승인 수 · 확인이 필요한(suspect) 연결 수, 내 알림, 일정" },
-    { name: "alm.find", kind: "read", args: { query: "text", project: "id?" }, desc: "항목을 ID 나 제목의 낱말로 찾음 (30개까지). ID 를 모를 때 먼저 부름" },
+    { name: "alm.find", kind: "read", args: { query: "text", project: "id?" }, desc: "항목을 ID · 제목 · 본문 · 속성(부품 번호, 신호 이름 …)의 낱말로 찾음 (잘 맞는 것부터 30개, 맞은 자리 where 와 함께). 문장이 아니라 핵심 낱말 한두 개를 넣음. ID 를 모를 때 먼저 부름" },
     { name: "alm.item", kind: "read", args: { id: "id", project: "id?" }, desc: "항목 하나의 제목 · 본문 · 상태 · 속성 · 위아래 추적 연결" },
     { name: "alm.diag", kind: "read", args: { project: "id?" }, desc: "ECU ALM 에 들어와 있는 진단 임계 결과와 DTC · 요구사항 연결 상태 (SYS.3 > 진단)" },
     { name: "alm.schedule", kind: "read", args: { only: "one:open|late|milestones|all?", project: "id?" }, desc: "일정(MAN.3): 지표(진척 · SPI · 늦은 일 수 · 다음 마일스톤)와 일 목록. only: open(끝나지 않은 일, 기본) · late(늦은 일) · milestones · all. 60개까지, 넘으면 more 에 남은 수" },
@@ -5300,7 +5309,9 @@ ${agents}
 - 툴의 에이전트(alm.ask · aod.ask)에게는 사용자가 이 창에서 한 말과 전에 맡긴 일이 함께 넘어갑니다. 다른 툴에서 읽은 값이 필요하면 request 에 적습니다.
 - 사용자가 "되돌려줘"라고 하면 desktop.changes 로 그 변경을 찾아 desktop.undo 로 되돌립니다. "전부"나 여럿이면 batch 하나에 모아 카드 하나로 묻습니다 (나중에 바꾼 것부터). 되돌릴 수 없는 것은 까닭을 알립니다.
 - 사용자가 보고 싶어 하면 view 도구로 창을 열어 줍니다. 여러 툴이 얽힌 일은 순서대로 하고, 앞 도구의 결과에 나온 ID 와 값을 다음 도구에 넘깁니다 (예: SW DFMEA 행의 FTTI 읽기 → 진단 임계의 ftti 고치기 → ECU ALM 에 보내기).
-- 프로젝트 ID 를 모르면 alm.status 로 현재 프로젝트를 확인합니다. 바꾸기 전에는 그 대상을 먼저 읽습니다.
+- project 를 비우면 비서 창 위쪽에 보이는 프로젝트(alm.status 의 reading)를 읽습니다. 사용자가 다른 프로젝트를 말했을 때만 project 를 적습니다. 프로젝트를 정해 달라는 오류가 오면 사용자에게 어느 프로젝트인지 묻습니다. 바꾸기 전에는 그 대상을 먼저 읽습니다.
+- alm.find 가 아무것도 찾지 못하면 다른 낱말(같은 뜻의 다른 말, 영어 ↔ 한글, 더 짧은 낱말)로 한 번 더 찾아본 뒤에 없다고 말합니다. part 가 붙은 항목은 찾는 말의 일부만 맞은 것입니다.
+- alm.ask 의 답에 unverified 가 있으면 ECU ALM 에 AI 가 연결되지 않아 정해진 규칙으로 만든 답입니다. 그 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하고, ECU ALM 의 AI 가 있어야 하는 일(전개 · 여러 항목 고치기)이면 연결하는 방법을 알립니다.
 - **ID · 임계값 · 시간 · 등급(S/O/D · AP · ASIL)을 지어내지 않습니다.** 사용자가 말했거나 도구 결과에 나온 것만 쓰고, S · O · D 와 새 ID 는 사용자가 말한 것만 씁니다. 모르면 도구로 찾고, 그래도 없으면 final 로 사용자에게 묻습니다.
 - **안전 분석**: 안전 목표 · ASIL · FTTI 는 safety.state · safety.detail 로 읽습니다. S · E · C 는 사용자가 말한 등급만 넣고, ASIL 을 올리거나 내려 달라고 하면 S · E · C 가운데 무엇을 어떻게 볼지 묻습니다. 여기의 값은 모두 후보라, 확정된 값처럼 말하지 않습니다. SW DFMEA 나 진단 임계에 안전 목표의 FTTI 를 넣을 때는 어느 안전 목표(SG)의 값인지 답에 적습니다.
 - 사용자가 다른 단위로 말한 값은 그 항목의 단위로 환산해 넣습니다 (0.08초 → ftti 80). "10% 올려줘", "절반으로", "5 ms 줄여줘"처럼 얼마나 바꿀지 말했으면 먼저 지금 값을 읽고 계산한 값을 넣습니다. 화면이 같은 계산으로 다시 확인합니다. "적당히", "좀 더"처럼 얼마인지 없는 말은 값을 묻습니다. 그 밖의 방법으로 계산한 값도 먼저 묻습니다. 지금 값이 자동 계산이어도 화면에 나온 계산 값에서 더하고 뺍니다 (임계 104.3 °C 를 "5도 낮춰줘" → 99.3).
@@ -6317,6 +6328,51 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
   }
   return finish(`한 번에 할 수 있는 ${maxSteps}단계를 다 써서 멈췄습니다. 이어서 할 수 있습니다.`, { more: rest("running", "pending") });
 }
+/* ---- ECU ALM 프로젝트 ----
+   어느 프로젝트를 읽을지: 요청에 적힌 것 → 비서 창에서 고른 것(pin) → ECU ALM 창의 현재 프로젝트.
+   현재 프로젝트가 비어 있으면(항목 0) 마지막으로 읽은 프로젝트(last), 그것도 없으면 항목이 있는 프로젝트가 하나뿐일 때 그것.
+   고를 수 없으면 오류로 알림 (비서가 사용자에게 물음). s = /alm/status 의 답, mem = { pin, last } */
+function asstProjectPick(explicit, s, mem = {}) {
+  const list = (s && s.projects) || [], has = id => list.some(p => p.id === id), n = id => (list.find(p => p.id === id) || {}).items;
+  if (explicit) {
+    if (!has(explicit)) throw new Error(`ECU ALM 에 ${explicit} 프로젝트가 없습니다. 있는 프로젝트: ${list.map(p => p.id).join(", ")}`);
+    return { id: explicit, by: "asked" };
+  }
+  if (mem.pin && has(mem.pin)) return { id: mem.pin, by: "pin" };
+  const cur = (s && s.current) || "";
+  if (cur && n(cur) !== 0) return { id: cur, by: "current" };                       // 항목 수를 모르는 예전 ECU ALM 은 현재 프로젝트 그대로
+  if (mem.last && has(mem.last) && n(mem.last) !== 0) return { id: mem.last, by: "last", empty: cur };
+  const full = list.filter(p => p.items > 0);
+  if (full.length === 1) return { id: full[0].id, by: "only", empty: cur };
+  if (full.length > 1) throw new Error(`ECU ALM 의 현재 프로젝트(${cur || "-"})에는 항목이 없습니다. 어느 프로젝트인지 정해 주세요: ${full.map(p => p.id).join(", ")} (비서 창 위쪽의 프로젝트에서 고르면 기억합니다)`);
+  if (!cur) throw new Error("ECU ALM 의 현재 프로젝트를 알 수 없습니다. 프로젝트를 정해 주세요.");
+  return { id: cur, by: "current", empty: cur };
+}
+const asstAlmSrc = (pj, what) => `ECU ALM ${pj}${what ? " · " + what : ""}`;
+const ASST_PICKED = { pin: "비서 창에서 고른 프로젝트", last: "ECU ALM 창의 현재 프로젝트가 비어 있어 마지막으로 읽은 프로젝트를 읽음", only: "ECU ALM 창의 현재 프로젝트가 비어 있어 항목이 있는 하나뿐인 프로젝트를 읽음", current: "ECU ALM 창의 현재 프로젝트", asked: "요청에 적힌 프로젝트" };
+
+// alm.find 의 결과: deep = ECU ALM 의 검색(/alm/find: 제목 · 본문 · 속성, 맞은 자리), 없으면(예전 ECU ALM) ID · 제목 찾기의 결과 r
+function asstFound(pj, query, deep, r, others = []) {
+  if (!deep) return { project: pj, items: r.items, more: r.more, searched: "ID · 제목만 (이 ECU ALM 은 예전 버전이라 본문에서 찾지 못합니다. Update.bat 으로 업데이트하면 본문까지 찾습니다)",
+                      source: asstAlmSrc(pj, "항목 찾기"), _summary: `${r.items.length}개${r.more ? " 넘음" : ""} · 제목만` };
+  const items = (deep.items || []).map(i => ({ id: i.id, type: i.type, title: i.title, status: i.status, ...(i.cover < 0.995 ? { part: true } : {}), ...(i.where ? { where: i.where } : {}) }));
+  const part = items.filter(i => i.part).length, note = [];
+  if (deep.total === 0) note.push(`${pj} 프로젝트에는 아직 항목이 없습니다.` + (others.length ? ` 항목이 있는 프로젝트: ${others.join(", ")}` : ""));
+  else if (!items.length) note.push("이 낱말이 든 항목이 없습니다. 같은 뜻의 다른 말이나 더 짧은 낱말로 다시 찾아볼 수 있습니다.");
+  else if (part === items.length) note.push("찾는 말이 모두 든 항목은 없고, 일부만 맞은 항목입니다.");
+  return { project: pj, items, found: deep.found ?? items.length, more: !!deep.more, searched: "ID · 제목 · 본문 · 속성", ...(note.length ? { note: note.join(" ") } : {}),
+           source: asstAlmSrc(pj, `항목 찾기 "${String(query).slice(0, 40)}"`), _summary: deep.total === 0 ? "빈 프로젝트" : `${deep.found ?? items.length}개${deep.more ? ` 중 ${items.length}개` : ""}${part && part < items.length ? ` · 일부만 맞음 ${part}` : ""}` };
+}
+
+// alm.ask 가 바로 받은 답. st.llm === false 이면 ECU ALM 에 AI 가 없어 정해진 규칙이 만든 답: 그렇게 적어 넘김 (예전 ECU ALM 은 llm 을 알리지 않음)
+function asstInstant(st, pj) {
+  const answer = String((st.instant && st.instant.reply) || "");
+  if (st.llm !== false) return { answer, mode: "바로 처리(명령)", source: `ECU ALM ${pj} · 명령의 답`, _summary: "답 받음" };
+  return { answer, unverified: true, mode: "ECU ALM 에 AI 가 연결되지 않아, 정해진 명령 규칙으로 만든 답",
+           note: "AI 가 분석한 답이 아닙니다. 이 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하세요. 전개나 여러 항목을 고치는 일은 ECU ALM 에 AI 가 연결되어야 합니다: 웹 데스크톱의 'AI 연결' 창에서 'ECU ALM 도 이 연결을 함께 쓰기'를 켜거나, ECU ALM 의 AI 명령 창 ⚙ 에서 연결합니다.",
+           source: `ECU ALM ${pj} · AI 없이 규칙으로 만든 답`, _summary: "ECU ALM 에 AI 가 없어 규칙으로 답함" };
+}
+
 /* ---- 문제 · 개선 접수 (런처의 /api/assistant/report*) ----
    비서로 일하다 안 되거나 고쳤으면 하는 것을 사용자가 접수하고, 관리자가 [문제 접수함] 에서 그때 한 일의 흐름과 로그를 보고 고침.
    - 흔적(asstTrace): 이 창에서 최근에 일어난 일을 시간과 함께 짧게 남김 (요청 · 할 일의 상태 · 단계 · 승인 · 멈춤 · 답 · 오류). 접수할 때만 런처로 보냄
@@ -6442,7 +6498,7 @@ async function asstJSON(url, body) {
   let r;
   try { r = await fetch(url, opt); } catch { throw new Error("런처에 연결할 수 없습니다 (start_web_desktop 으로 연 웹 데스크톱에서만 됩니다)"); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `오류 ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `오류 ${r.status}`), { status: r.status });
   return j;
 }
 const asstApps = () => Object.entries(APPS).filter(([id, a]) => !a.hidden && id !== "assistant").map(([id]) => id);
@@ -6456,13 +6512,19 @@ function openAiSetup() {
 const asstQ = o => { const q = new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString(); return q ? "?" + q : ""; };
 
 // ECU ALM: 프로젝트를 비우면 현재 프로젝트. 읽은 것에는 어느 프로젝트인지 적음
+// 비서가 읽는 ECU ALM 프로젝트의 기억: 로그인한 사람마다 이 브라우저에. pin = 비서 창에서 고른 것("" 이면 ECU ALM 창을 따름), last = 마지막으로 읽은 것
+const ASST_PROJECT = {
+  key: () => "webdesktop.assistant.project." + ((typeof Auth !== "undefined" && Auth.user && Auth.user.username) || ""),
+  get() { const v = store.get(this.key(), null); return v && typeof v === "object" ? { pin: String(v.pin || ""), last: String(v.last || "") } : { pin: "", last: "" }; },
+  set(patch) { store.set(this.key(), { ...this.get(), ...patch }); this.watch.forEach(f => { try { f(); } catch {} }); },
+  watch: new Set(),
+};
 async function asstAlm(project) {
   const s = await asstJSON("/alm/status");
   if (!s.reachable || s.error) throw new Error(s.error || "ECU ALM 이 꺼져 있습니다.");
-  const id = project || s.current || "", p = (s.projects || []).find(x => x.id === id);
-  if (project && !p) throw new Error(`ECU ALM 에 ${project} 프로젝트가 없습니다. 있는 프로젝트: ${(s.projects || []).map(x => x.id).join(", ")}`);
-  if (!id) throw new Error("ECU ALM 의 현재 프로젝트를 알 수 없습니다. 프로젝트를 정해 주세요.");
-  return id;
+  const r = asstProjectPick(project, s, ASST_PROJECT.get());
+  if (((s.projects || []).find(p => p.id === r.id) || {}).items > 0 && ASST_PROJECT.get().last !== r.id) ASST_PROJECT.set({ last: r.id });
+  return r.id;
 }
 // 항목이 아니라 SYS.3 요소에 적힌 DTC 의 ID 이면, 어느 항목에 있는지 알려 줌
 async function asstDtcOwner(id, pj) {
@@ -6470,7 +6532,6 @@ async function asstDtcOwner(id, pj) {
   const text = t && t.owner ? `${id} 은 항목이 아니라 ${t.owner} 에 적힌 DTC "${t.name || t.code || id}" 입니다. ${t.owner} 를 보세요.` : `ECU ALM ${pj} 에 ${id} 항목이 없습니다.`;
   return Object.assign(new Error(text), { soft: true, found: t && t.owner ? { dtc: t.id, name: t.name || t.code || "", in_item: t.owner } : null });
 }
-const asstAlmSrc = (pj, what) => `ECU ALM ${pj}${what ? " · " + what : ""}`;
 // 파일 하나를 그 툴의 내보내기로 만들어 이 PC 로 내려받음
 const ASST_EXT = { word: "docx", pdf: "pdf", excel: "xlsx" };
 async function asstGetFile(url, name) {
@@ -6617,8 +6678,11 @@ const ASST_EXEC = {
   // ---- ECU ALM
   "alm.status": async () => {
     const s = await asstJSON("/alm/status");
-    return { reachable: s.reachable, current: s.current || "", projects: s.projects || [], signed_in: s.user ? s.user.name || s.user.username : "", error: s.error || "", source: "ECU ALM · 상태",
-             _summary: s.reachable ? (s.error || `현재 프로젝트 ${s.current || "-"}`) : (s.error || "꺼져 있음") };
+    let pick = null, why = "";
+    if (s.reachable && !s.error) { try { pick = asstProjectPick("", s, ASST_PROJECT.get()); } catch (e) { why = e.message; } }
+    return { reachable: s.reachable, reading: pick ? pick.id : "", ...(pick ? { reading_because: ASST_PICKED[pick.by] } : why ? { reading_problem: why } : {}),
+             alm_window_project: s.current || "", projects: s.projects || [], signed_in: s.user ? s.user.name || s.user.username : "", error: s.error || "", source: "ECU ALM · 상태",
+             _summary: s.reachable ? (s.error || (pick ? `읽는 프로젝트 ${pick.id}` : "프로젝트를 정해야 함")) : (s.error || "꺼져 있음") };
   },
   "alm.overview": async a => {
     const pj = await asstAlm(a.project), w = await asstJSON("/alm/widgets" + asstQ({ parts: "notify,plan,stages", project: pj }));
@@ -6626,8 +6690,12 @@ const ASST_EXEC = {
     return { project: pj, stages: st, notifications: w.notify, plan: w.plan, errors: w.errors, source: asstAlmSrc(pj, "단계별 현황"), _summary: `항목 ${st.reduce((n, s) => n + (s.items || 0), 0)} · 알림 ${w.notify?.count ?? 0}` };
   },
   "alm.find": async a => {
-    const pj = await asstAlm(a.project), r = await asstJSON("/alm/search" + asstQ({ q: a.query, project: pj }));
-    return { project: pj, items: r.items, more: r.more, source: asstAlmSrc(pj, "항목 찾기"), _summary: `${r.items.length}개${r.more ? " 넘음" : ""}` };
+    // ECU ALM 의 검색(제목 · 본문 · 속성)으로 찾고, 그 길을 모르는 예전 ECU ALM 이면 ID · 제목 찾기로
+    const pj = await asstAlm(a.project), q = asstQ({ q: a.query, project: pj });
+    const deep = await asstJSON("/alm/find" + q).catch(e => { if (e.status === 404) return null; throw e; });
+    if (!deep) return asstFound(pj, a.query, null, await asstJSON("/alm/search" + q));
+    const others = deep.total === 0 ? ((await asstJSON("/alm/status").catch(() => ({}))).projects || []).filter(p => p.items > 0 && p.id !== pj).map(p => p.id) : [];
+    return asstFound(pj, a.query, deep, null, others);
   },
   "alm.item": async a => {
     const pj = await asstAlm(a.project);
@@ -7113,12 +7181,12 @@ const ASST_PREVIEW = {
 // ECU ALM 에이전트에게 맡기고 끝날 때까지 지켜봄. 그 에이전트가 데이터를 바꾸려는 단계(waiting)마다 이 창에서 승인을 받음
 // 이 창에서 사용자가 한 말과 전에 맡긴 일을 함께 넘김 (asstTalk): "아까 그 항목" 을 그 에이전트도 알게
 async function asstAlmAgent(a, run) {
-  const q = a.project ? "?project=" + encodeURIComponent(a.project) : "";
+  const pj = await asstAlm(a.project), q = "?project=" + encodeURIComponent(pj);          // 비서가 읽는 프로젝트에서 (ECU ALM 창의 프로젝트가 아니라)
   const st = await asstJSON("/alm/agent/start" + q, { messages: asstTalk(run.convo || [], "alm.ask", a.request) });
   if (st.instant) {
-    const opens = (st.instant.actions || []).filter(x => x && x.type === "open" && ASST_ID.test(x.id || "")).map(x => x.id);
+    const opens = st.llm === false ? [] : (st.instant.actions || []).filter(x => x && x.type === "open" && ASST_ID.test(x.id || "")).map(x => x.id);
     if (opens.length) run.ui.opens(opens);
-    return { answer: String(st.instant.reply || ""), mode: "바로 처리(명령)", source: `ECU ALM ${a.project || "현재 프로젝트"} · 명령의 답`, _summary: "답 받음" };
+    return asstInstant(st, pj);
   }
   const jid = st.job, asked = new Map(), free = run.free || (p => p);
   let shown = 0, stopAt = 0, refused = "";
@@ -7459,6 +7527,7 @@ function mountAssistant(root, opts = {}) {
   root.innerHTML = `
     <div class="asst">
       <div class="ahead"><b>AI 비서</b><span class="llmw"><button class="llm" type="button" data-aiset title="AI 연결 설정 열기">AI 연결 확인 중…</button></span>
+        <label class="proj" hidden title="AI 비서가 읽는 ECU ALM 프로젝트. '자동'은 ECU ALM 창의 현재 프로젝트를 따르고, 그 프로젝트가 비어 있으면 마지막으로 읽은 프로젝트를 읽습니다. 고르면 이 브라우저에 기억합니다."><span>ECU ALM 프로젝트</span><select class="projsel" aria-label="AI 비서가 읽는 ECU ALM 프로젝트"></select></label>
         <button class="cond-open" type="button" title="비서가 여섯 툴을 어떻게 움직이는지 한눈에 보기">총괄</button>
         <button class="cmds" type="button" title="툴마다 시킬 수 있는 일">할 수 있는 일</button>
         <button class="hist" type="button" title="승인한 변경을 보고 되돌리기">변경 기록</button>
@@ -7487,12 +7556,30 @@ function mountAssistant(root, opts = {}) {
         <textarea rows="2" placeholder="예: SYS.2 요구사항 중 SWE.1 로 전개되지 않은 것 찾아줘 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
         <button class="send" type="button">보내기</button><button class="stop" type="button" hidden>중지</button>
       </div>
-      <div class="note">요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. 안 되는 것 · 고쳤으면 하는 것은 [문제 접수]로 관리자에게 알립니다. ECU ALM 에이전트는 ECU ALM 의 AI 설정을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.
+      <div class="note">요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. 안 되는 것 · 고쳤으면 하는 것은 [문제 접수]로 관리자에게 알립니다. ECU ALM 에이전트는 그 프로젝트의 AI 설정을, 없으면 이 AI 연결을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.
         <label>시작하기 전에 계획 확인 <select class="planmode"><option value="">바꾸는 일이 둘 이상일 때</option><option value="always">할 일이 둘 이상이면 늘</option><option value="never">묻지 않고 시작</option></select></label></div>
     </div>`;
   const $ = s => root.querySelector(s);
   const log = $(".log"), ta = $(".foot textarea"), send = $(".send"), stop = $(".stop"), llm = $(".llm");
   let history = [], busy = false, run = null, alive = true;
+  // 비서가 읽는 프로젝트: 고른 것 또는 자동. 목록은 창을 열 때 · 고르려고 누를 때 · 요청이 끝날 때 다시 읽음
+  const projBox = $(".proj"), projSel = $(".projsel");
+  const drawProject = async () => {
+    const s = await asstJSON("/alm/status").catch(() => null);
+    if (!alive) return;
+    if (!s || !s.reachable || s.error || !(s.projects || []).length) { projBox.hidden = true; return; }
+    const mem = ASST_PROJECT.get(), pin = mem.pin && s.projects.some(p => p.id === mem.pin) ? mem.pin : "";
+    let auto = ""; try { auto = asstProjectPick("", s, { last: mem.last }).id; } catch {}
+    const count = p => (typeof p.items === "number" ? ` · ${p.items.toLocaleString("ko-KR")}개` : "");
+    projSel.replaceChildren(new Option(auto ? `자동 (${auto})` : "골라 주세요", ""), ...s.projects.map(p => new Option(p.id + count(p), p.id)));
+    projSel.value = pin;
+    projBox.classList.toggle("ask", !pin && !auto);          // 자동으로 정할 수 없음: 골라야 함
+    projBox.hidden = false;
+  };
+  projSel.onchange = () => ASST_PROJECT.set({ pin: projSel.value });
+  projSel.onpointerdown = projSel.onfocus = () => { if (document.activeElement !== projSel) drawProject(); };
+  ASST_PROJECT.watch.add(drawProject);
+  drawProject();
   let trace = asstTrace();                         // 이 창에서 일어난 일의 흔적 (문제 접수에 함께 보냄)
   const esc = asstEscape, link = s => asstLinks(esc(s), diagIds);
   let diagIds = [];                                // 도구 결과에 나온 진단 ID: 답에서 눌러 열 수 있게
@@ -7778,7 +7865,7 @@ function mountAssistant(root, opts = {}) {
     } finally {
       COND.on(me, { type: "end" });
       if (planEl) planEl.classList.remove("live");
-      busy = false; send.hidden = false; stop.hidden = true; run = null; phase("");
+      busy = false; send.hidden = false; stop.hidden = true; run = null; phase(""); drawProject();
       const bad = asstTroubles(trace.rows);        // 잘 안 된 것이 있으면 접수를 권함 (거절 · 중지는 문제가 아님)
       if (bad.length) put("trouble", { why: bad[0], n: bad.length });
       keep();
@@ -7948,6 +8035,7 @@ function mountAssistant(root, opts = {}) {
   return () => {
     alive = false;
     LLM.watch.delete(paintLLM);
+    ASST_PROJECT.watch.delete(drawProject);
     ASST_ASK.delete(opts.pid);
     ASST_REPORT.FORM.delete(opts.pid);
     clearInterval(tick);

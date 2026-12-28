@@ -57,10 +57,12 @@ from __future__ import annotations
 import argparse
 import atexit
 import ctypes
+import hmac
 import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -1379,6 +1381,7 @@ class AlmManager:
         self.state = "stopped"      # stopped | installing | starting | running | error
         self.message = ""
         self.lock = threading.Lock()
+        self.desk_port: int | None = None      # 웹 데스크톱의 포트: ECU ALM 이 AI 연결을 함께 쓰는 주소 (share_env)
 
     # -- 상태
     def port_open(self) -> bool:
@@ -1487,7 +1490,7 @@ class AlmManager:
             self.proc = subprocess.Popen(
                 [str(py), "-u", "-m", "ecualm", "serve", "--host", "127.0.0.1", "--port", str(self.port)],
                 cwd=self.alm_dir, stdout=log, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=NO_WINDOW,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8", **(share_env(self.desk_port) if self.desk_port else {})}, creationflags=NO_WINDOW,
             )
             for _ in range(60):
                 if self.port_open():
@@ -1744,6 +1747,7 @@ def llm_status() -> dict:
     # Claude API 는 키가 필수, OpenAI 호환(로컬·사내)은 모델 이름만 있으면 됨
     s["configured"] = bool(key) if s["provider"] == "anthropic" else bool(s["model"])
     s["has_key"] = bool(key)
+    s["share_alm"] = (load_config().get("llm") or {}).get("share_alm", True) is not False      # ECU ALM 도 이 연결을 씀 (끄지 않았으면)
     return s
 
 
@@ -1764,9 +1768,76 @@ def llm_set_config(data: dict) -> dict:
         "base_url": base_url,
         "model": str(data.get("model") or "").strip(),
         "api_key": new_key or (old.get("api_key", "") if same_target else ""),
+        "share_alm": bool(data["share_alm"]) if "share_alm" in data else old.get("share_alm", True) is not False,
     }
     save_config(cfg)
     return {"ok": True, **llm_status()}
+
+
+# ---- ECU ALM 과 AI 연결 함께 쓰기
+# AI 설정이 없는 ECU ALM 프로젝트(공급자 none)는 여기의 연결을 씁니다 (ecualm/desktop_llm.py).
+#   런처가 ECU ALM 을 켤 때 주소(ECUALM_DESKTOP_LLM)와 토큰(ECUALM_DESKTOP_LLM_TOKEN)을 넘기고, ECU ALM 은 그 주소로
+#   Claude API · OpenAI 호환 요청을 그대로 보내며 키 자리에 토큰을 넣습니다. 런처가 토큰을 확인하고 진짜 키로 바꿔 LLM 서버에 넘깁니다.
+#   키는 런처 밖으로 나가지 않습니다. 토큰은 이 컴퓨터 안에서만 뜻이 있고 launcher.json 에 두어, 런처를 다시 켜도
+#   켜져 있던 ECU ALM 이 그대로 씁니다. 'AI 연결' 창에서 함께 쓰기를 끄면 ECU ALM 에는 연결이 없다고 답합니다.
+SHARE_PATH = "/api/llm/shared"
+_share_token = ""
+
+
+def share_token() -> str:
+    global _share_token
+    if not _share_token:
+        cfg = load_config()
+        t = cfg.get("share_token")
+        if not (isinstance(t, str) and re.fullmatch(r"[0-9a-f]{48}", t)):
+            t = cfg["share_token"] = secrets.token_hex(24)
+            save_config(cfg)
+        _share_token = t
+    return _share_token
+
+
+def share_env(port: int) -> dict:
+    return {"ECUALM_DESKTOP_LLM": f"http://127.0.0.1:{port}{SHARE_PATH}", "ECUALM_DESKTOP_LLM_TOKEN": share_token()}
+
+
+def share_info() -> dict:
+    s = llm_status()
+    return {"configured": bool(s["configured"] and s["share_alm"]),
+            "provider": "anthropic" if s["provider"] == "anthropic" else "openai_compatible", "model": s["model"]}
+
+
+def share_forward(path: str, body: bytes, version: str) -> tuple[int, bytes]:
+    """ECU ALM 이 만든 요청을 연결된 LLM 서버로. 모델은 연결에 정해 둔 것만 쓰고, 공급자와 맞지 않는 길은 받지 않음."""
+    err = lambda code, msg: (code, json.dumps({"type": "error", "error": {"type": "shared", "message": msg}}, ensure_ascii=False).encode("utf-8"))  # noqa: E731
+    s = llm_settings()
+    if not share_info()["configured"]:
+        return err(401, "웹 데스크톱에 AI 가 연결되지 않았거나 ECU ALM 과 함께 쓰기가 꺼져 있습니다.")
+    try:
+        data = json.loads(body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, UnicodeDecodeError):
+        return err(400, "JSON 요청이 아닙니다.")
+    data["model"] = s["model"]
+    data.pop("stream", None)
+    headers = {"content-type": "application/json"}
+    if s["provider"] == "anthropic" and path == "/v1/messages":
+        url = s["base_url"] + "/v1/messages"
+        headers.update({"x-api-key": s["api_key"], "anthropic-version": version or ANTHROPIC_VERSION})
+    elif s["provider"] == "openai" and path == "/v1/chat/completions":
+        url = s["base_url"] + "/chat/completions"
+        if s["api_key"]:
+            headers["Authorization"] = "Bearer " + s["api_key"]
+    else:
+        return err(404, "웹 데스크톱의 AI 연결과 맞지 않는 요청입니다.")
+    req = urllib.request.Request(url, data=json.dumps(data, ensure_ascii=False).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:  # noqa: BLE001
+        return err(502, f"LLM 서버에 연결할 수 없습니다: {e}")
 
 
 MAX_CHAT_TURNS = 200                # AI 비서: 앞서 한 말 60번과 그 답 + 최근 대화 30 + 한 요청의 단계 24 (주고받아 두 배)
@@ -2661,6 +2732,24 @@ class Handler(SimpleHTTPRequestHandler):
     def _need_login(self):
         return self._json({"error": "웹 데스크톱에 로그인하세요", "login": True}, 401)
 
+    def _llm_shared(self, method: str, path: str):
+        """ECU ALM 이 부르는 길 (share_forward). 브라우저가 부르는 길이 아니라서 쿠키 · Origin 이 아니라 토큰으로 확인함:
+        이 컴퓨터에서 왔고, 브라우저가 붙이는 Origin · Sec-Fetch-Site 가 없고, 토큰이 맞아야 함."""
+        auth = self.headers.get("Authorization") or ""
+        tok = self.headers.get("x-api-key") or (auth[7:] if auth[:7].lower() == "bearer " else "")
+        if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Host", "") not in self.allowed_hosts
+                or self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site") is not None
+                or not hmac.compare_digest(tok.encode("utf-8"), share_token().encode("utf-8"))):
+            return self._json({"type": "error", "error": {"type": "forbidden", "message": "forbidden"}}, 403)
+        rest = path[len(SHARE_PATH):]
+        if method == "GET":
+            return self._json(share_info()) if rest == "/info" else self._json({"error": {"message": "없는 경로입니다"}}, 404)
+        body = self._body(16 * 1024 * 1024)
+        if body is None:
+            return self._json({"type": "error", "error": {"type": "too_large", "message": "요청이 너무 큽니다"}}, 413)
+        code, out = share_forward(rest, body, self.headers.get("anthropic-version", ""))
+        return self._raw(code, out)
+
     def _alm_get(self, path: str, query: str):
         if not self._same_site():
             return self._json({"error": "ECU-ALM 연결은 이 컴퓨터의 웹 데스크톱 주소로 연 페이지에서만 씁니다"}, 403)
@@ -2684,7 +2773,7 @@ class Handler(SimpleHTTPRequestHandler):
             if code == 200:
                 j = json.loads(body.decode("utf-8"))
                 out["current"] = j.get("current", "")
-                out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id")} for p in j.get("projects", [])]
+                out["projects"] = [{"id": p.get("id"), "name": p.get("name") or p.get("id"), "items": p.get("items")} for p in j.get("projects", [])]     # items: 빈 프로젝트를 가리려고
                 try:   # 웹 데스크톱에 로그인한 사람 (AllInOne 화면의 ECU-ALM 단추에 이름을 보여 줌)
                     c2, a, _ = alm_auth_call(self._alm_base(), "/api/auth/state?peek=1", cookie, timeout=5)
                     out["user"] = public_user(a.get("user")) if c2 == 200 else None
@@ -2730,6 +2819,13 @@ class Handler(SimpleHTTPRequestHandler):
             if code != 200:
                 return self._json({"error": alm_error(code, body)}, code)
             return self._raw(200, body)
+        if path == "/alm/find":
+            # AI 비서의 항목 찾기: ECU ALM 의 검색으로 제목 · 본문 · 속성에서 찾음 (맞은 자리와 함께). 예전 ECU ALM 은 이 길을 몰라
+            # 404 로 답하고, 화면이 ID · 제목 찾기(/alm/search)로 돌아감
+            text = " ".join((q.get("q") or [""])[0].split())[:200]
+            if not text:
+                return self._json({"items": [], "found": 0, "more": False})
+            return self._alm_forward("GET", "/api/find?" + urlencode({"q": text, "limit": "30"}), cookie, project, timeout=30, old=True)
         if path == "/alm/search":
             # 작업 표시줄의 찾기(Ctrl+K): ECU ALM 창에서 로그인한 계정으로 항목을 ID · 제목으로 찾음. ID · 제목 · 단계만 돌려줌
             text = " ".join((q.get("q") or [""])[0].split())[:80].casefold()
@@ -2791,13 +2887,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_digest("/api/sup/" + quote(g("id")), cookie, project, alm_record_digest)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
-        if path == "/alm/ai":                        # ECU ALM 안의 AI 설정이 쓸 수 있는 상태인지 (ECU ALM 은 AI 설정을 따로 가짐)
+        if path == "/alm/ai":                        # ECU ALM 안의 AI 가 쓸 수 있는 상태인지 (프로젝트의 AI 설정, 없으면 함께 쓰는 이 연결)
             try:
                 code, body = alm_call(self._alm_base(), "GET", "/api/ai/status", cookie, timeout=5)
                 j = json.loads(body.decode("utf-8")) if code == 200 else {}
             except Exception:  # noqa: BLE001 - 꺼져 있음
                 j = {}
-            return self._json({"mode": j.get("mode") or "", "model": j.get("model") or ""})
+            sh = j.get("shared") if isinstance(j.get("shared"), dict) else None      # 프로젝트에 AI 설정이 없어 이 연결을 함께 쓰는 중
+            return self._json({"mode": j.get("mode") or "", "model": (sh or j).get("model") or "", **({"shared": True} if sh else {})})
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -3225,6 +3322,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         path = u.path
+        if path.startswith(SHARE_PATH + "/"):
+            return self._llm_shared("GET", path)
         if path == "/aod":
             self.send_response(301); self.send_header("Location", "/aod/"); self.end_headers(); return None
         if path.startswith("/aod/"):
@@ -3240,7 +3339,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._dfmea("GET", path, u.query)
         if path.startswith("/asst/"):
             return self._asst_app("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file", "/aic/alm/find")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -3329,6 +3428,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path.startswith(SHARE_PATH + "/"):
+            return self._llm_shared("POST", u.path)
         if u.path.startswith("/alm/"):
             return self._alm_post(u.path, u.query)
         if u.path.startswith("/dfmea/"):
@@ -3461,6 +3562,7 @@ def main() -> None:
     atexit.register(lambda: alm.proc and alm.proc.poll() is None and alm.proc.terminate())
 
     Handler.alm = alm
+    alm.desk_port = args.port
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))

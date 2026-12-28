@@ -63,7 +63,7 @@
 - 창을 여는 말(`ECU ALM을 실행해`, `ALM 이랑 진단 임계 열어줘`)은 AI 없이 바로 합니다(`asstOpenAsk`). 말 전체가 툴 이름과 열어 달라는 말일 때만이고, 닫기 · 다시 실행 · 바꾸기 · 항목 열기가 섞이면 AI 가 필요한 요청으로 봅니다. AI 없이 부르는 도구는 `desktop.open` 하나뿐이라 데이터는 바뀌지 않습니다. AI 가 연결되어 있으면 이 길을 쓰지 않고 모든 말을 AI 가 읽습니다.
 - 다른 요청에는 연결하는 순서를 보여 주고, **AI 연결 열기**가 AI 연결 창을 바로 엽니다. 쓴 글은 입력칸에 남습니다.
 - 저장하면 열려 있는 비서 창이 바로 알아챕니다(`LLM.watch`). 요청을 보낼 때도 한 번 더 확인합니다.
-- ECU ALM 에이전트에게 맡기는 일(`alm.ask`)은 ECU ALM 의 AI 설정(AI 명령 창의 ⚙, 관리자)을 따로 씁니다.
+- ECU ALM 에이전트에게 맡기는 일(`alm.ask`)은 그 프로젝트의 AI 설정을 쓰고, 없으면 이 AI 연결을 함께 씁니다(아래 'ECU ALM 과 AI 연결 함께 쓰기').
 
 ### 파일 만들기
 
@@ -73,6 +73,18 @@
 - SW DFMEA 의 표는 Excel 에서 여는 CSV 로 받습니다(`dfmea.file`).
 
 비서에 넣지 않은 것: TestAutoStudio 의 장비 직접 제어(전원 · 릴레이 · CANoe · 다운로드)와 PTC 연동, GitStudio 의 코드 내용 읽기 · pull request 만들기 · 되돌리기, 회의 참가와 회의록 다시 정리, 음성 기록 고치기, PowerPoint · 한글 파일, SW DFMEA 의 분석 승인/반려(진행자의 결정) · 검증 사양 지우기 · 설정, AllInOneCode 의 코드 본문 읽기와 AI 초안(웹 데스크톱에서는 코드를 LLM 으로 보내지 않음).
+
+### ECU ALM 프로젝트와 항목 찾기
+
+- **어느 프로젝트를 읽나** (`asstProjectPick`): 요청에 적힌 프로젝트 → 비서 창 위쪽에서 고른 프로젝트 → ECU ALM 창의 현재 프로젝트. 현재 프로젝트가 비어 있으면(항목 0) 마지막으로 읽은 프로젝트를, 그것도 없으면 항목이 있는 프로젝트가 하나뿐일 때 그것을 읽습니다. 항목이 있는 프로젝트가 여럿인데 정할 수 없으면 빈 프로젝트를 읽고 "없다"고 하지 않고 어느 프로젝트인지 묻습니다. 고른 것과 마지막으로 읽은 것은 로그인한 사람마다 이 브라우저에 기억합니다(`webdesktop.assistant.project.<사용자>`). ECU ALM 에이전트에게 맡기는 일(`alm.ask`)도 같은 프로젝트에서 합니다.
+- **항목 찾기** (`alm.find`): ECU ALM 의 검색(`/api/find`, `ecualm/retrieval.py`)으로 ID · 제목 · 본문 · 속성(부품 번호, 신호 이름 …)에서 찾고, 맞은 자리(`where`)를 함께 받습니다. 찾는 말의 일부만 맞은 항목은 `part` 로 표시합니다. 못 찾았을 때와 빈 프로젝트일 때는 결과에 그렇게 적어, 비서가 다른 낱말로 다시 찾거나 프로젝트를 확인합니다. 이 길을 모르는 예전 ECU ALM 이면 전처럼 ID · 제목에서만 찾고 그렇게 알립니다. 작업 표시줄의 찾기(Ctrl+K)는 전과 같이 ID · 제목입니다.
+
+### ECU ALM 과 AI 연결 함께 쓰기
+
+- 'AI 연결' 창의 **ECU ALM 도 이 연결을 함께 쓰기**(처음부터 켜져 있음)를 켜 두면, AI 를 따로 연결하지 않은 ECU ALM 프로젝트(공급자 none)가 이 연결을 씁니다: ECU ALM 의 AI 명령 · 단계별 작성, 그리고 비서가 맡기는 일(`alm.ask`). 프로젝트에 AI 설정이 있으면 그 설정이 먼저입니다.
+- 런처가 ECU ALM 을 켤 때 주소와 토큰을 넘기고(`ECUALM_DESKTOP_LLM` · `ECUALM_DESKTOP_LLM_TOKEN`), ECU ALM 은 요청을 런처의 `/api/llm/shared/*` 로 보냅니다(`ecualm/desktop_llm.py`). 런처가 토큰을 확인하고 진짜 키를 넣어 LLM 서버로 넘깁니다. **키는 ECU ALM 에 가지 않고**, ECU ALM 의 `alm.json` · `secrets.json` 에도 적히지 않습니다. 모델은 연결에 정해 둔 것만 씁니다.
+- ECU ALM 을 웹 데스크톱이 켰을 때만 됩니다(따로 켠 ECU ALM 은 주소와 토큰을 모름). 끄거나 연결을 바꾸면 ECU ALM 은 10초 안에 따라옵니다.
+- **AI 없이 만든 답 표시**: ECU ALM 에 AI 가 없으면 `alm.ask` 는 정해진 명령 규칙으로 답합니다. ECU ALM 이 그렇게 알리면(`llm: false`) 결과에 `unverified` 와 까닭을 붙여, 비서가 그 글을 질문의 답으로 옮기지 않고 직접 읽어 답하게 합니다(`asstInstant`).
 
 ## 승인
 
@@ -226,6 +238,7 @@
 
 ## 보안
 
+- 런처 `/api/llm/shared/*`(ECU ALM 과 함께 쓰는 연결)는 브라우저가 부르는 길이 아닙니다: 이 컴퓨터에서 왔고, 브라우저가 붙이는 `Origin` · `Sec-Fetch-Site` 가 없고, 토큰이 맞을 때만 받습니다. 토큰은 `launcher.json` 에만 있고 페이지로 내보내지 않습니다.
 - 런처 `/alm/agent/*` · `/dfmea/*` · `/alm/diag/import` · `/alm/file` · `/alm/sends/undo` 는 같은 사이트 + `X-Web-Desktop: 1` 일 때만 받습니다. `/dfmea/*` 는 정해 둔 경로만 넘기고, 권한은 SW DFMEA 가 ECU ALM 로그인(`ecualm_sid`)으로 확인합니다. AllInOneCode 페이지의 경로(`/aic/alm/*`)로는 이 길들에 닿지 못합니다.
 - 툴 창은 자기를 띄운 데스크톱(이 컴퓨터의 주소)의 말만 듣습니다. 데스크톱은 묻지 않은 답, 다른 창이 보낸 답을 버립니다.
 - API 키는 `launcher.json` 의 `llm` 또는 환경 변수에서만 읽고 페이지로 내보내지 않습니다.
@@ -236,6 +249,7 @@
 ## 시험
 
 - `tests/test_assistant.py`: 비서 핵심부(`ASSISTANT-CORE-BEGIN` ~ `END`, DOM 없음)를 Node 로 돌려 형식 해석 · 인자 확인 · 승인 규칙 · 근거 확인 · 여러 툴에 걸친 흐름(완료, 실패, 거절, 중지, 한도) · 묶음 승인 · 이어서 하기 · 설계 AI · 셈한 값 · 답 접기 · 답 그리기를 확인합니다. 다시 보내기(`LLM.chat`)와 변경 기록 경로도 봅니다.
+- `tests/test_llm_share.py`: ECU ALM 과 함께 쓰는 연결(토큰 · 키 바꿔 넣기 · 끄기), `/alm/find`, 프로젝트별 항목 수.
 - `tests/test_tool_bridge.py`: `Bridge.ask` 와 런처의 `/dfmea/*` · `/alm/item` · `/alm/diag*` · `/alm/file` · `/alm/sends*` 를 확인합니다.
 - `tests/test_reports.py`: 문제 · 개선 접수. 흔적 · 잘못된 것 찾기 · 묶음 · 비밀 가리기 · 글(Node), 런처의 `/api/assistant/report*` (자기 것만 보이는지, 관리자만 하는 일), 화면에서 접수하고 접수함에서 보는 흐름(Playwright 가 있을 때).
 - `tests/test_assistant_apps.py`: ECU ALM 의 답을 추리는 것, 런처의 `/alm/plan` · `/alm/trace` · `/alm/audit` · `/alm/records` · `/alm/record` 와 `/asst/*` (넘기는 것과 넘기지 않는 것), 그 도구들의 실행 · 승인 카드(Node).
