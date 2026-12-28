@@ -10,6 +10,7 @@
      Alm/          ← ECU ALM
      pcb-viewer/   ← AllInOneDesign (선택)
      allinonecode/ ← AllInOneCode (선택)
+     git-studio/   ← GitStudio (선택)
      webdesktop/   ← 이 저장소
    ```
 2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -109,14 +110,6 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **진단 임계** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
 - 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
-## Test Automation Studio
-
-- **Test Automation** (test-automation-studio 저장소): ECU ALM 의 시험 케이스로 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험을 계획하고 결과를 관리합니다. 단계별 현황 · 검증 대상 커버리지 · 공백을 보여 줍니다.
-- 창의 **ALM 연결** 탭에서 프로젝트를 골라 **ALM 에서 읽기**를 누르면 시험 케이스 · 검증 대상 · 최근 결과를 가져옵니다. 캠페인을 만들어 결과를 적고 **ALM 에 보내기**를 누르면 ECU ALM 의 테스트 세션에 기록됩니다 (웹 데스크톱에 로그인한 사람의 이름으로, 엔지니어 이상). 보낸 뒤 열려 있는 ECU ALM 창은 새로 고쳐집니다.
-- 실행한 뒤 ECU ALM 에서 바뀐 시험 케이스의 결과는 보내지 않고 알려 줍니다. 벤치 자동 실행과 증빙 파일 올리기는 그 저장소의 명령줄(`node bin/tas.js run · push`, Node.js 18 이상)이 합니다.
-- 런처가 `/tas/` 로 화면(`dist/index.html`)을 주고, 그 화면의 ECU ALM 요청은 `/alm/tests/*` 로 받아 ECU ALM 의 시험 API 로만 넘깁니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\test-automation-studio` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--tas-dir` 이나 창에서 지정합니다.
-- 첫 화면 바로가기에는 기본으로 들어 있지 않습니다. 오른쪽 위 앱 모음이나 찾기(Ctrl+K)로 열고, 자주 쓰면 [바로가기 추가]로 넣습니다.
-
 ## 안전 분석
 
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.
@@ -134,6 +127,31 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
   - 이 PC 에서만 들어오게(127.0.0.1) 켭니다. 다른 PC 와 회의하려면 HTTPS 와 TURN 이 필요합니다 (meeting-app 의 README).
   - 회의 계정은 회의 앱의 계정입니다(ECU ALM 계정과 따로).
 - 두 저장소 모두 `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 최신으로 받습니다. 폴더는 `ECU-ALM-Suite\voice-history`, `ECU-ALM-Suite\meeting-app` 입니다. 다른 곳에 있으면 `--voice-dir` · `--meet-dir` 또는 창에서 폴더를 지정합니다.
+
+## TestAutoStudio (SW 시험 자동화)
+
+test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 도구의 웹 대시보드(Flask, `swts_web_server.py`)입니다.
+
+- 앱 모음의 **TestAutoStudio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5000) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. **↗ 새 탭**으로 크롬에서 따로 열 수 있습니다.
+- 장비(T32 · 전원 · 릴레이)를 다루는 서버라 **이 PC 에서만** 들어오게(`127.0.0.1`) 켭니다. 팀에 공유하는 Web Terminal 은 지금처럼 그 폴더의 `run_web_terminal.bat` 으로 켭니다.
+- 그 포트에 TestAutoStudio 가 이미 켜져 있으면(`run_web.bat`) 건드리지 않고 그대로 보여 줍니다. 다른 프로그램이 쓰고 있으면 알려 주니 `--tas-port` 로 바꿉니다.
+- **라이브러리**: 그 폴더의 `.venv` → 런처의 Python 순으로 `requirements.txt` 의 것이 다 있는지 보고, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다(처음 한 번, 몇 분). 회사망에서는 ECU ALM 과 같은 순서로 다시 시도합니다. 로그는 `webdesktop\testautostudio.log`.
+- 서버가 켜질 때 브라우저 새 탭을 여는 것만 막고, TestAutoStudio 의 코드는 고치지 않고 그대로 실행합니다.
+- 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
+- 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · AI 비서 · 밝기 설정과는 아직 연결하지 않았습니다.
+
+## GitStudio (Git · Pull Request)
+
+[git-studio](https://github.com/comedy1982-spec/git-studio) 저장소: SourceTree 처럼 쓰는 Git 화면입니다. ECU ALM 의 변경 요청(CR) · 문제 · 요구사항에서 브랜치를 만들고, 그 건으로 바뀐 코드의 pull request 초안을 ALM 내용과 연결해 씁니다.
+
+- 앱 모음의 **GitStudio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8770) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. Python 표준 라이브러리와 `git` 명령만 써서 받을 라이브러리가 없습니다. Git 이 없으면 창에 그렇게 나옵니다.
+- **로그인을 같이 씁니다**: 웹 데스크톱에 로그인한 ECU ALM 계정으로 GitStudio 가 ALM 을 읽고 씁니다(브라우저의 `ecualm_sid` 쿠키). 토큰을 넣을 필요가 없고, ALM 에 남는 pull request 코멘트가 그 사람 이름으로 남습니다. ECU ALM 주소는 런처가 넘깁니다.
+- 폴더는 `--gitstudio-dir` 옵션, `GITSTUDIO_DIR` 환경 변수, `launcher.json` 의 `gitstudio_dir`, 이 폴더 옆의 `git-studio` 폴더 순서로 찾고, 못 찾으면 GitStudio 창에서 경로를 입력합니다. 포트는 `--gitstudio-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 연 저장소 목록과 GitHub 토큰은 사용자 폴더의 `~/.gitstudio` 에 있어 업데이트해도 남습니다.
+- 런처 API: `GET /api/gitstudio/status`, `POST /api/gitstudio/start` · `stop` · `config`.
+- AI 비서와 총괄 화면에는 아직 연결하지 않았습니다(비서가 GitStudio 를 읽거나 시키지 못합니다).
 
 ## 창 · 작업 표시줄 · 좁은 화면
 

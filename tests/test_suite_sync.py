@@ -21,11 +21,12 @@ FILES = {
     "pcb-viewer": {"dist/index.html": "<html>v1", "src/a.js": "", "examples/e/big.bin": "x" * 100, "docs/D.md": ""},
     "allinonecode": {"web/index.html": "<html>", "src/a.js": "", "test/t.mjs": ""},
     "diaginfo": {"dist/index.html": "<html>", "src/diagcal.js": "", "test/t.js": "", ".github/workflows/p.yml": ""},
-    "test-automation-studio": {"dist/index.html": "<html>", "src/tasmodel.js": "", "bin/tas.js": "", "test/t.js": "", ".github/workflows/t.yml": ""},
     "safety-analysis": {"web/index.html": "<html>", "dadusafety/asil.py": "", "tests/t.py": "", ".github/workflows/t.yml": ""},
     "voice-history": {"index.html": "<html>", "recognizer.js": "", "store.js": "", "tests/t.mjs": "", ".github/workflows/p.yml": ""},
     "meeting-app": {"server/index.js": "v1\n", "public/meeting.html": "<html>", "package.json": "{}", "package-lock.json": "{}", "test/t.js": "", "Dockerfile": ""},
     "swdfmea": {"swdfmea/__main__.py": "v1\n", "swdfmea/web/index.html": "<html>", "README.md": "", "tests/test_core.py": "", "docs/concept.html": "", ".gitignore": "/projects/\n"},
+    "test-automation-studio": {"TestAutoStudio/swts_web_server.py": "", "TestAutoStudio/requirements.txt": "flask\n", "TestAutoStudio/.gitignore": ".venv/\n"},
+    "git-studio": {"gitstudio/__main__.py": "v1\n", "gitstudio/web/index.html": "<html>", "README.md": "", "tests/test_gitstudio.py": ""},
 }
 
 

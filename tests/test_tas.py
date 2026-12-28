@@ -1,145 +1,151 @@
-"""Test Automation Studio(test-automation-studio)를 /tas/ 로 제공하고 ECU ALM 의 시험 길을 넘겨줌 — launcher.py, index.html.
+"""TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)의 웹 대시보드를 켜고 끄기 — launcher.py 의 TasManager, index.html.
 
 python -m unittest discover -s tests
 """
 from __future__ import annotations
 
-import http.client
-import json
+import socket
 import sys
 import tempfile
-import threading
+import time
 import unittest
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import launcher  # noqa: E402
+import make_package  # noqa: E402
+import suite_sync  # noqa: E402
+
+# a stand-in for swts_web_server.py: takes --host/--port like the real one, tries to open a browser tab as it does, and serves the dashboard's title
+FAKE = '''import argparse, os, sys, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import helper_next_to_the_server
+p = argparse.ArgumentParser(); p.add_argument("--host", default="0.0.0.0"); p.add_argument("--port", type=int, default=5000); a = p.parse_args()
+print("OPENED", webbrowser.open("http://example.invalid/"), "ARGV0", sys.argv[0], "FILE", os.path.basename(__file__), flush=True)
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *x): pass
+    def do_GET(self):
+        b = ("<!DOCTYPE html><html><head><title>SwTS Test Dashboard</title></head><body>host=" + a.host + "</body></html>").encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+ThreadingHTTPServer((a.host, a.port), H).serve_forever()
+'''
 
 
-class TasSiteTest(unittest.TestCase):
-    def test_only_the_built_page(self):
-        with tempfile.TemporaryDirectory() as td:
-            d = Path(td) / "test-automation-studio"
-            for name in ("dist/index.html", "src/tasmodel.js", "package.json", "samples/bench/bench.json"):
-                (d / name).parent.mkdir(parents=True, exist_ok=True); (d / name).write_text("x")
-            site = launcher.TasSite(d)
-            self.assertEqual(site.status(), {"found": True, "tas_dir": str(d), "url": "/tas/"})
-            self.assertEqual(site.file("/tas/"), d / "dist" / "index.html")
-            for bad in ("/tas/package.json", "/tas/src/tasmodel.js", "/tas/samples/bench/bench.json", "/tas/../package.json", "/tas/%2e%2e/package.json"):
-                self.assertIsNone(site.file(bad), bad)
-            with mock.patch.object(launcher, "HERE", Path(td) / "webdesktop"), mock.patch.object(launcher, "load_config", return_value={}):
-                self.assertEqual(launcher.find_tas_dir(None), d.resolve())                        # found next to webdesktop
-            self.assertFalse(launcher.TasSite(None).status()["found"])
-            self.assertFalse(launcher.TasSite(None).set_dir(td)["ok"])
-
-    def test_the_desktop_has_the_window(self):
-        html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for part in ('tas: { name: "Test Automation"', "function mountTas(", "/api/tas/status", 'class="tasframe"', 'Bridge.attach(opts.pid, "tas"',
-                     'd.type === "tas.ready"', 'd.type === "tas.pushed"', "tas: []"):
-            self.assertIn(part, html)
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
-class FakeAlm(BaseHTTPRequestHandler):
-    """ECU ALM 대신: 받은 요청을 적어 두고 정해 둔 답을 줌."""
-    seen: list = []
-
-    def log_message(self, *a):
-        pass
-
-    def _go(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        body = json.loads(self.rfile.read(n) or b"null")
-        FakeAlm.seen.append((self.command, self.path, self.headers.get("X-Project"), self.headers.get("Cookie"), self.headers.get("X-ECUALM"), body))
-        code, out = 200, {"ok": True}
-        if self.path == "/api/state":
-            out = {"project": "DADU", "project_id": "DADU", "items": [], "links": []}
-        elif self.path == "/api/tests/session":
-            out = {"id": "TS-001", "status": "planned"}
-        elif self.path == "/api/tests/session/TS-001":
-            out = {"id": "TS-001", "status": "in_progress"}
-        elif self.path == "/api/tests/record" and body.get("status") == "FAIL" and not body.get("actual"):
-            code, out = 400, {"error": "FAIL 은 실제 결과(관찰 내용)를 함께 적어야 합니다"}
-        raw = json.dumps(out).encode("utf-8")
-        self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
-
-    do_GET = do_POST = _go
+def make_repo(td: Path) -> Path:
+    """The repository as it is received: test-automation-studio/TestAutoStudio/…"""
+    app = td / "test-automation-studio" / "TestAutoStudio"
+    app.mkdir(parents=True)
+    (app / "swts_web_server.py").write_text(FAKE, encoding="utf-8")
+    (app / "helper_next_to_the_server.py").write_text("", encoding="utf-8")
+    (app / "requirements.txt").write_text("flask\n", encoding="utf-8")
+    return app
 
 
-class TasAlmRoutesTest(unittest.TestCase):
-    """화면이 부르는 /alm/tests/* 가 ECU ALM 의 시험 API 로만, 그 화면의 요청일 때만 넘어감."""
+def page(port: int) -> str:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/", timeout=3) as r:
+        return r.read().decode()
 
-    @classmethod
-    def setUpClass(cls):
-        cls.alm = ThreadingHTTPServer(("127.0.0.1", 0), FakeAlm)
-        threading.Thread(target=cls.alm.serve_forever, daemon=True).start()
-        cls.td = tempfile.TemporaryDirectory()
 
-        class H(launcher.Handler):
+def wait(m, want: str, secs: float = 20) -> dict:
+    end = time.time() + secs
+    while time.time() < end:
+        s = m.status()
+        if s["state"] == want or (s["state"] == "error" and want != "error"):
+            return s
+        time.sleep(0.1)
+    return m.status()
+
+
+class TasManagerTest(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory(); self.addCleanup(self.td.cleanup)
+        self.t = Path(self.td.name)
+        log = mock.patch.object(launcher, "TAS_LOG", self.t / "tas.log"); log.start(); self.addCleanup(log.stop)
+        libs = mock.patch.object(launcher, "TAS_LIBS", "import json"); libs.start(); self.addCleanup(libs.stop)      # the stand-in needs no libraries
+
+    def test_found_in_the_repository_folder_or_on_its_own(self):
+        app = make_repo(self.t)
+        with mock.patch.object(launcher, "HERE", self.t / "webdesktop"), mock.patch.object(launcher, "load_config", return_value={}):
+            self.assertEqual(launcher.find_tas_dir(None), app.resolve())                              # next to webdesktop, inside the repository
+            self.assertEqual(launcher.find_tas_dir(str(app)), app.resolve())                          # the app folder itself
+        self.assertIsNone(launcher.tas_app_dir(self.t))
+        m = launcher.TasManager(None, free_port())
+        self.assertFalse(m.status()["found"]); self.assertFalse(m.start()["ok"]); self.assertFalse(m.set_dir(str(self.t))["ok"])
+        with mock.patch.object(launcher, "load_config", return_value={}), mock.patch.object(launcher, "save_config") as save:
+            r = m.set_dir(str(app.parent))                                                             # the repository folder is taken as its TestAutoStudio folder
+        self.assertTrue(r["ok"] and r["found"]); self.assertEqual(r["tas_dir"], str(app.resolve())); self.assertEqual(save.call_args[0][0]["tas_dir"], str(app.resolve()))
+
+    def test_starts_on_this_pc_only_without_a_browser_tab_and_stops(self):
+        app, port = make_repo(self.t), free_port()
+        m = launcher.TasManager(app.resolve(), port)
+        self.addCleanup(lambda: m.proc and m.proc.poll() is None and m.proc.kill())
+        self.assertTrue(m.start()["ok"])
+        s = wait(m, "running")
+        self.assertEqual((s["state"], s["started_here"], s["url"]), ("running", True, f"http://localhost:{port}/"), s)
+        self.assertIn("host=127.0.0.1", page(port))                                                   # not reachable from other PCs
+        log = (self.t / "tas.log").read_text(encoding="utf-8")
+        self.assertIn("OPENED False ARGV0 swts_web_server.py FILE swts_web_server.py", log)          # no browser tab; the script runs as itself from its own folder
+        self.assertIn("런처의 Python", log)                                                            # libraries already there: nothing is installed
+        self.assertFalse((app / ".venv").exists()); self.assertFalse((app / "__pycache__").exists())
+        self.assertTrue(m.stop()["ok"])
+        self.assertEqual(wait(m, "stopped")["state"], "stopped"); self.assertFalse(m.port_open())
+        self.assertFalse(m.stop()["ok"])
+
+    def test_a_dashboard_the_user_started_is_shown_as_it_is(self):
+        port = free_port()
+
+        class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
-        H.alm = mock.Mock(port=cls.alm.server_address[1])
-        H.tas = launcher.TasSite(None)
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), partial_handler(H, cls.td.name))
-        cls.port = cls.srv.server_address[1]
-        H.allowed_hosts = {f"127.0.0.1:{cls.port}", f"localhost:{cls.port}"}
-        H.allowed_origins = {f"http://127.0.0.1:{cls.port}", f"http://localhost:{cls.port}"}
-        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.srv.shutdown(); cls.srv.server_close(); cls.alm.shutdown(); cls.alm.server_close(); cls.td.cleanup()
+            def do_GET(self):
+                b = b"<html><head><title>SwTS Test Dashboard</title></head></html>" if self.server.tas else b"<html>other</html>"
+                self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H); srv.tas = True
+        Thread(target=srv.serve_forever, daemon=True).start(); self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        m = launcher.TasManager(make_repo(self.t).resolve(), port)
+        m.start(); s = wait(m, "running")
+        self.assertEqual((s["state"], s["started_here"]), ("running", False)); self.assertIsNone(m.proc)
+        self.assertFalse(m.stop()["ok"])                                                              # not ours to stop
+        srv.tas = False; m.state = "stopped"                                                           # another program on that port is left alone and named
+        m._worker(); s = m.status()
+        self.assertEqual(s["state"], "error"); self.assertIn("--tas-port", s["message"]); self.assertIsNone(m.proc)
 
-    def call(self, method, path, body=None, headers=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        h = {"Cookie": "ecualm_sid=abc; other=1", **(headers or {})}
-        raw = None
-        if body is not None:
-            raw = json.dumps(body).encode("utf-8"); h.setdefault("Content-Type", "application/json")
-        c.request(method, path, body=raw, headers=h)
-        r = c.getresponse(); out = r.read(); c.close()
-        return r.status, json.loads(out or b"null")
+    def test_libraries_are_installed_into_its_own_venv_only_when_missing(self):
+        app = make_repo(self.t).resolve()
+        m = launcher.TasManager(app, free_port())
+        made = []
 
-    def setUp(self):
-        FakeAlm.seen.clear()
+        def fake_install(d, py, log):
+            made.append((d, py)); return False
+        with mock.patch.object(launcher, "TAS_LIBS", "import surely_not_a_module_tas_x"), mock.patch.object(launcher, "tas_install", fake_install):
+            m.start(); s = wait(m, "error", 120)
+        self.assertEqual(s["state"], "error"); self.assertIn("설치하지 못했습니다", s["message"])
+        self.assertEqual(made, [(app, m.venv_python())]); self.assertTrue(m.venv_python().exists())  # a .venv in the tool's folder (its .gitignore hides it), requirements.txt into it
+        self.assertIsNone(m.proc)
 
-    def test_reads_the_state_and_a_session_of_the_chosen_project(self):
-        code, j = self.call("GET", "/alm/tests/state?project=DADU")
-        self.assertEqual((code, j["project_id"]), (200, "DADU"))
-        method, path, project, cookie, app, _ = FakeAlm.seen[-1]
-        self.assertEqual((method, path, project, app), ("GET", "/api/state", "DADU", "1"))
-        self.assertIn("ecualm_sid=abc", cookie); self.assertNotIn("other=1", cookie)                 # only the ECU ALM sign-in goes along
-        code, j = self.call("GET", "/alm/tests/session?id=TS-001&project=DADU")
-        self.assertEqual((code, j["status"], FakeAlm.seen[-1][1]), (200, "in_progress", "/api/tests/session/TS-001"))
-        for bad in ("/alm/tests/session?id=../../state", "/alm/tests/session", "/alm/tests/state?project=a/b"):
-            self.assertEqual(self.call("GET", bad)[0], 400, bad)
-        self.assertEqual(self.call("GET", "/alm/tests/state", headers={"Origin": "http://evil.example"})[0], 403)
-
-    def test_writes_only_from_the_studio_page(self):
-        tas = {"X-TAS-ALM": "1"}
-        code, j = self.call("POST", "/alm/tests/session?project=DADU", {"name": "회귀", "stage": "SWE6", "tcs": ["SWE6-TC-1"]}, tas)
-        self.assertEqual((code, j["id"]), (200, "TS-001"))
-        self.assertEqual(FakeAlm.seen[-1][:3] + (FakeAlm.seen[-1][5]["stage"],), ("POST", "/api/tests/session", "DADU", "SWE6"))
-        self.assertEqual(self.call("POST", "/alm/tests/record?project=DADU", {"session": "TS-001", "tc": "SWE6-TC-1", "status": "PASS"}, tas)[0], 200)
-        self.assertEqual(self.call("POST", "/alm/tests/session/update?project=DADU", {"id": "TS-001", "action": "complete"}, tas)[0], 200)
-        self.assertEqual([s[1] for s in FakeAlm.seen], ["/api/tests/session", "/api/tests/record", "/api/tests/session/update"])
-        code, j = self.call("POST", "/alm/tests/record", {"session": "TS-001", "tc": "SWE6-TC-1", "status": "FAIL"}, tas)
-        self.assertEqual(code, 400); self.assertIn("실제 결과", j["error"])                           # ECU ALM's own rule comes back as it is
-        n = len(FakeAlm.seen)
-        for headers in ({}, {"X-AOD-ALM": "1"}, {"X-Web-Desktop": "1"}, {**tas, "Origin": "http://evil.example"}):
-            self.assertEqual(self.call("POST", "/alm/tests/record", {"session": "TS-001", "tc": "x", "status": "PASS"}, headers)[0], 403, headers)
-        self.assertEqual(self.call("POST", "/alm/tests/record", {"a": 1}, {**tas, "Content-Type": "text/plain"})[0], 415)
-        self.assertEqual(self.call("POST", "/alm/tests/evidence", {"a": 1}, tas)[0], 404)             # nothing else of the test API is passed on
-        self.assertEqual(self.call("POST", "/aic/alm/tests/record", {"a": 1}, tas)[0], 404)           # and not under another tool's address
-        self.assertEqual(self.call("GET", "/aic/alm/tests/state")[0], 404)
-        self.assertEqual(len(FakeAlm.seen), n)
-
-
-def partial_handler(cls, directory):
-    from functools import partial
-    return partial(cls, directory=directory)
+    def test_window_routes_and_packaging(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for part in ('tas: { name: "TestAutoStudio"', "function mountTas(", "/api/tas/status", "/api/tas/start", "/api/tas/config", 'class="tasframe"'):
+            self.assertIn(part, html)
+        src = (ROOT / "launcher.py").read_text(encoding="utf-8")
+        for part in ('"/api/tas/status"', '"/api/tas/start"', '"/api/tas/stop"', '"/api/tas/config"', '"--tas-dir"', '"--tas-port"', '"--host", "127.0.0.1"'):
+            self.assertIn(part, src)
+        self.assertEqual(suite_sync.REPOS["test-automation-studio"], ("test-automation-studio", ()))                    # the whole repository: it is the tool's folder alone
+        self.assertEqual(suite_sync.PROGRAM["test-automation-studio"], "TestAutoStudio")
+        self.assertEqual(make_package.REPOS["tas"][0], "test-automation-studio"); self.assertIn("tas", make_package.OPTIONAL)
+        self.assertIn("testautostudio.log", (ROOT / ".gitignore").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

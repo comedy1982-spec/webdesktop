@@ -39,7 +39,8 @@ class PackageTest(unittest.TestCase):
             aod = repo(t / "pcb-viewer", {"dist/index.html": "<html>", "src/app/viewer.js": "", "test/a.test.mjs": ""})
             aic = repo(t / "allinonecode", {"web/index.html": "<html>", "src/a.js": "", "samples/s.json": "{}", "test/t.mjs": ""})
             diag = repo(t / "diaginfo", {"dist/index.html": "<html>", "src/diagcal.js": "", "bin/d.js": "", "test/t.js": ""})
-            tas = repo(t / "test-automation-studio", {"dist/index.html": "<html>", "src/tasmodel.js": "", "bin/tas.js": "", "samples/s.json": "{}", "test/t.js": ""})
+            tas = repo(t / "test-automation-studio", {"TestAutoStudio/swts_web_server.py": "", "TestAutoStudio/requirements.txt": "flask\n", "TestAutoStudio/.gitignore": ".venv/\n"})
+            (tas / "TestAutoStudio" / ".venv").mkdir(); (tas / "TestAutoStudio" / ".venv" / "big.bin").write_bytes(b"x" * 10)      # this PC's libraries stay out
             proj = t / "proj"; (proj / ".alm" / "uploads").mkdir(parents=True)
             (proj / "alm.json").write_text('{"project": "Demo"}', encoding="utf-8")
             (proj / ".alm" / "uploads" / "SR.docx").write_bytes(b"doc")
@@ -61,10 +62,10 @@ class PackageTest(unittest.TestCase):
                 names = {n[len("ECU-ALM-Suite/"):] for n in z.namelist()}
                 for must in ("Start.bat", "start.sh", "Start.command", "README.txt", "VERSIONS.txt", "webdesktop/index.html", "webdesktop/launcher.py",
                              "webdesktop/start_web_desktop.bat", "Alm/ecualm/__main__.py", "Alm/requirements.txt", "pcb-viewer/dist/index.html",
-                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json", "diaginfo/dist/index.html", "diaginfo/src/diagcal.js", "test-automation-studio/dist/index.html", "test-automation-studio/bin/tas.js",
+                             "pcb-viewer/src/app/viewer.js", "allinonecode/web/index.html", "allinonecode/samples/s.json", "diaginfo/dist/index.html", "diaginfo/src/diagcal.js", "test-automation-studio/TestAutoStudio/swts_web_server.py", "test-automation-studio/TestAutoStudio/requirements.txt",
                              "Alm/projects/Demo/alm.json", "Alm/projects/Demo/.alm/alm.db", "Alm/projects/Demo/.alm/uploads/SR.docx"):
                     self.assertIn(must, names)
-                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs", "diaginfo/test/t.js", "test-automation-studio/test/t.js",
+                for never in ("Alm/tests/test_x.py", "Alm/.venv/big.bin", "Alm/projects/Old/alm.json", "pcb-viewer/test/a.test.mjs", "allinonecode/test/t.mjs", "diaginfo/test/t.js", "test-automation-studio/TestAutoStudio/.venv/big.bin",
                               "webdesktop/make_package.py", "webdesktop/tests/test_make_package.py", "webdesktop/launcher.json",
                               "Alm/projects/Demo/.alm/secrets.json", "Alm/projects/Demo/.alm/alm.db.bak-before"):
                     self.assertNotIn(never, names)
