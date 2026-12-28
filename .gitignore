@@ -4,6 +4,8 @@ alm.log
 meeting.log
 swdfmea.log
 testautostudio.log
+gitstudio.log
+misrac.log
 launcher.json
 assistant-log.jsonl
 assistant-reports.jsonl

@@ -45,9 +45,10 @@ REPOS = {
     "swdfmea": ("swdfmea", ("tests/*", "docs/*", ".github/*", ".gitignore", ".gitattributes")),       # 프로젝트 데이터(projects/)는 저장소에 없어 그대로 남음
     "test-automation-studio": ("test-automation-studio", ()),      # TestAutoStudio/ 하나뿐. 그 안의 .gitignore 가 .venv · 설정 · 시험 결과를 가려 줘서 업데이트해도 남음
     "git-studio": ("git-studio", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),          # 설정 · 토큰은 사용자 폴더(~/.gitstudio)에 있어 그대로 남음
+    "misrac-rule-checker": ("misrac-rule-checker", ("tests/*", ".github/*", ".gitignore", ".gitattributes")),      # 프로젝트 목록 · 편차는 사용자 폴더(~/.misrac-rule-checker)에 있어 그대로 남음
 }
 PROGRAM = {"webdesktop": "launcher.py", "Alm": "ecualm", "pcb-viewer": "dist", "allinonecode": "web", "diaginfo": "dist", "safety-analysis": "dadusafety",
-           "voice-history": "recognizer.js", "meeting-app": "server", "swdfmea": "swdfmea", "git-studio": "gitstudio", "test-automation-studio": "TestAutoStudio"}      # 이것이 있으면 '푼 폴더'
+           "voice-history": "recognizer.js", "meeting-app": "server", "swdfmea": "swdfmea", "git-studio": "gitstudio", "misrac-rule-checker": "misrac_checker", "test-automation-studio": "TestAutoStudio"}      # 이것이 있으면 '푼 폴더'
 START_BAT = "@echo off\r\nrem ECU-ALM Suite: Web Desktop + ECU ALM + AllInOneDesign + AllInOneCode\r\ncd /d \"%~dp0webdesktop\"\r\ncall start_web_desktop.bat %*\r\n"
 UPDATE_BAT = "@echo off\r\nrem ECU-ALM Suite: get the latest programs with git, then start\r\ncall \"%~dp0webdesktop\\get_suite.bat\"\r\n"
 

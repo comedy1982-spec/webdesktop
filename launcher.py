@@ -44,6 +44,10 @@ GitStudio(git-studio 저장소)도 표준 라이브러리와 git 명령만 쓰�
 http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITSTUDIO_DIR, launcher.json 의 gitstudio_dir,
 이 폴더 옆의 git-studio 폴더 순. ECU ALM 주소를 넘겨 주고, 로그인은 브라우저의 ECU ALM 로그인을 그대로 씁니다.
 
+MISRA C Rule Checker(misrac-rule-checker 저장소)도 받을 것이 없는 Python 서버라서, MISRA C 검사 창을 처음 열 때 런처가
+http://localhost:8795 에 켭니다. 폴더: --misra-dir, 환경 변수 MISRA_DIR, launcher.json 의 misra_dir,
+이 폴더 옆의 misrac-rule-checker 폴더 순.
+
 TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)는 Flask 로 된 웹 대시보드(swts_web_server.py)라서,
 그 창을 처음 열 때 런처가 http://localhost:5000 에 켭니다 (이 PC 에서만 들어오게 127.0.0.1). 폴더: --tas-dir, 환경 변수 TAS_DIR,
 launcher.json 의 tas_dir, 이 폴더 옆의 test-automation-studio\\TestAutoStudio · TestAutoStudio 순.
@@ -200,6 +204,19 @@ def find_gitstudio_dir(cli_value: str | None) -> Path | None:
     candidates += [str(HERE.parent / n) for n in ("git-studio", "gitstudio", "GitStudio")]
     for c in candidates:
         if c and is_gitstudio_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
+def is_misra_dir(p: Path) -> bool:
+    return (p / "misrac_checker" / "server.py").is_file() and (p / "misrac_checker" / "web" / "index.html").is_file()
+
+
+def find_misra_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("MISRA_DIR"), load_config().get("misra_dir")]
+    candidates += [str(HERE.parent / n) for n in ("misrac-rule-checker", "MisraC-rule-checker", "misrac_rule_checker")]
+    for c in candidates:
+        if c and is_misra_dir(Path(c).expanduser()):
             return Path(c).expanduser().resolve()
     return None
 
@@ -398,6 +415,7 @@ MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
 TAS_LOG = HERE / "testautostudio.log"
 GITSTUDIO_LOG = HERE / "gitstudio.log"
+MISRA_LOG = HERE / "misrac.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
 
 
@@ -941,6 +959,127 @@ class GitStudioManager:
             p = self.proc
             if not (p and p.poll() is None):
                 return {"ok": False, "error": "이 런처가 켠 GitStudio 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
+class MisraManager:
+    """MISRA C Rule Checker(misrac-rule-checker 저장소: C 소스 폴더에서 MISRA C:2012 규칙 위반을 찾는 화면)의 서버를 켜고 끔.
+    MISRA C 검사 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (받을 라이브러리도, 컴파일러도 없음).
+    포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
+    def __init__(self, misra_dir: Path | None, port: int):
+        self.misra_dir = misra_dir
+        self.port = port
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> dict | None:
+        """포트에서 답하는 것이 MISRA C 검사이면 그 /api/version, 아니면 None."""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version")
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1.5) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            return d if isinstance(d, dict) and d.get("app") == "misrac-rule-checker" else None
+        except (OSError, ValueError):
+            return None
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting"):          # 켜는 중에는 일꾼이 끝낼 때까지 그대로 (남은 서버를 끄는 중일 수 있음)
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            found = bool(self.misra_dir and is_misra_dir(self.misra_dir))
+            return {"state": self.state, "message": self.message, "found": found, "url": f"http://localhost:{self.port}/",
+                    "misra_dir": str(self.misra_dir) if self.misra_dir else "", "started_here": self.ours(), "log": tail(MISRA_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_misra_dir(p):
+            return {"ok": False, "error": "MISRA C 검사 폴더가 아닙니다 (misrac_checker/server.py 가 있는 misrac-rule-checker 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.misra_dir = p.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["misra_dir"] = str(self.misra_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state == "starting":
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not (self.misra_dir and is_misra_dir(self.misra_dir)):
+                self.state, self.message = "error", "MISRA C 검사(misrac-rule-checker) 폴더를 찾을 수 없습니다. 받기(Update.bat)로 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "MISRA C 검사 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def _free_port(self) -> str:
+        """포트를 다른 것이 쓰고 있으면: 지난번에 남은 MISRA C 검사 서버는 끄고 '' , 다른 프로그램이면 그 사정을 돌려줌."""
+        if not self.port_open():
+            return ""
+        if not self.running_app():
+            return f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --misra-port 로 다른 포트를 지정하세요."
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/shutdown", data=b"{}", headers={"X-MisraC": "1", "Content-Type": "application/json"})
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3).read()
+        except (OSError, ValueError):
+            pass
+        for _ in range(20):
+            if not self.port_open():
+                return ""
+            time.sleep(0.25)
+        return f"포트 {self.port} 에 남아 있는 MISRA C 검사 서버를 끄지 못했습니다. 작업 관리자에서 끄고 다시 켜세요."
+
+    def _worker(self) -> None:
+        try:
+            d = self.misra_dir
+            err = self._free_port()
+            if err:
+                return self._set("error", err)
+            log = open(MISRA_LOG, "w", encoding="utf-8", errors="replace")
+            log.write(f"[launcher] MISRA C 검사 폴더: {d}\n"); log.flush()
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            self.proc = subprocess.Popen([sys.executable, "-m", "misrac_checker", "serve", "--port", str(self.port), "--no-browser"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(40):
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.25)
+            self._set("error", "MISRA C 검사 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 MISRA C 검사 서버가 아닙니다."}
             p.terminate()
         try:
             p.wait(5)
@@ -2854,6 +2993,7 @@ class Handler(SimpleHTTPRequestHandler):
     dfmea: DfmeaManager
     tas: TasManager
     gitstudio: GitStudioManager
+    misra: MisraManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -3655,6 +3795,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.tas.status())
         if path == "/api/gitstudio/status":
             return self._json(self.gitstudio.status())
+        if path == "/api/misra/status":
+            return self._json(self.misra.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/auth/state":
@@ -3770,6 +3912,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.gitstudio.stop())
         if path == "/api/gitstudio/config":
             return self._json(self.gitstudio.set_dir(str(data.get("gitstudio_dir", ""))))
+        if path == "/api/misra/start":
+            return self._json(self.misra.start())
+        if path == "/api/misra/stop":
+            return self._json(self.misra.stop())
+        if path == "/api/misra/config":
+            return self._json(self.misra.set_dir(str(data.get("misra_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
@@ -3809,6 +3957,8 @@ def main() -> None:
     ap.add_argument("--tas-port", type=int, default=5000, help="TestAutoStudio 웹 대시보드 포트 (기본 5000)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
     ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
+    ap.add_argument("--misra-dir", help="MISRA C Rule Checker(misrac-rule-checker) 저장소 폴더")
+    ap.add_argument("--misra-port", type=int, default=8795, help="MISRA C 검사 서버 포트 (기본 8795)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -3831,6 +3981,8 @@ def main() -> None:
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
+    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port)
+    atexit.register(lambda: misra.proc and misra.proc.poll() is None and misra.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -3850,6 +4002,7 @@ def main() -> None:
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
     print(f"TestAutoStudio 폴더: {tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
     print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
+    print(f"MISRA C 검사 폴더: {misra.misra_dir or '찾지 못함 (misrac-rule-checker)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
@@ -3871,6 +4024,8 @@ def main() -> None:
             tas.stop()
         if gitstudio.proc and gitstudio.proc.poll() is None:
             gitstudio.stop()
+        if misra.proc and misra.proc.poll() is None:
+            misra.stop()
 
 
 if __name__ == "__main__":
