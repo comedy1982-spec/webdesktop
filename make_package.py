@@ -49,6 +49,7 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
     "voice": ("voice-history", ("voice-history",), suite_sync.REPOS["voice-history"][1]),
     "meet": ("meeting-app", ("meeting-app",), suite_sync.REPOS["meeting-app"][1]),
     "gitstudio": ("git-studio", ("git-studio", "gitstudio", "GitStudio"), suite_sync.REPOS["git-studio"][1]),
+    "misra": ("misrac-rule-checker", ("misrac-rule-checker", "MisraC-rule-checker", "misrac_rule_checker"), suite_sync.REPOS["misrac-rule-checker"][1]),
     "tas": ("test-automation-studio", ("test-automation-studio",), suite_sync.REPOS["test-automation-studio"][1]),
     "utit": ("sw_ut_it", ("sw_ut_it",), suite_sync.REPOS["sw_ut_it"][1]),
     "dfmea": ("swdfmea", ("swdfmea", "SwDFMEA"), suite_sync.REPOS["swdfmea"][1] + ("projects/*",)),     # 이 PC 의 DFMEA 프로젝트는 묶음에 넣지 않음
@@ -56,8 +57,9 @@ REPOS = {      # 빼는 목록은 suite_sync.REPOS 와 같음 (git 으로 받을
 NEEDS = {"alm": ("ecualm/__main__.py", "requirements.txt"), "aod": ("dist/index.html", "src"), "aic": ("web/index.html", "src"),
          "diag": ("dist/index.html", "src/diagcal.js"), "safety": ("web/index.html", "dadusafety/asil.py"), "voice": ("index.html", "recognizer.js"), "meet": ("server/index.js", "public/meeting.html"),
          "dfmea": ("swdfmea/__main__.py", "swdfmea/web/index.html"), "gitstudio": ("gitstudio/__main__.py", "gitstudio/web/index.html"),
+         "misra": ("misrac_checker/server.py", "misrac_checker/web/index.html"),
          "tas": ("TestAutoStudio/swts_web_server.py", "TestAutoStudio/requirements.txt"), "utit": ("app.py", "swts_integration.py", "requirements.txt")}
-OPTIONAL = ("diag", "safety", "voice", "meet", "dfmea", "gitstudio", "tas", "utit")     # 진단 임계 · 안전 분석 · 음성 기록 · 회의 · SW DFMEA: 옆에 받아 두었으면 넣고, 없으면 빼고 만듦
+OPTIONAL = ("diag", "safety", "voice", "meet", "dfmea", "gitstudio", "misra", "tas", "utit")     # 진단 임계 · 안전 분석 · 음성 기록 · 회의 · SW DFMEA: 옆에 받아 두었으면 넣고, 없으면 빼고 만듦
 # 프로젝트 폴더에서 넣지 않을 것: 키 · 백업 · 로그 · 임시
 PROJECT_SKIP = ("secrets.json", "*.bak", "*.bak-*", "*.log", "*.tmp", "*-wal", "*-shm", "backups/*", "sessions/*", "__pycache__/*")
 CRLF = (".bat", ".cmd")
@@ -113,7 +115,7 @@ def find(kind: str, given: str | None) -> Path | None:
     if kind in OPTIONAL and not given:
         return None
     what = {"alm": "ECU ALM (Alm)", "aod": "AllInOneDesign (pcb-viewer, dist/index.html 이 있어야 함 — npm run build)", "aic": "AllInOneCode (allinonecode)",
-            "diag": "진단 임계 툴 (diaginfo)", "safety": "안전 분석 (safety-analysis)", "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)", "dfmea": "SW DFMEA 워크벤치 (swdfmea)", "tas": "TestAutoStudio (test-automation-studio)", "utit": "UT/IT Studio (sw_ut_it)", "gitstudio": "GitStudio (git-studio)"}[kind]
+            "diag": "진단 임계 툴 (diaginfo)", "safety": "안전 분석 (safety-analysis)", "voice": "음성 기록 (voice-history)", "meet": "회의 (meeting-app)", "dfmea": "SW DFMEA 워크벤치 (swdfmea)", "tas": "TestAutoStudio (test-automation-studio)", "utit": "UT/IT Studio (sw_ut_it)", "gitstudio": "GitStudio (git-studio)", "misra": "MISRA C 검사 (misrac-rule-checker)"}[kind]
     raise SystemExit(f"{what} 폴더를 찾지 못했습니다: {', '.join(str(c) for c in cands)}")
 
 
@@ -199,6 +201,7 @@ def main() -> int:
     ap.add_argument("--tas-dir", help="TestAutoStudio 가 든 test-automation-studio 저장소 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--utit-dir", help="UT/IT Studio(sw_ut_it) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
+    ap.add_argument("--misra-dir", help="MISRA C Rule Checker(misrac-rule-checker) 폴더 (없으면 옆 폴더, 그것도 없으면 빼고 만듦)")
     ap.add_argument("--out", default=str(HERE / "dist"), help="zip 을 둘 폴더 (기본: dist/)")
     ap.add_argument("--project", action="append", default=[], metavar="이름=폴더", help="ECU ALM 프로젝트 폴더를 Alm/projects/<이름>/ 으로 넣기 (여러 번 가능)")
     ap.add_argument("--wheels", help="오프라인 라이브러리 묶음(ecualm-wheels-win64.zip)을 Alm/ 에 넣기")
@@ -209,7 +212,7 @@ def main() -> int:
 
     dirs = {"wd": HERE, "alm": find("alm", a.alm_dir), "aod": find("aod", a.aod_dir), "aic": find("aic", a.aic_dir),
             "diag": find("diag", a.diag_dir), "safety": find("safety", a.safety_dir), "voice": find("voice", a.voice_dir), "meet": find("meet", a.meet_dir),
-            "dfmea": find("dfmea", a.dfmea_dir), "gitstudio": find("gitstudio", a.gitstudio_dir), "tas": find("tas", a.tas_dir), "utit": find("utit", a.utit_dir)}
+            "dfmea": find("dfmea", a.dfmea_dir), "gitstudio": find("gitstudio", a.gitstudio_dir), "misra": find("misra", a.misra_dir), "tas": find("tas", a.tas_dir), "utit": find("utit", a.utit_dir)}
     projects = []
     for spec in a.project:
         name, _, path = spec.partition("=")
