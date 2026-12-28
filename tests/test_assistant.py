@@ -415,9 +415,11 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_every_tool_can_be_read_shown_and_told(self):
         o = self.o
-        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety"])
-        for name, read, view, act in o["agents"][1:]:
+        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety", "tas", "gitstudio", "meet", "voice"])
+        for name, read, view, act in o["agents"][1:7]:
             self.assertTrue(read and view and act, name)
+        for name, read, view, act in o["agents"][7:]:                          # the apps asked through their servers: read at least (the window is opened by desktop.open)
+            self.assertTrue(read, name)
         self.assertEqual(o["described"], [])                                    # 도구마다 사람이 읽는 말이 있음
         self.assertEqual(o["check_kinds"], [0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1])
         preview = HTML[HTML.index("const ASST_PREVIEW = {"):HTML.index("// ECU ALM 에이전트에게 맡기고")]

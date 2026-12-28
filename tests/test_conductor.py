@@ -55,7 +55,7 @@ const many = [{ type: "plan", items: Array.from({ length: 9 }, (_, i) => ({ text
 const mv = see(many); out.slice = [condSlice(mv.cards).from, condSlice(mv.cards).list.length, condSlice(mv.cards.slice(0, 3)).list.length];
 // 모든 도구와 이름이 실제로 있는지
 out.unknown = COND_FLOWS.flatMap(f => f.by.filter(t => !Object.hasOwn(ASST_TOOLS, t)).concat([f.a, f.b].filter(x => !names[x])));
-out.agents = [COND_TOOLS.map(t => t.id).sort(), ASST_AGENTS.map(x => x.id).filter(x => x !== "desktop").sort()];
+out.agents = [COND_TOOLS.map(t => t.id).sort(), ASST_AGENTS.filter(x => x.id !== "desktop" && !x.aside).map(x => x.id).sort()];        // aside: 서버에 바로 묻는 앱은 그림의 여섯 툴에 들지 않음
 // 글은 글자로만
 const evil = "<img src=x onerror=alert(1)>\"'&", ev = see([{ type: "plan", items: [{ text: evil, state: "running" }] }, step(1, "alm.find", "alm", evil, "running"), { type: "wait", agent: evil, what: evil }]);
 out.safe = [condSvg(ev, { names }), condList(ev, { names })].map(h => /<img|onerror=alert\(1\)>/.test(h.replace(/&lt;img[^<]*/g, "")));

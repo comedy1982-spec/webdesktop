@@ -141,7 +141,8 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
-- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · AI 비서 · 밝기 설정과는 아직 연결하지 않았습니다.
+- **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
+- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
 
 ## GitStudio (Git · Pull Request)
 
@@ -152,7 +153,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--gitstudio-dir` 옵션, `GITSTUDIO_DIR` 환경 변수, `launcher.json` 의 `gitstudio_dir`, 이 폴더 옆의 `git-studio` 폴더 순서로 찾고, 못 찾으면 GitStudio 창에서 경로를 입력합니다. 포트는 `--gitstudio-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 연 저장소 목록과 GitHub 토큰은 사용자 폴더의 `~/.gitstudio` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/gitstudio/status`, `POST /api/gitstudio/start` · `stop` · `config`.
-- AI 비서와 총괄 화면에는 아직 연결하지 않았습니다(비서가 GitStudio 를 읽거나 시키지 못합니다).
+- **AI 비서**: 저장소 상태 · 커밋 이력을 읽고, 승인하면 fetch · pull · 스테이지 · 커밋 · push · 브랜치 바꾸기를 합니다. 코드 내용은 읽지 않고, 강제 푸시 · 되돌리기 · 지우기는 하지 못합니다(`docs/assistant.md`). 총괄 그림에는 들지 않습니다.
 
 ## 창 · 작업 표시줄 · 좁은 화면
 
