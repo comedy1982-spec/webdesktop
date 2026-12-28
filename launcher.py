@@ -1750,7 +1750,7 @@ def llm_error_text(body: str) -> str:
     return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
 
 
-def llm_chat(data: dict) -> dict:
+def llm_chat(data: dict, timeout: float = 180) -> dict:
     s = llm_settings()
     system = str(data.get("system") or "")
     turns = chat_messages(data)
@@ -1779,7 +1779,7 @@ def llm_chat(data: dict) -> dict:
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             out = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
@@ -1798,8 +1798,41 @@ def llm_chat(data: dict) -> dict:
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
     if not text:
-        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다."}
+        return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다.", "empty": True}
     return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+
+
+class LlmCheck:
+    """AI 연결 확인 (POST /api/llm/check): 아주 짧은 말을 한 번 보내 정말 답이 오는지 봄.
+    키 · 모델 이름 · 서버 주소 · 사용 한도가 모두 맞아야 답이 오므로, 설정만 보는 llm_status 와 달리 '쓸 수 있는지'를 앎.
+    같은 설정이면 KEEP 초 동안 앞의 답을 그대로 줌(창을 여러 번 열거나 새로고침해도 다시 보내지 않게). force 는 MIN_GAP 초만 지킴."""
+    KEEP, MIN_GAP, TIMEOUT = 45.0, 3.0, 20.0
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.key: tuple | None = None
+        self.at = 0.0
+        self.out: dict = {}
+
+    def run(self, force: bool = False) -> dict:
+        with self.lock:                                   # 한꺼번에 물어도 한 번만 보냄
+            s = llm_settings()
+            st = llm_status()
+            if not st["configured"]:
+                return {"ok": False, "state": "setup", "error": "AI 연결 설정이 없습니다"}
+            key = (s["provider"], s["base_url"], s["model"], s["api_key"])
+            if key == self.key and time.monotonic() - self.at < (self.MIN_GAP if force else self.KEEP):
+                return self.out
+            t0 = time.monotonic()
+            r = llm_chat({"prompt": "‘연결됨’이라고만 답하세요.", "max_tokens": 16}, timeout=self.TIMEOUT)
+            ok = bool(r.get("ok") or r.get("empty"))      # 생각하는 모델은 짧은 한도에서 글 없이 끝나기도 함: 답은 온 것
+            self.out = {"ok": ok, "state": "ok" if ok else "fail", "model": s["model"], "error": "" if ok else r.get("error") or "알 수 없는 오류",
+                        "ms": round((time.monotonic() - t0) * 1000)}
+            self.key, self.at = key, time.monotonic()
+            return self.out
+
+
+LLM_CHECK = LlmCheck()
 
 
 # ---------------------------------------------------------------- AI 비서의 변경 기록 (assistant-log.jsonl)
@@ -2621,6 +2654,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
+        if path == "/alm/ai":                        # ECU ALM 안의 AI 설정이 쓸 수 있는 상태인지 (ECU ALM 은 AI 설정을 따로 가짐)
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/ai/status", cookie, timeout=5)
+                j = json.loads(body.decode("utf-8")) if code == 200 else {}
+            except Exception:  # noqa: BLE001 - 꺼져 있음
+                j = {}
+            return self._json({"mode": j.get("mode") or "", "model": j.get("model") or ""})
         if path == "/alm/widgets":
             return self._alm_widgets([x for x in (q.get("parts") or [""])[0].split(",") if x in WIDGET_PARTS], cookie, project)
         if path.startswith("/alm/agent/job/"):     # AI 비서: ECU ALM 에이전트 작업의 진행 상황
@@ -3145,6 +3185,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
             return self._json(llm_chat(data))
+        if path == "/api/llm/check":                 # 켜자마자(로그인 전에) 부름: 정해 둔 말만 보내고 KEEP 초에 한 번이라 로그인을 요구하지 않음
+            return self._json(LLM_CHECK.run(data.get("force") is True))
         if path == "/api/assistant/log":
             st = self._auth_state()
             if st["available"] and st["enabled"] and not st["user"]:

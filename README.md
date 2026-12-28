@@ -301,6 +301,8 @@ AI 비서는 LLM으로 동작합니다. **AI 연결** 창(AI 비서 창 위쪽�
 
 - 설정은 `launcher.json`의 `llm`에 저장됩니다(API 키 포함, 평문). 이 파일은 `.gitignore`에 들어 있고 런처가 웹으로 내보내지 않습니다.
 - 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
+- **켤 때 확인과 화면 색**: 웹 데스크톱을 열면 가장 먼저 짧은 말을 한 번 보내 AI 가 정말 답하는지 확인합니다(`POST /api/llm/check`). 연결되면 첫 화면과 작업 표시줄이 청록, 안 되면 호박색으로 바뀌고 까닭이 첫 화면에 나옵니다. 작업 표시줄의 **AI 연결됨 / AI 연결 안 됨** 을 누르면 설정이 열립니다. 연결 안 됨이면 1분마다 다시 확인하고, 그 뒤로는 실제 요청의 성패를 따라갑니다. 확인할 때마다 토큰을 아주 조금 씁니다.
+- ECU ALM 안의 AI 는 설정이 따로라 색에 넣지 않고, 단추의 풍선말과 AI 연결 창에 설정 여부만 보여 줍니다.
 - Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 창에서 바꿀 수 있습니다.
 - 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` 또는 여러 턴 `{system, messages: [{role, content}], max_tokens}` → `{ok, text}`).
 - AI 비서도 같은 설정을 씁니다. ECU ALM 에이전트에게 맡긴 일은 ECU ALM 의 AI 설정으로 돌아갑니다. 런처 API: `POST /alm/agent/start` · `GET /alm/agent/job/<id>` · `POST /alm/agent/decide` · `POST /alm/agent/stop` (ECU ALM `/api/agent/*` 로 넘김, 시작할 때 `confirm_all` 을 항상 켬), `GET·POST /dfmea/api/*` (SW DFMEA 서버의 정해 둔 경로만), `GET /alm/item` · `GET /alm/diag` · `POST /alm/diag/import`.
