@@ -3659,7 +3659,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
         # 진단 임계 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
-        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
+        # /alm/hwpkg/check: 보내기 전에 ECU-ALM 에서 고친 부품 번호와 설계가 다른 블록 (아무것도 쓰지 않음)
+        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/hwpkg/check": ("X-AOD-ALM", "/api/hwpkg/check"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
                   "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
