@@ -299,6 +299,20 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   eq("md_date", asstMd("12. 16. 에 보낸 것\n1. 가\n2. 1.5 V"));
   eq("md", { table: asstMd("결과\n\n| ID | 값 |\n|---|--:|\n| SWE3-0001 | <b>5</b> |\n| a\\|b |\n\n끝"), list: asstMd("- **가**: `x`\n  이어짐\n- 나\n\n2. 둘\n3. 셋"), code: asstMd("```\n<x> SWE3-0001\n```"), evil: asstMd('<img src=x onerror=1> SWE3-"onclick=1 "vbat.uv"', ["vbat.uv"]), plain: asstMd("한 줄\n둘째 줄"), pipe: asstMd("a | b 는 둘 중 하나"),
     links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }]) });
+  // 어느 ECU ALM 프로젝트를 읽는가
+  { const S = (current, ...ps) => ({ current, projects: ps.map(([id, items]) => ({ id, name: id, items })) }), pick = (...a) => { try { const r = asstProjectPick(...a); return [r.id, r.by]; } catch (e) { return e.message; } };
+    eq("project", { asked: pick("DADU", S("default", ["default", 0], ["DADU", 9])), unknown: pick("NOPE", S("default", ["default", 0], ["DADU", 9])),
+      pin: pick("", S("default", ["default", 5], ["DADU", 9], ["B", 3]), { pin: "B" }), pin_gone: pick("", S("DADU", ["DADU", 9]), { pin: "B" }),
+      current: pick("", S("DADU", ["default", 0], ["DADU", 9], ["B", 3]), { last: "B" }), last: pick("", S("default", ["default", 0], ["DADU", 9], ["B", 3]), { last: "B" }),
+      last_gone: pick("", S("default", ["default", 0], ["DADU", 9]), { last: "B" }), only: pick("", S("default", ["default", 0], ["DADU", 9])),
+      several: pick("", S("default", ["default", 0], ["DADU", 9], ["B", 3])), all_empty: pick("", S("default", ["default", 0], ["DADU", 0])),
+      old_alm: pick("", { current: "default", projects: [{ id: "default" }, { id: "DADU" }] }), none: pick("", { projects: [] }) }); }
+  // 찾은 것, 그리고 ECU ALM 이 AI 없이 만든 답
+  eq("found", { deep: asstFound("DADU", "과전류 보호", { items: [{ id: "SWE1-SAFE-0049", type: "SWE1", title: "과전류 검출", status: "draft", cover: 1, where: "…과전류 임계…" }, { id: "IF-0021", type: "IF", title: "ALERT", status: "draft", cover: 0.51, where: "" }], found: 65, more: true, total: 2207 }),
+    nothing: asstFound("DADU", "zz", { items: [], found: 0, more: false, total: 2207 }), empty: asstFound("default", "CAN", { items: [], found: 0, more: false, total: 0 }, null, ["DADU"]),
+    partial: asstFound("DADU", "a b", { items: [{ id: "X-1", type: "SWE1", title: "t", status: "draft", cover: 0.4, where: "w" }], found: 1, more: false, total: 5 }),
+    old: asstFound("DADU", "CAN", null, { items: [{ id: "SYSR-00001", title: "CAN", stage: "SYS2" }], more: false }) });
+  eq("instant", { ai: asstInstant({ llm: true, instant: { reply: "열었습니다" } }, "DADU"), old: asstInstant({ instant: { reply: "열었습니다" } }, "DADU"), rule: asstInstant({ llm: false, instant: { reply: "**관련 아이템** …" } }, "DADU") });
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -319,6 +333,42 @@ class AssistantCoreTest(unittest.TestCase):
     def test_core_uses_no_page_objects(self):
         for name in ("document.", "window.", "WM.", "Bridge.", "fetch(", "localStorage"):
             self.assertNotIn(name, core_js(), name)
+
+    def test_which_project_the_assistant_reads(self):
+        p = self.o["project"]
+        self.assertEqual(p["asked"], ["DADU", "asked"])                       # 요청에 적힌 것이 먼저
+        self.assertIn("NOPE 프로젝트가 없습니다", p["unknown"])
+        self.assertEqual(p["pin"], ["B", "pin"])                              # 비서 창에서 고른 것: ECU ALM 창이 무엇을 보든
+        self.assertEqual(p["pin_gone"], ["DADU", "current"])                  # 고른 프로젝트가 없어졌으면 현재 프로젝트
+        self.assertEqual(p["current"], ["DADU", "current"])                   # 항목이 있는 현재 프로젝트는 그대로 (마지막으로 읽은 것이 달라도)
+        self.assertEqual(p["last"], ["B", "last"])                            # 현재 프로젝트가 비어 있으면 마지막으로 읽은 것
+        self.assertEqual(p["last_gone"], ["DADU", "only"])
+        self.assertEqual(p["only"], ["DADU", "only"])                         # 처음: 항목이 있는 프로젝트가 하나뿐이면 그것
+        self.assertRegex(p["several"], r"현재 프로젝트\(default\)에는 항목이 없습니다.*DADU, B")     # 여럿이면 묻게 함 (빈 프로젝트를 읽고 "없다"고 하지 않음)
+        self.assertEqual(p["all_empty"], ["default", "current"])
+        self.assertEqual(p["old_alm"], ["default", "current"])                # 항목 수를 모르는 예전 ECU ALM: 전과 같이
+        self.assertIn("정해 주세요", p["none"])
+
+    def test_find_reads_text_and_says_what_it_searched(self):
+        f = self.o["found"]
+        d = f["deep"]
+        self.assertEqual(d["items"], [{"id": "SWE1-SAFE-0049", "type": "SWE1", "title": "과전류 검출", "status": "draft", "where": "…과전류 임계…"},
+                                      {"id": "IF-0021", "type": "IF", "title": "ALERT", "status": "draft", "part": True}])
+        self.assertEqual((d["found"], d["more"], d["searched"], d["_summary"]), (65, True, "ID · 제목 · 본문 · 속성", "65개 중 2개 · 일부만 맞음 1"))
+        self.assertNotIn("note", d)
+        self.assertIn("다른 말이나 더 짧은 낱말", f["nothing"]["note"])                 # 못 찾음: 다시 찾아볼 길을 알림
+        self.assertEqual((f["empty"]["note"], f["empty"]["_summary"]), ("default 프로젝트에는 아직 항목이 없습니다. 항목이 있는 프로젝트: DADU", "빈 프로젝트"))
+        self.assertIn("일부만 맞은 항목", f["partial"]["note"])
+        self.assertIn("ID · 제목만", f["old"]["searched"]); self.assertIn("제목만", f["old"]["_summary"])     # 예전 ECU ALM: 무엇을 못 찾았는지 알림
+
+    def test_an_answer_ecu_alm_made_without_an_ai_is_marked(self):
+        i = self.o["instant"]
+        self.assertEqual(i["ai"], {"answer": "열었습니다", "mode": "바로 처리(명령)", "source": "ECU ALM DADU · 명령의 답", "_summary": "답 받음"})
+        self.assertEqual(i["old"], i["ai"])                                   # llm 을 알리지 않는 예전 ECU ALM: 전과 같이
+        r = i["rule"]
+        self.assertTrue(r["unverified"]); self.assertIn("AI 가 분석한 답이 아닙니다", r["note"]); self.assertIn("alm.find", r["note"])
+        self.assertIn("규칙", r["mode"]); self.assertIn("규칙", r["_summary"])
+        self.assertIn("unverified", core_js().split("# 규칙")[1])            # 비서에게 주는 규칙에도 적혀 있음
 
     def test_parse(self):
         o = self.o
