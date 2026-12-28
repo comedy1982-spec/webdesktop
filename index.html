@@ -1931,7 +1931,7 @@ function mountAlm(root, opts) {
    - 창 내용 공유: ECU ALM 창(과 그 창들)은 alm.ready {ask: 1} 이면 op "share" 에만 답함 → {what, project, stage, selection, items, text}
    - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.open-design {target} (AllInOneDesign 의 그 부품, aod.goto 와 같은 형식) · safety.pushed (ECU ALM 새로 고침)
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
-   - UT/IT Studio 창: hello 에 utit.ready 로 답함 · utit.pushed (시험 결과를 보낸 뒤 ECU ALM 새로 고침). 받기 · 보내기는 그 서버가 브라우저의 ECU ALM 로그인으로 직접 함
+   - UT/IT Studio 창(TestAutoStudio 는 tas.ready · tas.pushed): hello 에 utit.ready 로 답함 · utit.pushed (시험 결과를 보낸 뒤 ECU ALM 새로 고침). 받기 · 보내기는 그 서버가 브라우저의 ECU ALM 로그인으로 직접 함
    - MISRA C 검사 창: hello 에 misra.ready 로 답하고 밝기(wd.theme)를 따름
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -1984,7 +1984,7 @@ const Theme = {
 };
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [], misra: [], utit: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [], misra: [], utit: [], tas: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   asks: new Map(),              // rid -> AI 비서가 툴 창에 묻고 기다리는 답 { pid, done }
   waiting: new Set(),           // 창이 준비되기를 기다리는 것 { pid, done }
   aiReady: null,
@@ -2114,9 +2114,9 @@ const Bridge = {
       return;
     }
     if (st.kind === "diag" || st.kind === "dfmea" || st.kind === "misra") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
-    if (st.kind === "utit") {                          // UT/IT Studio: 시험 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
-      if (d.type === "utit.ready") return this.ready(st, d.ask);
-      if (d.type === "utit.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+    if (st.kind === "utit" || st.kind === "tas") {     // UT/IT Studio · TestAutoStudio: 시험 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
+      if (d.type === st.kind + ".ready") return this.ready(st, d.ask);
+      if (d.type === st.kind + ".pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
       return;
     }
     if (st.kind === "aod") {
@@ -2589,7 +2589,7 @@ function mountMeet(root, opts = {}) {
 // SW DFMEA 워크벤치: 런처가 켠 서버(기본 8790)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 사용자를 알아봄
 // TestAutoStudio: 런처가 그 폴더의 웹 대시보드(Flask, http://localhost:5000)를 켜고 창 안에 보여 줌. 처음에는 라이브러리를 설치하느라 몇 분 걸릴 수 있음.
 // 이미 켜져 있으면(run_web.bat) 그대로 보여 줌. 런처가 폴더를 못 찾았으면 경로를 받음
-function mountTas(root) {
+function mountTas(root, opts = {}) {
   let alive = true, timer = 0;
   const app = APPS.tas, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
   root.innerHTML = `
@@ -2613,6 +2613,7 @@ function mountTas(root) {
         <iframe class="tasframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="TestAutoStudio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
       </div>`;
+    Bridge.attach(opts.pid, "tas", root.querySelector("iframe"), new URL(url).origin);
   };
   const fail = (s) => {
     st.textContent = "TestAutoStudio 서버를 켜지 못했습니다";
@@ -2648,7 +2649,7 @@ function mountTas(root) {
   };
   if (!IS_LOCAL) st.textContent = "TestAutoStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
-  return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
 // UT/IT Studio: 런처가 sw_ut_it 의 서버(http://localhost:5050)를 켜고 창 안에 보여 줌. 처음에는 라이브러리(flask · libclang · z3)를 설치하느라 몇 분 걸릴 수 있음
