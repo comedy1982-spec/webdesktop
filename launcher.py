@@ -278,6 +278,15 @@ def find_meet_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+FONT_DIR = HERE / "fonts"
+
+
+def font_file(name: str) -> Path | None:
+    """fonts/ 안의 글꼴 파일: 웹 데스크톱과 모든 툴이 함께 쓰는 한 벌 (shared/aio-fonts.css 가 이름을 적음)."""
+    p = FONT_DIR / name
+    return p if p.parent == FONT_DIR and p.suffix == ".woff2" and p.is_file() else None
+
+
 def vendor_file(name: str) -> Path | None:
     """vendor/ 안의 라이브러리 파일 (목록에 있는 이름만)."""
     if name not in {f[0] for f in VENDOR_FILES}:
@@ -3102,8 +3111,12 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):  # 조용히
         pass
 
+    # Windows 에서는 확장자의 형식을 레지스트리에서 읽어, 다른 프로그램이 바꿔 두면 브라우저가 스타일시트를 받지 않음
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+    cache = "no-store"
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", self.cache)
         super().end_headers()
 
     def _json(self, obj: dict, code: int = 200) -> None:
@@ -3125,6 +3138,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _font(self, name: str) -> None:
+        """글꼴 파일. 자기 서버로 여는 툴(SW DFMEA · 회의 …)의 화면은 다른 출처라 CORS 가 있어야 받을 수 있음. 바뀌지 않는 파일이라 한 번만 받음."""
+        f = font_file(name)
+        if not f:
+            return self._json({"error": "not found"}, 404)
+        body = f.read_bytes()
+        self.cache = "public, max-age=31536000, immutable"
+        self.send_response(200)
+        self.send_header("Content-Type", "font/woff2")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+        self.end_headers()
+        self.wfile.write(body)
+        self.cache = "no-store"
 
     def _same_site(self) -> bool:
         # AllInOne 페이지(같은 출처)에서 온 요청만: Host 를 확인해 DNS 리바인딩을 막고, 다른 사이트의 Origin 은 거절
@@ -3892,6 +3921,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self._json({"error": "not found"}, 404)
             return self._raw(200, f.read_bytes(), "text/javascript; charset=utf-8")
+        if path.startswith("/fonts/"):
+            return self._font(path[len("/fonts/"):])
         if path.startswith("/alm/"):
             return self._alm_get(path, u.query)
         if path == "/v1/backend":

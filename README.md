@@ -41,6 +41,15 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - 받지 못해도 멈추지 않습니다. 화면이 `vendor/` → cdnjs → jsdelivr 순서로 불러옵니다.
 - 받지 않으려면 `launcher.py --no-vendor`로 실행합니다.
 
+### 글꼴 (fonts/)
+
+웹 데스크톱과 그 안의 모든 툴은 같은 글꼴을 씁니다: 화면은 **IBM Plex Sans KR**, 코드 · 로그처럼 폭이 고정된 글은 **IBM Plex Mono**. 파일이 `fonts/`에 들어 있어(1.9 MB, SIL Open Font License 1.1 · `fonts/LICENSE.txt`) 인터넷이 막힌 곳에서도 같습니다.
+
+- 선언은 `shared/aio-fonts.css` 하나이고, 저장소마다 사본을 둡니다. 화면의 CSS에는 글꼴 이름 대신 `var(--aio-sans)` · `var(--aio-mono)`를 적습니다. 바꿀 때는 원본을 고친 뒤 사본에 그대로 복사합니다(`tests/test_fonts.py`가 비교).
+- 런처가 여는 툴은 `/fonts/`에서 받습니다. 자기 서버로 여는 툴(SW DFMEA · TestAutoStudio · UT/IT Studio · GitStudio · MISRA C 검사)은 사본의 `/fonts/`를 `http://127.0.0.1:8000/fonts/`로 적고, ECU ALM과 회의는 다른 PC에서도 열기 때문에 파일을 따로 가지고 있습니다.
+- 툴만 따로 켜서 런처가 없으면 jsDelivr에서, 그것도 안 되면 Segoe UI와 맑은 고딕으로 보입니다.
+- 내보낸 보고서 · Word 문서와 첫 화면 로고의 글꼴은 그대로입니다.
+
 ### 런처(launcher.py)가 하는 일
 
 브라우저는 보안상 PC 프로그램을 실행할 수 없어서, `launcher.py`가 그 역할을 맡습니다.

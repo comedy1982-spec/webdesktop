@@ -4,11 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Web Desktop</title>
+<!-- 모든 툴이 함께 쓰는 글꼴 (--aio-sans · --aio-mono). 파일은 fonts/, 런처가 /fonts/ 로 줌 -->
+<link rel="preload" href="/fonts/IBMPlexSansKR-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/aio-fonts.css">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
   body {
-    font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", sans-serif;
+    font-family: var(--aio-sans);
     background: var(--home-bg);
     color: #e2e8f0; user-select: none; -webkit-user-select: none;
   }
@@ -190,6 +193,7 @@
   /* 시작 메뉴 */
   #menu {
     position: absolute; left: 8px; bottom: 56px; width: 220px; padding: 8px;
+    max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain;      /* 앱이 많아 화면보다 길면 스크롤 */
     background: #1e293b; border: 1px solid #334155; border-radius: 12px; display: none;
     box-shadow: 0 12px 40px rgba(0,0,0,.5); z-index: 99999;
   }
@@ -242,7 +246,7 @@
 
   /* ---------- 터미널 ---------- */
   .term {
-    height: 100%; background: #020617; color: #a7f3d0; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    height: 100%; background: #020617; color: #a7f3d0; font: 13px/1.5 var(--aio-mono);
     padding: 10px; overflow: auto; user-select: text; cursor: text;
   }
   .term .line { white-space: pre-wrap; word-break: break-all; }
@@ -269,7 +273,7 @@
   .alm .cfg { display: flex; flex-direction: column; gap: 8px; }
   .alm .cfg[hidden], .alm [hidden] { display: none; }
   .alm .go { border: 0; cursor: pointer; font-size: 14px; }
-  .alm .log { background: #020617; color: #94a3b8; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; user-select: text; }
+  .alm .log { background: #020617; color: #94a3b8; font: 11.5px/1.45 var(--aio-mono); padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; user-select: text; }
   .alm .cmd { display: flex; gap: 8px; align-items: center; background: #020617; border-radius: 8px; padding: 8px 10px; }
   .alm .cmd code { flex: 1; color: #a7f3d0; font-size: 13px; user-select: text; }
   .alm .cmd button { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 4px 10px; cursor: pointer; font-size: 12px; }
@@ -296,7 +300,7 @@
   .sheet td.n { text-align: right; }
   .sheet td.e { color: #dc2626; }
   .sheet td.sel { outline: 2px solid #2563eb; outline-offset: -2px; background: #eff6ff; }
-  .sheet .ced { position: absolute; z-index: 5; border: 2px solid #2563eb; padding: 0 3px; font: 13px system-ui, sans-serif; outline: none; background: #fff; color: #0f172a; user-select: text; }
+  .sheet .ced { position: absolute; z-index: 5; border: 2px solid #2563eb; padding: 0 3px; font: 13px var(--aio-sans); outline: none; background: #fff; color: #0f172a; user-select: text; }
 
   /* ---------- 브라우저 ---------- */
   .brw { display: flex; flex-direction: column; height: 100%; background: #fff; }
@@ -359,8 +363,8 @@
   .cond .cold { position: absolute; inset: 0; z-index: 2; overflow: auto; background: var(--c-bg); padding: 16px 20px; user-select: text; -webkit-user-select: text; }
   .cond .cold .oh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: sticky; top: -16px; padding: 8px 0; background: var(--c-bg); } .cond .cold .oh b { font-size: 15.5px; flex: 1; min-width: 160px; }
   .cond .cold p { margin: 4px 0 10px; color: var(--c-sub); line-height: 1.6; white-space: pre-wrap; } .cond .cold h4 { margin: 18px 0 6px; font-size: 13.5px; } .cond .cold h4 small { color: var(--c-mute); font-weight: 400; margin-left: 6px; }
-  .cond .cold .it { border: 1px solid var(--c-line); background: var(--c-card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; line-height: 1.55; word-break: break-word; } .cond .cold .it code { font: 600 11.5px ui-monospace, Menlo, Consolas, monospace; color: var(--c-acc); margin-right: 6px; }
-  .cond .cold .it small { display: block; color: var(--c-mute); font-size: 12px; } .cond .cold pre { margin: 6px 0; padding: 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--home-tile); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  .cond .cold .it { border: 1px solid var(--c-line); background: var(--c-card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; line-height: 1.55; word-break: break-word; } .cond .cold .it code { font: 600 11.5px var(--aio-mono); color: var(--c-acc); margin-right: 6px; }
+  .cond .cold .it small { display: block; color: var(--c-mute); font-size: 12px; } .cond .cold pre { margin: 6px 0; padding: 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--home-tile); font: 12px/1.5 var(--aio-mono); white-space: pre-wrap; }
 
   /* ---------- AI 연결 (비서와 툴이 쓸 LLM 설정) ---------- */
   .aiset { height: 100%; overflow: auto; background: var(--c-bg); color: var(--c-fg); font-size: 13.5px; line-height: 1.55; padding: 20px 24px; }
@@ -3717,7 +3721,7 @@ function mountStarDefense(root) {
     ctx.restore();
   }
   function text(s, x, y, size, color = "#fff", align = "center") {
-    ctx.font = `700 ${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
+    ctx.font = `700 ${size}px "IBM Plex Sans KR", system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
   }
 
   function draw() {
@@ -4122,7 +4126,7 @@ function mountGemPuzzle(root) {
     ctx.restore();
   }
   function txt(s, x, y, size, color = "#fff", align = "center", weight = 700) {
-    ctx.font = `${weight} ${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
+    ctx.font = `${weight} ${size}px "IBM Plex Sans KR", system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
   }
 
   function draw() {
@@ -4437,7 +4441,7 @@ function mountPinball(root) {
 
   // ---------- 그리기 (모든 요소는 직접 그린 오리지널 디자인)
   function txt(s, x, y, size, color = "#fff", align = "center") {
-    ctx.font = `700 ${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
+    ctx.font = `700 ${size}px "IBM Plex Sans KR", system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(s, x, y);
   }
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
