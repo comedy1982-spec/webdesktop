@@ -154,6 +154,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- **ECU ALM 연결**: 창의 **ECU ALM** 탭에서 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험 케이스를 받아 돌리고, 결과를 테스트 세션으로 보냅니다. UT/IT Studio 처럼 웹 데스크톱에 로그인한 계정의 권한으로 TestAutoStudio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다. `run_web.bat` 으로 따로 켠 서버는 기본 주소(8765 포트)로 묻습니다.
 - **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
 - 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
 
@@ -189,6 +190,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 어두운 화면이 기본이고, 창의 화면 밝기 단추에서 '웹데스크톱에 맞춤' 을 고르면 웹 데스크톱의 밝기를 따릅니다. 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
 - 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` · `MisraCheck` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 프로젝트 목록과 편차는 사용자 폴더의 `~/.misrac-rule-checker` 에 있어 업데이트해도 남습니다. 로그는 `webdesktop\misrac.log`.
+- **ECU ALM 연결**: 창의 **ECU ALM에 보내기**로 검사 결과를 SW 유닛별로 보내면 ECU ALM 의 SWE.4 유닛 검증에 도구 · 적용한 규칙 · 코드 버전과 함께 남습니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 검사기 서버가 직접 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 일부 규칙만 보는 검사라 지적이 0건이어도 정적 분석 합격으로 기록되지 않습니다.
 - 런처 API: `GET /api/misra/status`, `POST /api/misra/start` · `stop` · `config`.
 - AI 비서는 아직 이 창을 여는 것까지만 합니다.
 

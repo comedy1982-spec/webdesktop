@@ -21,14 +21,14 @@ import make_package  # noqa: E402
 import suite_sync  # noqa: E402
 
 # a stand-in for the real package: answers /api/version as the server does and goes away when asked to
-FAKE = '''import json, sys, threading
+FAKE = '''import json, os, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 port = int(sys.argv[sys.argv.index("--port") + 1])
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _s(self, d):
         b = json.dumps(d).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-    def do_GET(self): self._s({"app": "misrac-rule-checker", "argv": sys.argv[1:], "mark": MARK})
+    def do_GET(self): self._s({"app": "misrac-rule-checker", "argv": sys.argv[1:], "mark": MARK, "alm": os.environ.get("ECUALM_URL", "")})
     def do_POST(self):
         ok = self.headers.get("X-MisraC") == "1"
         self._s({"ok": ok})
@@ -87,7 +87,7 @@ class MisraManagerTest(unittest.TestCase):
     def test_starts_without_opening_a_browser_and_stops(self):
         with tempfile.TemporaryDirectory() as td:
             d, port = make_dir(Path(td)), free_port()
-            m = launcher.MisraManager(d, port)
+            m = launcher.MisraManager(d, port, 8799)
             with mock.patch.object(launcher, "MISRA_LOG", Path(td) / "misrac.log"):
                 try:
                     self.assertTrue(m.start()["ok"])
@@ -95,6 +95,7 @@ class MisraManagerTest(unittest.TestCase):
                     self.assertEqual((s["state"], s["started_here"], s["url"]), ("running", True, f"http://localhost:{port}/"), s)
                     argv = version(port)["argv"]
                     self.assertEqual(argv[:1], ["serve"])
+                    self.assertEqual(version(port)["alm"], "http://127.0.0.1:8799")            # where the results go
                     self.assertIn("--no-browser", argv)                                # the window shows it; no second browser tab
                     self.assertTrue(m.start()["ok"])                                  # asked again while running: nothing new is started
                     self.assertEqual(version(port)["mark"], "new")
@@ -148,6 +149,7 @@ class DesktopPageTest(unittest.TestCase):
             self.assertIn(path, page)
         self.assertIn('Bridge.attach(opts.pid, "misra"', page)                          # the window follows the desktop's brightness
         self.assertIn("misra: []", page)
+        self.assertIn('d.type === "misra.pushed") return this.send("alm", { type: "alm.refresh" }', page)      # an open ECU ALM window reads the results at once
 
     def test_the_suite_gets_it_and_the_package_takes_it_when_it_is_there(self):
         self.assertEqual(suite_sync.REPOS["misrac-rule-checker"][0], "MisraCheck")

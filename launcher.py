@@ -1027,9 +1027,10 @@ class MisraManager:
     """MISRA C Rule Checker(misrac-rule-checker 저장소: C 소스 폴더에서 MISRA C:2012 규칙 위반을 찾는 화면)의 서버를 켜고 끔.
     MISRA C 검사 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (받을 라이브러리도, 컴파일러도 없음).
     포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
-    def __init__(self, misra_dir: Path | None, port: int):
+    def __init__(self, misra_dir: Path | None, port: int, alm_port: int = 8765):
         self.misra_dir = misra_dir
         self.port = port
+        self.alm_port = alm_port    # 검사 결과를 보낼 ECU ALM. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함
         self.proc: subprocess.Popen | None = None
         self.state = "stopped"      # stopped | starting | running | error
         self.message = ""
@@ -1117,7 +1118,7 @@ class MisraManager:
                 return self._set("error", err)
             log = open(MISRA_LOG, "w", encoding="utf-8", errors="replace")
             log.write(f"[launcher] MISRA C 검사 폴더: {d}\n"); log.flush()
-            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
             self.proc = subprocess.Popen([sys.executable, "-m", "misrac_checker", "serve", "--port", str(self.port), "--no-browser"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             log.close()                                               # 서버가 제 손잡이를 따로 가짐
             for _ in range(40):
@@ -1216,14 +1217,17 @@ class TasManager:
         return TAS_LOG
 
     def more_env(self) -> dict:
-        return {}
+        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
+        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 버전도 그대로 켜짐."""
+        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"} if self.alm_port else {}
 
     def command(self) -> list:
         return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
 
-    def __init__(self, tas_dir: Path | None, port: int):
+    def __init__(self, tas_dir: Path | None, port: int, alm_port: int = 0):
         self.tas_dir = tas_dir
         self.port = port
+        self.alm_port = alm_port    # 0: ECU ALM 과 주고받지 않는 도구
         self.proc: subprocess.Popen | None = None
         self.state = "stopped"      # stopped | installing | starting | running | error
         self.message = ""
@@ -1366,13 +1370,7 @@ class UtitManager(TasManager):
     folder_of = staticmethod(utit_app_dir)
 
     def __init__(self, utit_dir: Path | None, port: int, alm_port: int = 8765):
-        super().__init__(utit_dir, port)
-        self.alm_port = alm_port
-
-    def more_env(self) -> dict:
-        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
-        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 UT/IT Studio 도 그대로 켜짐."""
-        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
+        super().__init__(utit_dir, port, alm_port)
 
     def log_path(self) -> Path:
         return UTIT_LOG
@@ -4114,13 +4112,13 @@ def main() -> None:
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
-    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
+    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port, args.alm_port)
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
     utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port, args.alm_port)
     atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
-    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port)
+    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port, args.alm_port)
     atexit.register(lambda: misra.proc and misra.proc.poll() is None and misra.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
