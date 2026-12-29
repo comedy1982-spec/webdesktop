@@ -7678,7 +7678,7 @@ const ASST_PREVIEW = {
   },
   "alm.revise": async a => {
     const pj = await asstAlm(a.project), c = await asstJSON("/alm/rollout/changes" + asstQ({ from: a.from, to: a.to, project: pj })), take = c.rows.filter(x => x.suggest && x.suggest !== "delete"), left = c.rows.length - take.length;
-    const who = left ? `사람이 정할 ${left}건(승인됐거나 고친 항목, 상위가 삭제된 항목)은 건드리지 않습니다. ECU ALM 의 '전개 지휘' 화면에서 정합니다` : "";
+    const who = left ? `사람이 정할 ${left}건(승인됐거나 고친 항목, 상위가 삭제된 항목, 제안을 만들지 못한 항목)은 건드리지 않습니다. ECU ALM 의 '전개 지휘' 화면에서 정합니다` : "";
     if (!take.length) throw Object.assign(new Error(c.rows.length ? `${c.name}: 비서가 반영할 수 있는 제안이 없습니다. ${who}.` : `${c.name}: 전개한 뒤 상위가 바뀐 항목이 없습니다.`), { none: true });
     const word = { apply: "새 내용 반영", keep: "그대로 두고 검토 끝냄", remake: "시험 다시 만듦", unlink: "삭제된 상위와 연결 끊음" }, n = Object.entries(word).map(([k, w]) => [w, take.filter(x => x.suggest === k).length]).filter(([, k]) => k).map(([w, k]) => `${w} ${k}건`);
     const show = take.filter(x => x.proposal).slice(0, 8);
