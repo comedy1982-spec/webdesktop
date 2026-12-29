@@ -315,6 +315,26 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
     partial: asstFound("DADU", "a b", { items: [{ id: "X-1", type: "SWE1", title: "t", status: "draft", cover: 0.4, where: "w" }], found: 1, more: false, total: 5 }),
     old: asstFound("DADU", "CAN", null, { items: [{ id: "SYSR-00001", title: "CAN", stage: "SYS2" }], more: false }) });
   eq("instant", { ai: asstInstant({ llm: true, instant: { reply: "열었습니다" } }, "DADU"), old: asstInstant({ instant: { reply: "열었습니다" } }, "DADU"), rule: asstInstant({ llm: false, instant: { reply: "**관련 아이템** …" } }, "DADU") });
+  // 단계 전개: ECU ALM 이 자기 화면에서 할 일로 답한 것은 실행되지 않은 것
+  eq("not_run", asstInstant({ llm: false, instant: { reply: "**SYS.2 → SWE.1** 전개를 실행합니다 (173건 대상)", actions: [{ type: "derive", from: "SYS2", to: "SWE1", auto: true, label: "SYS.2 → SWE.1 전개" }] } }, "DADU"));
+  eq("not_run_nav", asstInstant({ llm: true, instant: { reply: "**추적 매트릭스** 화면을 엽니다.", actions: [{ type: "nav", kind: "rtm", auto: true, label: "추적 매트릭스 열기" }] } }, "DADU"));
+  eq("to_pick", asstInstant({ llm: true, instant: { reply: "고르세요", actions: [{ type: "derive", label: "SYS.2 → SYS.3 전개" }, { type: "derive", label: "SYS.2 → SWE.1 전개" }] } }, "DADU").answer);
+  eq("claims", ["SYS.2 → SWE.1 전개를 실행했습니다.", "SW 요구사항 172건 초안을 만들었습니다.", "전개를 진행합니다.", "승인하지 않아 만들지 않았습니다.", "alm.roll 로 전개할 수 있습니다.", "아직 전개된 것이 없습니다.", "전개를 실행할까요?", "ECU ALM 이 꺼져 있어 실행하지 못했습니다."].map(t => !!asstClaim(t)));
+  eq("wants", ["SYS.1을 SYS.2로 전개해줘", "끝까지 이어서 전개", "전개가 어디까지 왔어?", "SYS2-1 의 문장이 뭐야?", "SWE.1 고쳐줘"].map(asstWantsWork));
+  const say = async (script, asked, opt = {}) => { const ev = [], heard = [], s = [...script];
+    await asstRun({ history: [{ role: "user", content: asked }], ask: async (q, m) => { heard.push(m.at(-1).content); return s.shift() ?? '{"final":"끝"}'; }, exec: async (t, a, r, ctx) => opt.exec ? opt.exec(t, a, ctx) : ({ answer: "ok" }), preview: async (t, a) => opt.preview ? opt.preview(t, a) : null, confirm: async c => { (opt.cards || []).push(c); return opt.yes !== false; }, on: e => ev.push(e) });
+    const f = ev.filter(e => e.type === "final").at(-1); return { text: f.text, changes: f.changes, again: heard.filter(h => String(h).startsWith("[확인]")).length }; };
+  const DID = '{"final":"SYS.1 → SYS.2 전개를 실행했습니다. 초안을 만들었습니다."}', ASK = '{"tool":"alm.ask","args":{"request":"SYS1 전개해줘"}}', ROLL = '{"tool":"alm.roll","args":{"from":"SYS1","to":"SYS2"}}';
+  eq("claim_twice", await say([ASK, DID, DID], "SYS.1 을 SYS.2 로 전개해줘"));                                       // 한 일이 없는데 두 번 다 했다고 함
+  eq("claim_fixed", await say([ASK, DID, '{"final":"전개는 실행되지 않았습니다."}'], "SYS.1 을 SYS.2 로 전개해줘"));
+  { const cards = [];
+    eq("claim_true", { ...await say([ROLL, DID], "SYS.1 을 SYS.2 로 전개해줘", { cards, preview: () => ({ lines: ["상위 4건에서 만들 초안: 시스템 요구사항 4건"], ctx: { plan: "abc123" } }), exec: (t, a, ctx) => ({ result: "4건", ctx, _changed: "ECU ALM DADU: 4건 초안을 만듦" }) }), card: cards.map(c => [c.what, c.lines]) }); }
+  eq("claim_refused", await say([ROLL, DID], "SYS.1 을 SYS.2 로 전개해줘", { yes: false, preview: () => ({ lines: ["x"] }) }));
+  { const ev = [], heard = [], s2 = [ROLL, ROLL, ROLL, ROLL, '{"final":"이미 모두 전개되어 있습니다."}'];                    // 할 것이 남아 있지 않음: 실패로 보이지 않고, 여러 단계가 그래도 멈추지 않음
+    await asstRun({ history: [{ role: "user", content: "끝까지 전개해줘" }], ask: async (q, m) => { heard.push(m.at(-1).content); return s2.shift(); }, exec: async () => ({}), preview: async () => { throw Object.assign(new Error("SYS.1 → SYS.2: 만들 것이 없어 전개하지 않았습니다."), { none: true }); }, confirm: async () => true, on: e => ev.push(e) });
+    eq("nothing_left", { states: ev.filter(e => e.type === "step").map(e => e.state), note: heard[1], halts: ev.filter(e => e.type === "halt").length, text: ev.find(e => e.type === "final").text }); }
+  eq("claim_question", (await say(['{"final":"지난주에 만들었습니다."}'], "이 초안 누가 만들었어?")).again);
+  eq("roll_check", [asstCheck("alm.roll", { from: "SYS1", to: "SYS2", only: "approved" }), asstCheck("alm.roll", { from: "SYS1" }), asstCheck("alm.roll", { from: "SYS9", to: "SYS2" }), asstNeedsConfirm("alm.roll"), asstNeedsConfirm("alm.revise"), asstNeedsConfirm("alm.rollout")]);
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -371,6 +391,30 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertTrue(r["unverified"]); self.assertIn("AI 가 분석한 답이 아닙니다", r["note"]); self.assertIn("alm.find", r["note"])
         self.assertIn("규칙", r["mode"]); self.assertIn("규칙", r["_summary"])
         self.assertIn("unverified", core_js().split("# 규칙")[1])            # 비서에게 주는 규칙에도 적혀 있음
+
+    def test_a_step_that_did_not_run_is_never_told_as_done(self):
+        o = self.o
+        n = o["not_run"]
+        self.assertTrue(n["answer"].startswith("실행되지 않았습니다"))             # "실행합니다" 라는 글을 그대로 옮기지 않음
+        self.assertNotIn("실행합니다", n["answer"])
+        self.assertEqual((n["not_run"], n["changed"]), (["SYS.2 → SWE.1 전개"], False))
+        self.assertIn("alm.roll", n["note"])
+        self.assertIn("실행되지 않았습니다", o["not_run_nav"]["answer"])
+        self.assertIn("SYS.2 → SWE.1 전개", o["to_pick"])
+        n = o["nothing_left"]
+        self.assertNotIn("error", n["states"]); self.assertEqual(n["states"].count("refused"), 4); self.assertEqual(n["halts"], 0)
+        self.assertTrue(n["note"].startswith("[할 것 없음]")); self.assertEqual(n["text"], "이미 모두 전개되어 있습니다.")
+        self.assertEqual(o["claims"], [True, True, True, False, False, False, False, False])
+        self.assertEqual(o["wants"], [True, True, False, False, True])
+        self.assertEqual(o["claim_twice"]["again"], 1)                         # 한 번 되묻고, 그래도 했다고 하면 화면이 사실을 먼저 적음
+        self.assertTrue(o["claim_twice"]["text"].startswith("확인: 이번 요청에서 실제로 만들어지거나 바뀐 것은 없습니다."))
+        self.assertEqual((o["claim_fixed"]["again"], o["claim_fixed"]["text"]), (1, "전개는 실행되지 않았습니다."))
+        self.assertEqual((o["claim_true"]["again"], o["claim_true"]["changes"]), (0, ["ECU ALM DADU: 4건 초안을 만듦"]))
+        self.assertEqual(o["claim_true"]["card"], [["SYS.1 → SYS.2 전개", ["상위 4건에서 만들 초안: 시스템 요구사항 4건"]]])
+        self.assertTrue(o["claim_refused"]["text"].startswith("확인: 이번 요청에서"))      # 거절한 뒤에 했다고 하는 답도
+        self.assertEqual(o["claim_question"], 0)
+        c = o["roll_check"]
+        self.assertEqual((c[0], len(c[1]), len(c[2]), c[3:]), ([], 1, 1, [True, True, False]))
 
     def test_parse(self):
         o = self.o
@@ -684,6 +728,8 @@ class FakeAlm(BaseHTTPRequestHandler):
         if self.path.startswith("/api/agent/job/"):
             return self._reply(200, {"id": self.path.rsplit("/", 1)[-1], "state": "waiting", "steps": [],
                                      "pending": {"step": 0, "tool": "edit_item", "what": "SYS2-1 수정"}})
+        if self.path.startswith("/api/rollout"):
+            return self._reply(200, {"done": 1, "total": 14} if self.path == "/api/rollout" else {"rows": []})
         return self._reply(404, {"error": "nf"})
 
     def do_POST(self):
@@ -693,6 +739,8 @@ class FakeAlm(BaseHTTPRequestHandler):
         if "ecualm_sid=ok" not in self.headers.get("Cookie", "") or self.headers.get("X-ECUALM") != "1":
             return self._reply(401, {"error": "login"})
         if self.path == "/api/agent/start":
+            return self._reply(200, {"job": "abc123def456"})
+        if self.path in ("/api/rollout/plan", "/api/rollout/run", "/api/rollout/changes/apply"):
             return self._reply(200, {"job": "abc123def456"})
         if self.path in ("/api/agent/decide", "/api/agent/stop"):
             return self._reply(200, {"id": body.get("job"), "state": "running"})
@@ -750,9 +798,34 @@ class LauncherAgentTest(unittest.TestCase):
         self.assertEqual((code, j), (200, {"job": "abc123def456"}))
         _, path, headers, body = FakeAlm.seen[-1]
         self.assertEqual(path, "/api/agent/start")
-        self.assertEqual(body, {"messages": [{"role": "user", "content": "SYS2-1 고쳐줘"}], "context": {"stage": "SYS2"}, "confirm_all": True})
+        self.assertEqual(body, {"messages": [{"role": "user", "content": "SYS2-1 고쳐줘"}], "context": {"stage": "SYS2"}, "confirm_all": True, "remote": True})
         self.assertEqual(headers.get("X-Project"), "DADU")
         self.assertEqual(headers.get("Cookie"), "ecualm_sid=ok")
+
+    def test_the_roll_out_goes_through_checked_paths(self):
+        code, j = self.req("GET", "/alm/rollout?project=DADU")
+        self.assertEqual((code, j["done"]), (200, 1))
+        self.req("GET", "/alm/rollout/changes?from=SYS1&to=SYS2&project=DADU")
+        self.assertEqual(FakeAlm.seen[-1][1], "/api/rollout/changes?from=SYS1&to=SYS2")
+        self.assertEqual(self.req("GET", "/alm/rollout/changes?from=SYS1%26x&to=SYS2")[0], 400)
+        self.assertEqual(self.req("GET", "/alm/rollout/job/zz")[0], 400)
+        self.assertEqual(self.req("GET", "/alm/rollout/job/abc123")[0], 200)
+        code, j = self.req("POST", "/alm/rollout/plan?project=DADU", self.WD, {"from": "SYS1", "to": "SYS2", "only": "weird", "ids": ["x"]})
+        self.assertEqual((code, FakeAlm.seen[-1][1], FakeAlm.seen[-1][3]), (200, "/api/rollout/plan", {"from": "SYS1", "to": "SYS2", "only": "all"}))
+        self.assertEqual(self.req("POST", "/alm/rollout/run", self.WD, {"plan": "abc123def456"})[0], 200)
+        self.assertEqual(FakeAlm.seen[-1][3], {"plan": "abc123def456"})
+        pick = {"id": "SYS2-1", "up": "CRS-1", "version": 1, "up_version": 2, "choice": "apply", "text": "몰래"}
+        self.assertEqual(self.req("POST", "/alm/rollout/revise", self.WD, {"from": "SYS1", "to": "SYS2", "picks": [pick]})[0], 200)
+        self.assertEqual((FakeAlm.seen[-1][1], FakeAlm.seen[-1][3]["picks"]), ("/api/rollout/changes/apply", [{k: pick[k] for k in ("id", "up", "version", "up_version", "choice")}]))
+        n = len(FakeAlm.seen)
+        for path, body in (("plan", {"from": "SYS1", "to": "../x"}), ("run", {"plan": "../x"}), ("revise", {"from": "SYS1", "to": "SYS2", "picks": []}),
+                           ("revise", {"from": "SYS1", "to": "SYS2", "picks": [{**pick, "choice": "delete"}]}), ("gate", {"mode": "off"})):      # 삭제와 설정은 비서로 하지 않음
+            self.assertIn(self.req("POST", "/alm/rollout/" + path, self.WD, body)[0], (400, 404), path)
+        for h in ({"Content-Type": "application/json"}, {**self.WD, "Origin": "http://evil.example"}):
+            self.assertEqual(self.req("POST", "/alm/rollout/run", h, {"plan": "abc123def456"})[0], 403)
+        for m, path in (("GET", "/aic/alm/rollout"), ("POST", "/aic/alm/rollout/run")):
+            self.assertEqual(self.req(m, path, self.WD if m == "POST" else {}, {"plan": "abc123def456"} if m == "POST" else None)[0], 404)
+        self.assertEqual(len(FakeAlm.seen), n)
 
     def test_start_needs_desktop_header_and_same_site(self):
         self.assertEqual(self.req("POST", "/alm/agent/start", {"Content-Type": "application/json"},

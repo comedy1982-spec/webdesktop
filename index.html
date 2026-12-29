@@ -341,6 +341,9 @@
   .cond .cbtn { flex: 0 0 auto; max-width: 100%; display: flex; gap: 6px; justify-content: flex-end; margin-left: auto; }
   .cond .cbtn .go { border-color: var(--c-warn); color: var(--c-warn); font-weight: 600; }
   @media (max-width: 480px) { .cond .cbtn { flex-wrap: wrap; } }
+  .cond .croll { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 20px 6px; padding: 8px 12px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card); font-size: 13px; }
+  .cond .croll .ct { display: flex; flex-direction: column; gap: 4px; } .cond .croll .cn { flex: 1 1 280px; min-width: 0; word-break: break-word; } .cond .croll small { display: block; color: var(--c-mute); font-size: 12px; } .cond .croll .cb { display: flex; gap: 6px; }
+  .cond .croll .dots { display: flex; gap: 3px; } .cond .croll .dots i { width: 9px; height: 9px; border-radius: 3px; background: var(--c-line); } .cond .croll .dots i.done { background: var(--c-ok); } .cond .croll .dots i.todo { background: var(--c-acc); } .cond .croll .dots i:is(.recheck, .wait) { background: var(--c-warn); }
   .cond .cstage { flex: 1; min-height: 0; overflow: auto; }
   .cond .cstage svg { display: block; width: 100%; min-width: 720px; max-width: 1500px; height: auto; margin: 0 auto; font-family: inherit; }
   .cond .tool { cursor: pointer; outline: none; } .cond .tool:hover .box { stroke: var(--c-acc); }
@@ -4967,6 +4970,14 @@ function aspOldCsv(o) {
   for (const s of o.stages) for (const x of s.items) rows.push([s.id, s.name, s.state, x.id, x.title, x.text, x.links.join(", "), x.expected, x.tool, x.script]);
   return "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
 }
+// ECU ALM 의 전개 진행(/alm/rollout)을 한 줄로: 어디까지 왔는지, 다음에 할 일, 비서에게 맡길 말(사람이 할 일이면 없음)
+function condRoll(s) {
+  if (!s || !Array.isArray(s.steps) || !s.next) return null;
+  const n = s.next, on = x => String(x || "").replace(/^([A-Z]{3})(\d)$/, "$1.$2"), pair = `${on(n.from)} → ${on(n.to)}`;
+  return { done: `${s.done} / ${s.total}단계`, project: String(s.project || ""), say: String(n.say || ""), why: String(n.why || ""),
+           ask: n.do === "derive" ? `${pair} 전개해줘` : n.do === "recheck" && n.suggested !== 0 ? `${pair} 에서 바뀐 상위 내용을 반영해줘` : "",
+           dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · 남음 ${x.todo}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
+}
 /* CONDUCTOR-CORE-END */
 
 // AI 비서가 지금 하는 일을 총괄에 알리는 곳. 가장 나중에 요청을 시작한 비서 창의 것만 보임
@@ -4993,11 +5004,35 @@ const COND_ART = {
   // 그림이 없는 앱은 앱 목록의 도형을 그 색 바탕에
   glyph: a => (x, y, z) => `<rect x="${x}" y="${y}" width="${z}" height="${z}" rx="7" fill="${a.color}"/>` + a.glyph.replace(/^<svg width="[^"]*" height="[^"]*"/, `<svg x="${x + z * .19}" y="${y + z * .19}" width="${z * .62}" height="${z * .62}"`),
 };
+// 총괄 위쪽의 전개 진행 한 줄. 읽기만 하고, 맡기는 것은 비서 창으로 보내 거기서 승인을 받음
+function condRollMount(roll) {
+  // 단계 전개가 어디까지 왔는지: ECU ALM 에서 읽음 (비서가 읽는 프로젝트). 꺼져 있거나 예전 버전이면 보이지 않음
+  let rolling = false, rollKey = "";
+  const readRoll = async () => {
+    if (rolling || document.hidden) return; rolling = true;
+    try {
+      const pj = await asstAlm(), s = await asstJSON("/alm/rollout" + asstQ({ project: pj })), v = condRoll(s), e = condEsc, key = JSON.stringify([pj, v]);
+      if (key === rollKey) return; rollKey = key; roll.hidden = !v;
+      if (v) roll.innerHTML = `<div class="ct"><b>${e(pj)} 단계 전개 ${e(v.done)}</b><span class="dots" role="img" aria-label="${e(v.dots.map(d => d.tip).join(", "))}">${v.dots.map(d => `<i class="${d.state}" title="${e(d.tip)}"></i>`).join("")}</span></div>
+        <div class="cn"><span>다음: ${e(v.say)}</span>${v.why ? `<small>${e(v.why)}</small>` : ""}</div>
+        <div class="cb">${v.ask ? `<button type="button" data-roll="${e(v.ask)}">비서에게 맡기기</button>` : ""}<button type="button" data-roll="">전개 지휘 열기</button></div>`;
+    } catch (e) { roll.hidden = true; rollKey = ""; } finally { rolling = false; }
+  };
+  roll.addEventListener("click", e => {
+    const b = e.target.closest("[data-roll]"); if (!b) return; const text = b.dataset.roll;
+    if (!text) return void Bridge.send("alm", { type: "alm.view", kind: "roll" });
+    const w = [...WM.wins.values()].filter(x => x.app === "assistant").pop();        // 바꾸기 전에는 비서가 승인 카드로 물음
+    if (w && ASST_ASK.has(w.pid)) { WM.focus(w.pid); ASST_ASK.get(w.pid)(text); } else WM.open("assistant", { ask: text });
+  });
+  readRoll(); const t = setInterval(readRoll, 60000);
+  return { read: readRoll, stop: () => clearInterval(t) };
+}
 function mountConductor(root, opts = {}) {
   root.innerHTML = `
     <div class="cond">
       <div class="chead"><span class="badge"></span><div class="ctext"><div class="creq"></div><div class="cst" role="status" aria-live="polite"></div></div>
         <div class="cbtn"><button type="button" class="go" data-act="asst" hidden>승인하러 가기</button><button type="button" data-act="asst" class="toasst">AI 비서</button><button type="button" data-act="now" hidden>지금 요청으로</button><button type="button" data-act="past">지난 요청</button><button type="button" data-act="sample" aria-pressed="false">예시 보기</button><button type="button" data-act="old" hidden>예전 총괄 내용</button></div></div>
+      <div class="croll" hidden></div>
       <div class="cstage"></div>
       <div class="cfoot">번호는 요청의 단계입니다. 그 요청에서 실제로 오간 선만 색이 들어오고, 되돌린 것은 점선입니다. 툴 위의 초록 선은 한 툴에서 읽은 값을 다른 툴에 넣은 것입니다. 툴을 누르면 그 창이 열립니다.</div>
       <div class="cold" hidden></div>
@@ -5027,7 +5062,9 @@ function mountConductor(root, opts = {}) {
     stage.innerHTML = html; stage.scrollTop = y; stage.scrollLeft = x;
     if (at) stage.querySelector(`[data-app="${at}"]`)?.focus();
   };
-  const live = () => { const n = COND.now(); if (n && n.id !== seen) { seen = n.id; pick = ""; } if (n && n.busy) sample = false; paint(); };         // 새 요청이 시작되면 예시와 지난 요청은 접음
+  const rolled = condRollMount($(".croll")); let wasBusy = false;
+  const live = () => { const b = !!COND.now()?.busy; if (wasBusy && !b) rolled.read(); wasBusy = b;
+    const n = COND.now(); if (n && n.id !== seen) { seen = n.id; pick = ""; } if (n && n.busy) sample = false; paint(); };         // 새 요청이 시작되면 예시와 지난 요청은 접음
   COND.watch.add(live);
   const showApp = app => { const had = [...WM.wins.values()].filter(w => w.app === app).pop(); had ? WM.focus(had.pid) : WM.open(app); };
   const has = () => aspOld(store.get("webdesktop.aspice", null));
@@ -5072,7 +5109,7 @@ function mountConductor(root, opts = {}) {
   paint();
   const poll = setInterval(paint, 1500);           // 열린 창이 바뀐 것을 따라감 (바뀐 것이 없으면 다시 그리지 않음)
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(paint) : null; ro?.observe(stage);
-  return () => { COND.watch.delete(live); clearInterval(poll); ro?.disconnect(); };
+  return () => { COND.watch.delete(live); clearInterval(poll); rolled.stop(); ro?.disconnect(); };
 }
 
 /* =========================================================
@@ -5285,6 +5322,12 @@ const ASST_AGENTS = [
     { name: "alm.records", kind: "read", args: { kind: "one:CR|PR|RSK|REL|QA|QF|COM|SG|SA|AA|STR|VAL?", open: "one:yes|no?", project: "id?" },
       desc: "지원 프로세스의 기록 목록: CR(변경 요청) · PR(문제) · RSK(리스크) · REL(릴리스) · QA/QF(QA 점검 · 지적) 등. 종류마다 전체 · 열린 수와 기록(상태 · 담당 · 기한 · 우선순위). open: yes 면 끝나지 않은 것만" },
     { name: "alm.record", kind: "read", args: { id: "id", project: "id?" }, desc: "기록 하나(CR-001 · PR-003 …): 내용, 걸린 항목, 이력, 다음에 갈 수 있는 상태와 막는 것" },
+    { name: "alm.rollout", kind: "read", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3?", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5?", project: "id?" },
+      desc: "단계 전개(SYS.1 → SYS.2 → … → 시험 초안)가 어디까지 왔는지: 연결마다 전개된 수 · 남은 수 · 상위가 바뀐 수 · 윗단계 승인 수, 그리고 next(다음에 할 일 하나). from 과 to 를 함께 주면 그 연결에서 전개한 뒤 상위가 바뀐 항목의 옛 문장 · 새 문장 · 제안" },
+    { name: "alm.roll", kind: "change", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5", only: "one:all|approved?", project: "id?" },
+      desc: "단계 하나를 전개해 ECU ALM 에 초안을 만듦 (AI 가 연결되지 않아도 됨). 만들 건수와 윗단계 승인 상태가 카드에 먼저 보이고, 승인하면 그대로 만듦. 이미 전개한 항목은 건드리지 않음. only: approved 면 승인된 상위(SYS1 은 회신이 정해진 고객 요구)만. 결과의 next 가 그다음 할 일" },
+    { name: "alm.revise", kind: "change", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5", project: "id?" },
+      desc: "전개한 뒤 상위가 바뀐 항목에 ECU ALM 의 제안을 반영 (초안이고 사람이 고치지 않은 것만). 승인됐거나 사람이 고친 항목과 지울지 정할 항목은 건드리지 않고 수를 알려 줌: 그것은 사용자가 ECU ALM 의 전개 지휘 화면에서 정함" },
     { name: "alm.ask", kind: "delegate", args: { request: "text", project: "id?" },
       desc: "ECU ALM 의 AI 에이전트에게 일을 맡김: 여러 항목의 분석 · 전개 · 검토 · 링크 · 변경 요청 · 수정. request 는 그 에이전트에게 줄 요청(한국어, 필요한 항목 ID 포함). 데이터를 바꾸는 단계는 사용자 승인 뒤에만 실행됨. 결과로 그 에이전트의 답과 실행한 단계가 옴" },
     { name: "alm.open", kind: "view", args: { id: "id" }, desc: "ECU ALM 창에서 항목 하나를 엶" },
@@ -5467,6 +5510,7 @@ function asstFileName(a, short) {
   return short ? n : `${n} ${{ word: "Word", pdf: "PDF", excel: "Excel" }[a.format] || a.format} 파일`;
 }
 
+const asstStage = s => String(s || "").replace(/^([A-Z]{3})(\d)$/, "$1.$2");      // SYS1 → SYS.1
 // 사람이 읽는 한 줄: 승인 카드와 진행 줄에 씀
 function asstDescribe(tool, a = {}) {
   const pj = a.project ? ` (프로젝트 ${a.project})` : "";
@@ -5484,6 +5528,9 @@ function asstDescribe(tool, a = {}) {
     "alm.diag": () => `ECU ALM 의 진단 읽기${pj}`,
     "alm.ask": () => `ECU ALM 에이전트에게: ${a.request}${pj}`,
     "alm.open": () => `ECU ALM 에서 ${a.id} 열기`,
+    "alm.rollout": () => (a.from && a.to ? `${asstStage(a.from)} → ${asstStage(a.to)} 에서 상위가 바뀐 항목 보기${pj}` : `전개 진행 보기${pj}`),
+    "alm.roll": () => `${asstStage(a.from)} → ${asstStage(a.to)} 전개${a.only === "approved" ? " (승인된 상위만)" : ""}${pj}`,
+    "alm.revise": () => `${asstStage(a.from)} → ${asstStage(a.to)}: 바뀐 상위 내용을 반영${pj}`,
     "alm.file": () => `${asstFileName(a)} 만들기${pj}`,
     "alm.sends": () => `ECU ALM 에 보낸 것 보기${pj}`,
     "alm.undo_send": () => `ECU ALM 에 보낸 ${a.send} 되돌리기${pj}`,
@@ -5639,7 +5686,14 @@ ${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 �
 - 사용자가 보고 싶어 하면 view 도구로 창을 열어 줍니다. 여러 툴이 얽힌 일은 순서대로 하고, 앞 도구의 결과에 나온 ID 와 값을 다음 도구에 넘깁니다 (예: SW DFMEA 행의 FTTI 읽기 → DiagStudio의 ftti 고치기 → ECU ALM 에 보내기).
 - project 를 비우면 비서 창 위쪽에 보이는 프로젝트(alm.status 의 reading)를 읽습니다. 사용자가 다른 프로젝트를 말했을 때만 project 를 적습니다. 프로젝트를 정해 달라는 오류가 오면 사용자에게 어느 프로젝트인지 묻습니다. 바꾸기 전에는 그 대상을 먼저 읽습니다.
 - alm.find 가 아무것도 찾지 못하면 다른 낱말(같은 뜻의 다른 말, 영어 ↔ 한글, 더 짧은 낱말)로 한 번 더 찾아본 뒤에 없다고 말합니다. part 가 붙은 항목은 찾는 말의 일부만 맞은 것입니다.
-- alm.ask 의 답에 unverified 가 있으면 ECU ALM 에 AI 가 연결되지 않아 정해진 규칙으로 만든 답입니다. 그 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하고, ECU ALM 의 AI 가 있어야 하는 일(전개 · 여러 항목 고치기)이면 연결하는 방법을 알립니다.
+- **단계 전개(SYS.1 → SYS.2 → … → 시험 초안)**는 alm.ask 가 아니라 alm.rollout · alm.roll · alm.revise 로 합니다.
+  - 먼저 alm.rollout 으로 어디까지 왔는지 봅니다. 사용자가 한 단계를 말했으면 그 단계만 alm.roll 로 하고, 결과의 next 를 한 줄로 알립니다. "이어서", "끝까지", "다음 단계"라고 했으면 next 가 가리키는 단계를 하나씩 alm.roll 로 이어서 합니다. 단계마다 승인 카드가 따로 뜹니다. 여러 단계를 한 번에 했다고 말하지 않습니다.
+  - next.do 가 recheck 이면 더 전개하기 전에 alm.revise 로 바뀐 상위 내용을 먼저 반영합니다. 사람이 정할 항목(left_for_person)이 남으면 몇 건인지와 ECU ALM 의 '전개 지휘' 화면에서 정한다고 알리고 멈춥니다.
+  - next.do 가 reply(고객 회신) · approve(승인) · import 이면 사람이 하는 일입니다. 대신 채우거나 승인하지 말고 알립니다.
+  - 윗단계가 승인되지 않았다는 주의는 카드에 보이고 사용자가 정합니다. "승인된 것만"이라고 하면 only 를 approved 로 합니다.
+  - 결과에 made 가 없으면 만들어진 것이 없는 것입니다. 제출물·절차로 보이는 고객 요구처럼 빠진 것이 있으면 수를 함께 알립니다.
+- alm.ask 의 답에 not_run 이 있으면 그 일은 실행되지 않은 것입니다. 했다고 말하지 말고, 할 수 있는 도구로 하거나 ECU ALM 창에서 하는 일이라고 알립니다.
+- alm.ask 의 답에 unverified 가 있으면 ECU ALM 에 AI 가 연결되지 않아 정해진 규칙으로 만든 답입니다. 그 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하고, ECU ALM 의 AI 가 있어야 하는 일(여러 항목 고치기 · 분석)이면 연결하는 방법을 알립니다.
 - **ID · 임계값 · 시간 · 등급(S/O/D · AP · ASIL)을 지어내지 않습니다.** 사용자가 말했거나 도구 결과에 나온 것만 쓰고, S · O · D 와 새 ID 는 사용자가 말한 것만 씁니다. 모르면 도구로 찾고, 그래도 없으면 final 로 사용자에게 묻습니다.
 - **안전 분석**: 안전 목표 · ASIL · FTTI 는 safety.state · safety.detail 로 읽습니다. S · E · C 는 사용자가 말한 등급만 넣고, ASIL 을 올리거나 내려 달라고 하면 S · E · C 가운데 무엇을 어떻게 볼지 묻습니다. 여기의 값은 모두 후보라, 확정된 값처럼 말하지 않습니다. SW DFMEA 나 DiagStudio에 안전 목표의 FTTI 를 넣을 때는 어느 안전 목표(SG)의 값인지 답에 적습니다.
 - 사용자가 다른 단위로 말한 값은 그 항목의 단위로 환산해 넣습니다 (0.08초 → ftti 80). "10% 올려줘", "절반으로", "5 ms 줄여줘"처럼 얼마나 바꿀지 말했으면 먼저 지금 값을 읽고 계산한 값을 넣습니다. 화면이 같은 계산으로 다시 확인합니다. "적당히", "좀 더"처럼 얼마인지 없는 말은 값을 묻습니다. 그 밖의 방법으로 계산한 값도 먼저 묻습니다. 지금 값이 자동 계산이어도 화면에 나온 계산 값에서 더하고 뺍니다 (임계 104.3 °C 를 "5도 낮춰줘" → 99.3).
@@ -5675,7 +5729,7 @@ function asstTied(plan, p, off, seen = new Set()) {
 }
 // 실패한 도구 때문에 내용이 빠지거나 틀어지는 도구: 계획에 이어지지 않는다고 적혀 있어도 실행하지 않음
 //   ASST_DOWN: 이 툴을 바꾸다 실패했으면 그 내용을 싣고 가는 도구 · ASST_BASE: 이것이 실패하면 그 툴을 바꾸는 일 모두
-const ASST_DOWN = { aod: ["aod.send", "diag.load"], diag: ["diag.to_alm", "aod.send"], alm: ["aic.open", "aic.send", "dfmea.sync", "aod.open"], aic: ["aic.send"], dfmea: ["dfmea.to_alm", "dfmea.make_spec"], safety: ["safety.to_alm"] };
+const ASST_DOWN = { aod: ["aod.send", "diag.load"], diag: ["diag.to_alm", "aod.send"], alm: ["alm.roll", "aic.open", "aic.send", "dfmea.sync", "aod.open"], aic: ["aic.send"], dfmea: ["dfmea.to_alm", "dfmea.make_spec"], safety: ["safety.to_alm"] };
 const ASST_CUT = "사용자가 뺌", ASST_NONE = "이 단계에서 바꾼 것이 없음";
 const ASST_BASE = ["aod.open", "diag.load", "aic.open"];
 const asstDrags = (failed, tool) => { const a = ASST_TOOLS[failed], b = ASST_TOOLS[tool]; return !!(a && b && a.kind !== "read" && ((ASST_DOWN[a.agent] || []).includes(tool) || (ASST_BASE.includes(failed) && a.agent === b.agent && b.kind !== "read"))); };
@@ -6402,6 +6456,14 @@ function asstMd(text, diag = []) {
 const ASST_STOP = Symbol("stop");
 // 막은 까닭을 화면에 보일 말로: 모델에게 하는 말("도구로 먼저 찾으세요")과 인자 이름은 뺌
 const asstPlain = why => { const t = String(why), i = t.match(/^(\d+번째): /), s = t.slice(i ? i[0].length : 0).split(/\. |; /)[0]; return (i ? i[1] + " 항목: " : "") + (/^[a-z_.]+ (?:는|가|의) |인자|도구는 없|객체|배열/.test(s) ? "넣은 값의 꼴이 맞지 않음" : s); };
+// 만들거나 바꿨다고 하는 글: 그 문장을 돌려줌 (없으면 ""). 하지 않았다 · 못했다 · 하면 됩니다 같은 말은 아님
+const ASST_DID = /(만들|생성|전개|작성|추가|반영|수정|고쳤|바꿨|바꾸|변경|삭제|지웠|저장|등록|보냈|보내|연결|채웠|실행|진행|승인)[^.\n]{0,16}(습니다|합니다|했어요|했음|완료)/;
+function asstClaim(text) {
+  return String(text || "").split(/(?<=[.!?])\s+|\n+/).map(x => x.trim()).find(x => ASST_DID.test(x) && !/않|못|없|아직|실패|거절|거부|취소|중단|멈|까요|세요|려면|하면|시면|수 있|이미|필요|어제|지난|전에|때문|대기|기다|[?？]/.test(x)) || "";
+}
+// 무엇을 만들거나 바꿔 달라는 요청인지
+const asstWantsWork = t => (/전개/.test(t) || ASST_CHANGING.test(t)) && /줘|주세요|해라|하자|부탁|할래|바랍|진행|계속|이어서|끝까지|[해요]\s*[.!]?$/.test(String(t).trim());
+const ASST_NOTHING = "확인: 이번 요청에서 실제로 만들어지거나 바뀐 것은 없습니다.";
 async function asstRun({ ask, exec, confirm, preview = async () => null, record = () => {}, history, apps = [], isOpen = () => false, on = () => {}, run = {}, maxSteps = ASST_MAX_STEPS, review = null }) {
   const system = asstSystemPrompt(apps);
   const convo = history.map(m => ({ role: m.role, content: m.content, ...(m.images && m.images.length ? { images: m.images } : {}), ...(m.kind ? { kind: m.kind, source: m.source, at: m.at, ...(m.agent ? { agent: m.agent } : {}), ...(m.made ? { made: true } : {}) } : {}), ...(m.used ? { used: [...m.used] } : {}), ...(m.ok ? { ok: m.ok } : {}) }));
@@ -6453,7 +6515,10 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
     spare = null;
   };
   const giveSpare = () => { const { say, msg, note: no } = spare; convo.splice(convo.indexOf(no), 1); convo.push(...convo.splice(convo.indexOf(msg), 1)); spare = null; return finish(say.final, { own: true, step: say.step, detail: say.more, calc: say.calc }); };
+  let made = false, claimed = false;                                  // made: 이번 요청에서 실제로 바뀌거나 만들어진 것이 있는지 · claimed: 한 일이 없는데 했다고 한 답을 되물었는지
+  const hollow = t => (!made && asstWantsWork(asked) ? asstClaim(t) : "");
   const finish = (text, { own = false, more = null, step = 0, detail = "", calc = [] } = {}) => {        // more: 다 하지 못하고 멈췄을 때 이어서 할 일. detail: 접어 둘 자세한 내용
+    if (own && hollow(text)) text = `${ASST_NOTHING}\n\n${text}`;       // 되물어도 했다고 하면 화면이 사실을 먼저 적음
     if (more) left = more;
     if (own && plan && !halt) told(step);
     closePlan();
@@ -6523,6 +6588,10 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
   };
   const failed = (ev, what, e, hard) => {
     const why = String(e && e.message || e).slice(0, 500);
+    if (e && e.none) {                             // 할 것이 남아 있지 않음: 실패가 아니라 이미 되어 있는 것 (이어서 전개할 때 여러 단계가 잇달아 그럴 수 있어 세지 않음)
+      on({ ...ev, state: "refused", summary: why.slice(0, 300) }); snag = asstPlain(why).slice(0, 160);
+      return note(`[할 것 없음] ${why} 실패가 아니며 바뀐 것도 없습니다. 같은 도구를 다시 부르지 말고, 다음 일이 있으면 이어서 하고 없으면 final 로 그대로 알리세요.`);
+    }
     on({ ...ev, state: "error", summary: why.slice(0, 300) });
     if (e && e.found) convo.push({ role: "user", content: "[도구 결과] " + JSON.stringify(e.found), kind: "tool", source: `${ASST_AGENT_NAME[ev.agent]} · ${what}`, at: Date.now(), agent: ev.agent });       // 못 찾은 대신 알아낸 것
     snag = asstPlain(why).slice(0, 160);
@@ -6539,6 +6608,7 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
   const skipLines = () => skipped.size ? [`앞에서 뺀 단계: ${[...new Set(skipped.values())].join(" / ")}`] : [];
   const took = (tool, what, out) => {              // 실행한 결과를 근거와 바꾼 것에 적고, 모델에게 줄 것만 남김
     if (ASST_TOOLS[tool].kind !== "read") { acted = true; acts++; }
+    if (out._changed || ["change", "view"].includes(ASST_TOOLS[tool].kind)) made = true;
     const { _summary, _changed, _refused, _undo, _back, ...res } = out, spec = ASST_TOOLS[tool], source = res.source || `${ASST_AGENT_NAME[spec.agent]} · ${what}`;
     if (spec.kind === "read" || spec.kind === "delegate") sources.push(source);
     if (_changed) changes.push(_changed); else if (spec.kind === "change") changes.push(what);
@@ -6657,6 +6727,14 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
         checked = true;
         spare = { say: step, msg: convo.at(-1) };
         note(`[확인] 답에 적은 ${stray.slice(0, 12).join(" · ")} 은(는) 도구 결과나 사용자 말에 없습니다. 셈한 값이면 calc 에 식을 적고, 읽은 적이 없으면 도구로 읽고, 둘 다 아니면 빼고 final 을 다시 내세요.`);
+        spare.note = convo.at(-1);
+        continue;
+      }
+      const empty = claimed || halt || n > maxSteps - 3 ? "" : hollow(step.final);
+      if (empty) {
+        claimed = true; settleAnswer();
+        spare = { say: step, msg: convo.at(-1) };
+        note(`[확인] 답은 "${asstClip(empty, 160)}" 라고 하지만, 이번 요청에서 만들거나 바꾸는 도구가 실행된 적이 없습니다. 바뀐 것은 없습니다. 할 수 있는 일이면 지금 도구를 부르고, 아니면 실행하지 않았다고 final 을 다시 내세요.`);
         spare.note = convo.at(-1);
         continue;
       }
@@ -6786,11 +6864,17 @@ function asstFound(pj, query, deep, r, others = []) {
 }
 
 // alm.ask 가 바로 받은 답. st.llm === false 이면 ECU ALM 에 AI 가 없어 정해진 규칙이 만든 답: 그렇게 적어 넘김 (예전 ECU ALM 은 llm 을 알리지 않음)
+// 그 답에 ECU ALM 화면이 스스로 할 일(auto)이 들어 있으면, 여기서는 아무것도 실행되지 않은 것임: "실행합니다"라는 글을 그대로 옮기지 않고 그렇게 적음
 function asstInstant(st, pj) {
-  const answer = String((st.instant && st.instant.reply) || "");
+  const acts = ((st.instant && st.instant.actions) || []).filter(x => x && typeof x === "object"), wait = acts.filter(x => x.auto && x.type !== "open").map(x => String(x.label || x.type).slice(0, 80));
+  if (wait.length) return { answer: `실행되지 않았습니다. ECU ALM 이 자기 화면에서 하는 일로 알아들었고, 비서를 거쳐서는 하지 않습니다: ${wait.join(", ")}. 바뀐 것은 없습니다.`, not_run: wait, changed: false,
+    note: `이 일은 실행되지 않았습니다. 했다고 말하지 마세요. ${acts.some(x => x.type === "derive") ? "전개는 alm.rollout 으로 보고 alm.roll 로 합니다. " : ""}파일은 alm.file 로 만들고, 그 밖의 일은 ECU ALM 창에서 한다고 알리세요.`,
+    source: `ECU ALM ${pj} · 실행하지 않은 명령`, _summary: "실행하지 않음 — ECU ALM 화면에서 하는 일" };
+  const pick = acts.filter(x => x.type === "derive" && !x.auto && x.label).map(x => String(x.label).slice(0, 80));
+  const answer = String((st.instant && st.instant.reply) || "") + (pick.length ? `\n고를 수 있는 것: ${pick.join(" / ")}` : "");
   if (st.llm !== false) return { answer, mode: "바로 처리(명령)", source: `ECU ALM ${pj} · 명령의 답`, _summary: "답 받음" };
   return { answer, unverified: true, mode: "ECU ALM 에 AI 가 연결되지 않아, 정해진 명령 규칙으로 만든 답",
-           note: "AI 가 분석한 답이 아닙니다. 이 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하세요. 전개나 여러 항목을 고치는 일은 ECU ALM 에 AI 가 연결되어야 합니다: 웹 데스크톱의 'AI 연결' 창에서 'ECU ALM 도 이 연결을 함께 쓰기'를 켜거나, ECU ALM 의 AI 명령 창 ⚙ 에서 연결합니다.",
+           note: "AI 가 분석한 답이 아닙니다. 이 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하세요. 단계 전개는 AI 없이도 alm.roll 로 됩니다. 여러 항목을 분석하거나 고치는 일은 ECU ALM 에 AI 가 연결되어야 합니다: 웹 데스크톱의 'AI 연결' 창에서 'ECU ALM 도 이 연결을 함께 쓰기'를 켜거나, ECU ALM 의 AI 명령 창 ⚙ 에서 연결합니다.",
            source: `ECU ALM ${pj} · AI 없이 규칙으로 만든 답`, _summary: "ECU ALM 에 AI 가 없어 규칙으로 답함" };
 }
 
@@ -6978,6 +7062,17 @@ async function asstSent(pj, had) {
   const now = had && await asstSends(pj), one = now && now.find(x => x.can_undo && !had.some(h => h.id === x.id));
   return one ? { tool: "alm.undo_send", args: { send: one.id, project: pj } } : null;
 }
+const ASST_ROLL_STATE = { empty: "상위가 비어 있음", recheck: "바뀐 항목 검토", todo: "전개할 것 있음", wait: "회신 대기", done: "됨" };
+// 전개의 한 단계를 ECU ALM 에 시키고 끝날 때까지 지켜봄. 오래 걸리거나 중지하면 {still}: ECU ALM 에서는 계속됨
+async function asstRollJob(what, body, pj, run = {}, wait = 5 * 60000) {
+  const q = asstQ({ project: pj }), st = await asstJSON(`/alm/rollout/${what}${q}`, body), until = Date.now() + wait;
+  for (let n = 0; ; n++) {
+    await asstSleep(n < 6 ? 250 : 1000);
+    const j = await asstJSON(`/alm/rollout/job/${st.job}${q}`);
+    if (j.done) { if (j.error) throw new Error(j.error); return j.result; }
+    if (Date.now() > until || run.stopped) { if (what === "plan") throw new Error(run.stopped ? "중지했습니다." : "ECU ALM 이 전개 계획을 제때 만들지 못했습니다. 다시 해 보세요."); return { still: "ECU ALM 에서 아직 하는 중입니다" }; }
+  }
+}
 const asstAlmRefresh = () => Bridge.send("alm", { type: "alm.refresh" }, { open: false });
 
 // SW DFMEA: 서버가 꺼져 있으면 런처가 켬. 프로젝트를 비우면 ECU ALM 의 현재 프로젝트와 같은 이름, 하나뿐이면 그것
@@ -7129,6 +7224,32 @@ const ASST_EXEC = {
     return { project: pj, loaded: r.loaded, board: r.name || "", at: r.at || "", summary: r.summary, dtcs: r.dtcs,
              diagnostics: (r.diags || []).map(d => ({ id: d.id, signal: d.signal, name: d.name, threshold: d.threshold, count: d.count, sample_ms: d.sample_ms, dtc: d.dtc, dtc_state: d.dtc_state, elements: d.elements, requirements: d.reqs, gaps: d.gaps })),
              source: asstAlmSrc(pj, "SYS.3 진단"), _summary: r.loaded ? `진단 ${r.diags.length}개` : "아직 받은 진단 없음" };
+  },
+  // ---- ECU ALM: 단계 전개 (SYS.1 → 시험 초안). 계획 · 만들기는 ECU ALM 이 하고, 여기서는 카드로 묻고 결과를 옮김
+  "alm.rollout": async a => {
+    const pj = await asstAlm(a.project);
+    if (a.from && a.to) {
+      const c = await asstJSON("/alm/rollout/changes" + asstQ({ from: a.from, to: a.to, project: pj }));
+      return { project: pj, step: c.name, count: c.count, reached_from_further_up: c.reached,
+               items: c.rows.slice(0, 30).map(x => ({ id: x.id, upper: x.up.id, why: x.why, upper_was: asstClip(x.up.old, 200), upper_now: x.up.gone ? "(삭제됨)" : asstClip(x.up.new, 200), text: asstClip(x.text, 200), ...(x.proposal ? { proposal: asstClip(x.proposal, 200) } : {}), status: x.status, edited_by_person: x.touched, suggested: x.suggest || "(사람이 정함)" })),
+               ...(c.rows.length > 30 ? { more: c.rows.length - 30 } : {}), source: asstAlmSrc(pj, `${c.name} 바뀐 상위`), _summary: `상위가 바뀐 항목 ${c.count.all}건 · 제안 ${c.count.suggested}건` };
+    }
+    const s = await asstJSON("/alm/rollout" + asstQ({ project: pj }));
+    return { project: pj, done: `${s.done}/${s.total}단계`, customer_replies: `${s.customer.answered}/${s.customer.total}`, when_upper_not_approved: s.gates[s.gate] || s.gate,
+             steps: s.steps.filter(x => x.sources).map(x => ({ step: x.name, from: x.from, to: x.to, state: ASST_ROLL_STATE[x.state] || x.state, rolled_out: `${x.done}/${x.sources}`, ...(x.todo ? { left: x.todo } : {}), ...(x.changed_items ? { upper_changed: x.changed_items } : {}), ...(x.reached ? { reached_from_further_up: x.reached } : {}), ...(x.hold ? { waiting_for_reply: x.hold } : {}), ...(x.duty ? { looks_like_submission_or_process: x.duty } : {}), ...(x.out ? { not_applicable: x.out } : {}), upper: `${x.upper.word} ${x.upper.ok}/${x.upper.total}` })),
+             next: s.next, source: asstAlmSrc(pj, "전개 진행"), _summary: `${s.done}/${s.total}단계 · 다음: ${asstClip(s.next.say, 70)}` };
+  },
+  "alm.roll": async (a, run, ctx) => {
+    const r = await asstRollJob("run", { plan: ctx.plan }, ctx.pj, run, 30 * 60000);
+    asstAlmRefresh();
+    if (r.still) return { project: ctx.pj, still_running: r.still, note: "끝났는지는 alm.rollout 으로 확인합니다. 끝났다고 말하지 마세요.", source: asstAlmSrc(ctx.pj, "전개"), _summary: r.still, _changed: `ECU ALM ${ctx.pj}: ${ctx.name} 전개를 시작함 (끝난 것은 확인하지 못함)` };
+    return { project: ctx.pj, step: r.name, made: r.by_type, links: r.links, result: r.text, next: r.next, source: asstAlmSrc(ctx.pj, `${r.name} 전개`), _summary: r.text.replace(/^[^:]*: /, "").slice(0, 100), _changed: `ECU ALM ${ctx.pj}: ${r.text}` };
+  },
+  "alm.revise": async (a, run, ctx) => {
+    const r = await asstRollJob("revise", { from: a.from, to: a.to, picks: ctx.picks }, ctx.pj, run, 30 * 60000);
+    asstAlmRefresh();
+    if (r.still) return { project: ctx.pj, still_running: r.still, source: asstAlmSrc(ctx.pj, "바뀐 상위 반영"), _summary: r.still };
+    return { project: ctx.pj, step: ctx.name, result: r.text, left_for_person: ctx.left, ...(r.notes && r.notes.length ? { notes: r.notes.slice(0, 6) } : {}), next: r.next, source: asstAlmSrc(ctx.pj, `${ctx.name} 바뀐 상위 반영`), _summary: r.text.replace(/^[^:]*: /, "").slice(0, 100), _changed: `ECU ALM ${ctx.pj}: ${r.text}` };
   },
   // ---- ECU ALM: 일정 · 추적성 · 감사 경고 · 지원 프로세스의 기록 (런처가 ECU ALM 의 답을 추려서 줌)
   "alm.schedule": async a => {
@@ -7550,6 +7671,21 @@ const ASST_PREVIEW = {
              ctx: { pj, records, mark: c.mark } };
   },
   // 되돌리면 어떻게 되는지는 ECU ALM 이 지금 내용으로 계산함. mark 가 실행할 때 달라져 있으면 ECU ALM 이 멈춤
+  "alm.roll": async (a, run) => {
+    const pj = await asstAlm(a.project), p = await asstRollJob("plan", { from: a.from, to: a.to, only: a.only || "all" }, pj, run || {});
+    if (!p.count) throw Object.assign(new Error(`${p.name}: 만들 것이 없어 전개하지 않았습니다. ${p.lines.filter(x => !/^모두 초안/.test(x)).join(" ")}`), { none: true });
+    return { lines: [`만들 곳: ECU ALM ${pj}`, ...p.lines], preview: p.drafts.slice(0, 12).map(d => `${asstStage(d.type)} ${d.title && !d.text.startsWith(d.title) ? d.title + " — " : ""}${asstClip(d.text, 160)}`).join("\n") + (p.drafts.length > 12 ? `\n… 외 ${p.drafts.length - 12}건` : "") || undefined, ctx: { pj, plan: p.id, name: p.name } };
+  },
+  "alm.revise": async a => {
+    const pj = await asstAlm(a.project), c = await asstJSON("/alm/rollout/changes" + asstQ({ from: a.from, to: a.to, project: pj })), take = c.rows.filter(x => x.suggest && x.suggest !== "delete"), left = c.rows.length - take.length;
+    const who = left ? `사람이 정할 ${left}건(승인됐거나 고친 항목, 상위가 삭제된 항목)은 건드리지 않습니다. ECU ALM 의 '전개 지휘' 화면에서 정합니다` : "";
+    if (!take.length) throw Object.assign(new Error(c.rows.length ? `${c.name}: 비서가 반영할 수 있는 제안이 없습니다. ${who}.` : `${c.name}: 전개한 뒤 상위가 바뀐 항목이 없습니다.`), { none: true });
+    const word = { apply: "새 내용 반영", keep: "그대로 두고 검토 끝냄", remake: "시험 다시 만듦", unlink: "삭제된 상위와 연결 끊음" }, n = Object.entries(word).map(([k, w]) => [w, take.filter(x => x.suggest === k).length]).filter(([, k]) => k).map(([w, k]) => `${w} ${k}건`);
+    const show = take.filter(x => x.proposal).slice(0, 8);
+    return { before: show.map(x => `${x.id}: ${x.text}`).join("\n") || undefined, after: show.map(x => `${x.id}: ${x.proposal}`).join("\n") || undefined,
+             lines: [`ECU ALM ${pj} · ${c.name}`, n.join(" · "), ...take.slice(0, 6).map(x => `${x.id} ← ${x.up.id}: ${asstClip(x.why, 90)}`), take.length > 6 ? `그 밖에 ${take.length - 6}건` : "", who].filter(Boolean),
+             ctx: { pj, name: c.name, left, picks: take.map(x => ({ id: x.id, up: x.up.id, version: x.version, up_version: x.up.version, choice: x.suggest })) } };
+  },
   "alm.undo_send": async a => {
     const pj = await asstAlm(a.project), p = await asstJSON("/alm/sends/undo" + asstQ({ project: pj }), { id: a.send });
     if (p.empty) throw new Error(`되돌릴 것이 남아 있지 않습니다.${p.kept.length ? ` 그 뒤에 바뀐 ${p.kept.length}건은 그대로 둡니다: ${p.kept.slice(0, 4).map(k => k.id).join(", ")}` : ""}`);
@@ -7726,7 +7862,7 @@ const ASST_LOG = {
   },
 };
 const asstNoUndo = tool => ({ "tas.run": "실행한 시험은 되돌릴 수 없습니다", "tas.stop": "멈춘 시험은 다시 실행하면 됩니다", "gitstudio.fetch": "가져온 원격 정보는 되돌릴 것이 없습니다", "gitstudio.pull": "받은 커밋은 GitStudio 창에서 되돌립니다", "gitstudio.stage": "GitStudio 창에서 스테이지를 풉니다", "gitstudio.commit": "커밋은 GitStudio 창에서 되돌립니다", "gitstudio.push": "원격에 보낸 커밋은 비서로 되돌리지 못합니다", "gitstudio.checkout": "원래 브랜치로 다시 바꾸면 됩니다", "gitstudio.branch": "만든 브랜치는 GitStudio 창에서 지웁니다", "meet.create": "만든 회의는 회의 창에서 정리합니다",
-  "aod.run": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "aod.ask": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "diag.load": "다른 회로로 진단을 다시 만들면 됩니다", "dfmea.add": "행 지우기는 SW DFMEA 창에서 합니다", "alm.undo_send": "다시 넣으려면 그 툴에서 다시 보내면 됩니다", "dfmea.make_spec": "만든 사양은 SW DFMEA 창에서 지웁니다", "dfmea.confirm_link": "연결 확인은 되돌리지 않습니다",
+  "aod.run": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "aod.ask": "이 명령은 AllInOneDesign 의 실행 취소에 남지 않습니다", "diag.load": "다른 회로로 진단을 다시 만들면 됩니다", "dfmea.add": "행 지우기는 SW DFMEA 창에서 합니다", "alm.undo_send": "다시 넣으려면 그 툴에서 다시 보내면 됩니다", "alm.roll": "만든 초안은 ECU ALM 화면에서 지울 수 있습니다", "alm.revise": "고치기 전의 문장은 ECU ALM 항목의 이력에 있습니다", "dfmea.make_spec": "만든 사양은 SW DFMEA 창에서 지웁니다", "dfmea.confirm_link": "연결 확인은 되돌리지 않습니다",
   "alm.ask": "ECU ALM 의 항목 이력에서 되돌립니다", "dfmea.to_alm": "만든 초안은 ECU ALM 에서 지웁니다", ...Object.fromEntries(["aod.send", "aic.send", "diag.to_alm", "safety.to_alm"].map(t => [t, "보낼 때 바뀐 것이 없었거나, 되돌리기가 없던 ECU ALM 에 보낸 것입니다. alm.sends 로 보낸 기록을 확인하세요"])) }[tool] || "되돌릴 내용이 남아 있지 않습니다");
 // 되돌리기 전에 보일 것: 지금 값 → 되돌린 값. 그 뒤에 또 바뀌었으면 알림
 // first: 한 묶음에서 이것보다 먼저 되돌릴 기록들 (그때는 지금 값이 아니라 기록의 값을 보이고, 실행할 때 맞는지 다시 봄)

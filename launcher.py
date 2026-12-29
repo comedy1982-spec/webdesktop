@@ -2790,6 +2790,30 @@ ALM_OLD = "이 ECU ALM 에는 아직 없는 기능입니다. Update.bat 으로 E
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 SAFETY_KINDS = ("SG", "SA")            # 안전 분석이 읽고 쓰는 ECU ALM 기록: 안전 목표 · 고장 분석
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
+ROLL_STAGE = re.compile(r"^(SYS[1-5]|SWE[1-6]|HWE[1-4])$")
+
+
+def roll_body(what: str, d: dict):
+    """전개의 한 단계로 ECU ALM 에 넘길 것만 추림. 형식이 틀리면 그 까닭(글)."""
+    if what == "run":
+        return {"plan": d["plan"]} if AGENT_JOB_RE.match(str(d.get("plan") or "")) else "계획 ID 형식이 아닙니다"
+    a, b = str(d.get("from") or ""), str(d.get("to") or "")
+    if not (ROLL_STAGE.match(a) and ROLL_STAGE.match(b)):
+        return "단계 이름 형식이 아닙니다"
+    if what == "plan":
+        return {"from": a, "to": b, "only": "approved" if d.get("only") == "approved" else "all"}
+    picks = d.get("picks")
+    if not isinstance(picks, list) or not 0 < len(picks) <= 5000:
+        return "고른 항목이 없습니다"
+    out = []
+    for p in picks:
+        if not (isinstance(p, dict) and PROJECT_RE.match(str(p.get("id") or "")) and PROJECT_RE.match(str(p.get("up") or ""))
+                and p.get("choice") in ("apply", "keep", "remake", "unlink") and isinstance(p.get("version"), int) and isinstance(p.get("up_version"), int)):
+            return "고른 항목의 형식이 아닙니다"                # 삭제는 비서로 하지 않음: ECU ALM 화면에서
+        out.append({k: p[k] for k in ("id", "up", "version", "up_version", "choice")})
+    return {"from": a, "to": b, "picks": out}
+
+
 STAGE_PREFIX_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6]|SUP|MAN)")   # 항목 ID 앞부분의 ASPICE 단계 (단계 색)
 
 
@@ -3420,6 +3444,17 @@ class Handler(SimpleHTTPRequestHandler):
             if not PROJECT_RE.match(g("id")):
                 return self._json({"error": "기록 ID 형식이 아닙니다"}, 400)
             return self._alm_digest("/api/sup/" + quote(g("id")), cookie, project, alm_record_digest)
+        if path == "/alm/rollout":   # AI 비서 · 총괄: SYS.1 부터 시험 초안까지의 전개가 어디까지 왔고 다음은 무엇인지
+            return self._alm_forward("GET", "/api/rollout", cookie, project, timeout=120, old=True)
+        if path == "/alm/rollout/changes":        # 전개한 뒤 상위가 바뀐 항목: 옛 문장 · 새 문장 · 제안
+            if not (ROLL_STAGE.match(g("from")) and ROLL_STAGE.match(g("to"))):
+                return self._json({"error": "단계 이름 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", f"/api/rollout/changes?from={g('from')}&to={g('to')}", cookie, project, timeout=120, old=True)
+        if path.startswith("/alm/rollout/job/"):
+            jid = path[len("/alm/rollout/job/"):]
+            if not AGENT_JOB_RE.match(jid):
+                return self._json({"error": "작업 ID 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", "/api/rollout/job/" + jid, cookie, project)
         if path == "/alm/file":
             return self._alm_file(q, cookie, project)
         if path == "/alm/ai":                        # ECU ALM 안의 AI 가 쓸 수 있는 상태인지 (프로젝트의 AI 설정, 없으면 함께 쓰는 이 연결)
@@ -3629,7 +3664,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self._alm_forward("POST", "/api/sends/undo", alm_cookie(self.headers.get("Cookie", "")), project, json.dumps(body).encode("utf-8"), timeout=300, old=True)
 
     def _alm_agent_post(self, path: str, query: str):
-        """AI 비서가 ECU ALM 의 에이전트에게 일을 맡기는 경로. 웹 데스크톱 화면(X-Web-Desktop)에서 온 것만 받음.
+        """AI 비서가 ECU ALM 의 에이전트에게 일을 맡기거나(/alm/agent) 전개의 한 단계를 하는(/alm/rollout) 경로. 웹 데스크톱 화면(X-Web-Desktop)에서 온 것만 받음.
         에이전트는 ECU ALM 창에서 로그인한 사람의 권한으로 돌고, 데이터를 바꾸는 모든 단계에서 멈춰 승인을 기다림(confirm_all)."""
         if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
             return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
@@ -3656,8 +3691,15 @@ class Handler(SimpleHTTPRequestHandler):
             ctx = data.get("context") if isinstance(data.get("context"), dict) else {}
             ctx = {k: str(v)[:200] for k, v in ctx.items() if k in ("stage", "selected")}
             # 비서를 거친 일은 항상 바꾸기 전에 묻게 함 (페이지가 무엇을 보내든)
-            body = json.dumps({"messages": msgs, "context": ctx, "confirm_all": True}, ensure_ascii=False).encode("utf-8")
+            # remote: 화면은 여기 있음. ECU ALM 이 자기 화면을 여는 대신 그 단계를 승인 카드로 묻고 실행하게
+            body = json.dumps({"messages": msgs, "context": ctx, "confirm_all": True, "remote": True}, ensure_ascii=False).encode("utf-8")
             return self._alm_forward("POST", "/api/agent/start", cookie, project, body, timeout=120)
+        if path in ("/alm/rollout/plan", "/alm/rollout/run", "/alm/rollout/revise"):      # 계획(아무것도 쓰지 않음) → 승인 카드 → 그 계획대로 만들기
+            out = roll_body(path.rsplit("/", 1)[-1], data)
+            if isinstance(out, str):
+                return self._json({"error": out}, 400)
+            return self._alm_forward("POST", "/api/rollout/" + ("changes/apply" if path.endswith("/revise") else path.rsplit("/", 1)[-1]), cookie, project,
+                                     json.dumps(out, ensure_ascii=False).encode("utf-8"), timeout=120, old=True)
         if path in ("/alm/agent/decide", "/alm/agent/stop"):
             jid = str(data.get("job") or "")
             if not AGENT_JOB_RE.match(jid):
@@ -3743,7 +3785,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/alm/sends/undo":
             return self._alm_undo_send(query)
         # 보내기는 그 페이지만의 헤더가 있어야 함: AllInOneDesign 은 X-AOD-ALM, AllInOneCode 는 X-AIC-ALM
-        if path.startswith("/alm/agent/"):
+        if path.startswith(("/alm/agent/", "/alm/rollout/")):
             return self._alm_agent_post(path, query)
         # DiagStudio 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
         # /alm/hwpkg/check: 보내기 전에 ECU-ALM 에서 고친 부품 번호와 설계가 다른 블록 (아무것도 쓰지 않음)
@@ -3875,7 +3917,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._dfmea("GET", path, u.query)
         if path.startswith("/asst/"):
             return self._asst_app("GET", path, u.query)
-        if path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file", "/aic/alm/find")):   # 웹 데스크톱의 AI 비서만 부르는 길
+        if path.startswith(("/aic/alm/agent/", "/aic/alm/rollout", "/aic/alm/diag", "/aic/alm/item", "/aic/alm/safety", "/aic/alm/sends", "/aic/alm/file", "/aic/alm/find")):   # 웹 데스크톱의 AI 비서만 부르는 길
             return self._json({"error": "없는 경로입니다"}, 404)
         if path.startswith("/aic/alm/"):         # AllInOneCode 화면의 ECU-ALM 연결 (/alm/* 와 같은 약속)
             return self._alm_get(path[len("/aic"):], u.query)
@@ -3987,7 +4029,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._dfmea("POST", u.path, u.query)
         if u.path.startswith("/asst/"):
             return self._asst_app("POST", u.path, u.query)
-        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
+        if u.path.startswith(("/aic/alm/agent/", "/aic/alm/rollout", "/aic/alm/diag", "/aic/alm/safety", "/aic/alm/sends")):
             return self._json({"error": "없는 경로입니다"}, 404)
         if u.path.startswith("/aic/alm/"):
             return self._alm_post(u.path[len("/aic"):], u.query)
