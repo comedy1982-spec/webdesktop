@@ -1404,6 +1404,25 @@ def _alm_cut(rows: list, n: int = ALM_ROWS) -> tuple[list, int]:
     return rows[:n], max(0, len(rows) - n)
 
 
+TEST_STAGE_RE = re.compile(r"^(SWE[456]|HWE[34]|SYS[45]|VAL1)$")
+TEST_ONLY = ("missing", "fail", "open", "stale", "waiting", "draft", "not_run", "pass")
+
+
+def alm_tests_digest(j: dict, stage: str = "", only: str = "") -> dict:
+    """시험 현황: 단계마다 시험 케이스와 대상(유닛 · 요구사항)의 수, 고른 대상의 목록. 합격이 아닌 까닭(불합격 · 값 대기 · 검토 전 초안 · 미실행 …)을 섞지 않음.
+    only 를 비우면 합격이 아닌 것을 불합격부터. missing 은 시험 케이스가 없는 대상."""
+    order = {"fail": 0, "open": 1, "none": 2, "pass": 3}
+    want = lambda r: (r["state"] != "pass" and (r["state"] != "none" or bool(stage)) if not only else r["state"] == "none" if only == "missing" else r["state"] == only if only in ("fail", "open", "pass") else r.get(only, 0) > 0)
+    rows = sorted(({**r, "stage": s["stage"]} for s in j.get("stages") or [] for r in s.get("rows") or [] if want(r)), key=lambda r: (order.get(r["state"], 4), r["stage"], r["id"]))
+    shown, more = _alm_cut(rows)
+    keys = list(j.get("states") or {})
+    ids = lambda r: {k: v[:12] + ([f"외 {len(v) - 12}개"] if len(v) > 12 else []) for k, v in (r.get("cases") or {}).items()}
+    return {"words": {**(j.get("states") or {}), "missing": "시험 케이스 없음"}, "stage": stage, "only": only,
+            "stages": [{k: s.get(k) for k in ("stage", "name", "target_name", "cases", "targets", "last")} for s in j.get("stages") or [] if stage or s["cases"]["total"] or s["stage"] in ("SWE4", "SWE5", "SWE6")],
+            "targets": [{"id": r["id"], "stage": r["stage"], "title": str(r.get("title") or "")[:80], "state": {"none": "missing"}.get(r["state"], r["state"]), "tests": r["total"],
+                         **{k: r[k] for k in keys if r.get(k)}, **({"cases": ids(r)} if r["total"] else {}), **({"coverage": r["coverage"]} if r.get("coverage") else {})} for r in shown], "more": more}
+
+
 def alm_plan_digest(j: dict, only: str = "") -> dict:
     """일정(MAN.3): 지표, 상태별 수, 늦은 일, 마일스톤. only: late(늦은 것) · open(끝나지 않은 것, 기본) · milestones · all."""
     tasks = [t for t in j.get("tasks") or [] if not t.get("summary")]
@@ -1481,9 +1500,14 @@ def alm_record_digest(j: dict) -> dict:
 
 # ---------------------------------------------------------------- AI 비서: 서버로 도는 다른 앱에 묻고 시키는 길 (/asst/<앱>/…)
 # 정해 둔 경로 · 명령만 넘김. 바꾸는 것(POST · GitStudio 의 True)은 화면에서 사용자가 승인한 뒤에 비서가 부름.
+# query: 넘길 물음 (나머지는 버림) · alm: ECU ALM 의 로그인과 비서가 읽는 프로젝트로 ECU ALM 에 닿는 경로 · slow: 오래 걸리는 경로의 기다리는 시간(초)
 ASST_APPS = {
-    "tas": {"name": "TestAutoStudio", "GET": {"/api/status", "/api/device_status", "/api/results", "/api/accumulated", "/api/history", "/api/specs"},
-            "POST": {"/api/run", "/api/stop"}},
+    "tas": {"name": "TestAutoStudio", "GET": {"/api/status", "/api/device_status", "/api/results", "/api/accumulated", "/api/history", "/api/specs", "/api/ecualm/cases", "/api/ecualm/runs", "/api/ecualm/run"},
+            "POST": {"/api/run", "/api/stop", "/api/ecualm/pull", "/api/ecualm/spec", "/api/ecualm/send"},
+            "query": ("run",), "alm": "/api/ecualm/", "slow": {"/api/ecualm/cases": 180, "/api/ecualm/pull": 180, "/api/ecualm/spec": 180, "/api/ecualm/send": 180}},
+    "utit": {"name": "UT/IT Studio", "GET": {"/api/assist/state", "/api/assist/unit"},
+             "POST": {"/api/assist/targets", "/api/assist/pull", "/api/assist/run", "/api/assist/outgoing", "/api/assist/send"},
+             "query": ("name", "level"), "alm": "/api/assist/", "slow": {"/api/assist/run": 900, "/api/assist/state": 180, "/api/assist/pull": 180, "/api/assist/targets": 180, "/api/assist/outgoing": 300, "/api/assist/send": 300}},
     "meet": {"name": "회의", "GET": {"/api/me", "/api/meetings"}, "POST": {"/api/meetings"}},
 }
 MEET_ONE = re.compile(r"^/api/meetings/[\w-]{6,40}(/record\.md)?$")
@@ -3432,6 +3456,10 @@ class Handler(SimpleHTTPRequestHandler):
             if (g("stage") and not PROJECT_RE.match(g("stage"))) or (g("rule") and not PROJECT_RE.match(g("rule"))):
                 return self._json({"error": "단계 · 규칙 이름 형식이 아닙니다"}, 400)
             return self._alm_digest("/api/trace", cookie, project, lambda j: alm_trace_digest(j, g("stage"), g("rule")), timeout=120)
+        if path == "/alm/tests":     # AI 비서: 시험 현황 — 대상마다 합격 · 불합격 · 미실행 · 값 대기 · 시험 없음
+            if (g("stage") and not TEST_STAGE_RE.match(g("stage"))) or (g("only") and g("only") not in TEST_ONLY):
+                return self._json({"error": "단계 · 고르기의 형식이 아닙니다"}, 400)
+            return self._alm_digest("/api/tests/standing" + (f"?stage={g('stage')}" if g("stage") else ""), cookie, project, lambda j: alm_tests_digest(j, g("stage"), g("only")), timeout=120, old=True)
         if path == "/alm/audit":     # AI 비서: 감사 경고 — 규칙마다 건수와 고른 것
             if any(g(k) and not PROJECT_RE.match(g(k)) for k in ("sev", "item")) or (g("rule") and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", g("rule"))):
                 return self._json({"error": "정도 · 규칙 · 항목 ID 형식이 아닙니다"}, 400)
@@ -3543,12 +3571,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": alm_error(code, out)}, code)
         return self._raw(200, out)
 
-    def _alm_digest(self, upstream: str, cookie: str, project: str, digest, timeout: float = 60):
+    def _alm_digest(self, upstream: str, cookie: str, project: str, digest, timeout: float = 60, old: bool = False):
         """ECU ALM 에서 읽어 비서가 볼 만큼만 추려서 줌. 읽기만."""
         try:
             code, out = alm_call(self._alm_base(), "GET", upstream, cookie, project, timeout=timeout)
         except Exception as e:  # noqa: BLE001
             return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+        if code == 404 and old:
+            return self._json({"error": ALM_OLD}, 404)
         if code != 200:
             return self._json({"error": alm_error(code, out)}, code)
         try:
@@ -3557,8 +3587,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": f"ECU ALM 의 답을 읽지 못했습니다 ({type(e).__name__}). ECU ALM 을 업데이트하세요."}, 502)
 
     def _asst_app(self, method: str, path: str, query: str):
-        """AI 비서가 TestAutoStudio · 회의 · GitStudio 서버에 묻고 시키는 길 (/asst/<앱>/…). 웹 데스크톱 화면에서 온, 정해 둔 경로만 넘김.
-        바꾸는 요청은 웹 데스크톱에 로그인한 사람만. 회의는 그 앱의 로그인(mtg_session)으로 그 사람의 회의만 보임."""
+        """AI 비서가 UT/IT Studio · TestAutoStudio · 회의 · GitStudio 서버에 묻고 시키는 길 (/asst/<앱>/…). 웹 데스크톱 화면에서 온, 정해 둔 경로만 넘김.
+        바꾸는 요청은 웹 데스크톱에 로그인한 사람만. 회의는 그 앱의 로그인(mtg_session)으로 그 사람의 회의만 보임.
+        시험 툴이 ECU ALM 에 닿는 경로에는 ECU ALM 의 로그인만, 비서가 읽는 프로젝트(?project=)로 바꾸어 넘김."""
         if not self._same_site() or self.headers.get("X-Web-Desktop") != "1":
             return self._json({"error": "웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
         kind, _, rest = path[len("/asst/"):].partition("/")
@@ -3576,17 +3607,25 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "없는 경로입니다"}, 404)
         if method == "POST" and self._login_needed():
             return self._need_login()
-        mgr = self.tas if kind == "tas" else self.meet
-        if not mgr.port_open() or (kind == "tas" and not mgr.running_app()):
+        q = {k: v[0] for k, v in parse_qs(query).items()}
+        project = q.get("project", "")
+        if project and not PROJECT_RE.match(project):
+            return self._json({"error": "프로젝트 이름 형식이 아닙니다"}, 400)
+        mgr = getattr(self, kind)
+        if not mgr.port_open() or (kind != "meet" and not mgr.running_app()):
             return self._json({"error": f"{spec['name']} 서버가 꺼져 있습니다. 그 창을 먼저 여세요.", "off": True}, 503)
         headers = {"Accept": "application/json"}
         if kind == "meet":
             headers["Cookie"] = meet_cookie(self.headers.get("Cookie", ""))
+        elif api.startswith(spec["alm"]):
+            own = [c for c in alm_cookie(self.headers.get("Cookie", "")).split("; ") if c and not (project and c.startswith("ecualm_proj="))]
+            headers["Cookie"] = "; ".join(own + ([f"ecualm_proj={quote(project)}"] if project else []))
         if body is not None:
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(f"http://127.0.0.1:{mgr.port}{api}", data=body, headers=headers, method=method)
+        ask = urlencode({k: q[k][:200] for k in spec.get("query", ()) if q.get(k)})
+        req = urllib.request.Request(f"http://127.0.0.1:{mgr.port}{api}{'?' + ask if ask else ''}", data=body, headers=headers, method=method)
         try:
-            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as r:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=spec.get("slow", {}).get(api, 60)) as r:
                 out = r.read(4 * 1024 * 1024)
         except urllib.error.HTTPError as e:
             try:
@@ -3596,11 +3635,24 @@ class Handler(SimpleHTTPRequestHandler):
             msg = (j.get("error") or j.get("message") or f"오류 {e.code}") if isinstance(j, dict) else f"오류 {e.code}"
             if kind == "meet" and e.code == 401:
                 msg = "회의 앱에 로그인하지 않았습니다. 회의 창에서 로그인하세요."
+            if kind == "utit" and e.code == 404:
+                msg = "이 UT/IT Studio 는 AI 비서를 모르는 예전 버전입니다. Update.bat 으로 업데이트한 뒤 UT/IT Studio 를 다시 켜세요."
+            if api.startswith("/api/ecualm/") and e.code == 404:
+                msg = "이 TestAutoStudio 는 AI 비서의 이 요청을 모르는 예전 버전입니다. Update.bat 으로 업데이트한 뒤 다시 켜세요."
             return self._json({"error": msg}, e.code)
+        except TimeoutError:
+            return self._json({"error": f"{spec['name']} 의 답이 제때 오지 않았습니다. 끝났을 수도 있으니 그 창을 확인하세요."}, 504)
         except (OSError, ValueError) as e:
             return self._json({"error": f"{spec['name']} 서버에 닿지 않습니다 ({e})"}, 502)
         if api.endswith("/record.md"):
             return self._json({"text": out.decode("utf-8", "replace")})
+        if out[:200].lstrip().startswith(b"{"):         # 두 시험 툴은 못 했을 때도 200 으로 {ok: false, 이유} 를 줌
+            try:
+                j = json.loads(out)
+            except ValueError:
+                j = {}
+            if j.get("ok") is False:
+                return self._json({"error": str(j.get("error") or j.get("message") or "이유를 알리지 않고 실패했습니다")[:1500]}, 409)
         return self._raw(200, out)
 
     def _asst_git(self, op: str, body: bytes | None):

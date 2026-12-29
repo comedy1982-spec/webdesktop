@@ -461,7 +461,7 @@ class AssistantCoreTest(unittest.TestCase):
 
     def test_every_tool_can_be_read_shown_and_told(self):
         o = self.o
-        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety", "tas", "gitstudio", "meet", "voice"])
+        self.assertEqual([a[0] for a in o["agents"]], ["desktop", "alm", "aod", "aic", "diag", "dfmea", "safety", "utit", "tas", "gitstudio", "meet", "voice"])
         for name, read, view, act in o["agents"][1:7]:
             self.assertTrue(read and view and act, name)
         for name, read, view, act in o["agents"][7:]:                          # the apps asked through their servers: read at least (the window is opened by desktop.open)
