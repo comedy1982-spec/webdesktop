@@ -1,6 +1,7 @@
 """화면 밝기와 단계 색.
 - 작업 표시줄의 [화면] 단추: 밝게 · 어둡게 · 시스템 따라. hello {theme} 로 알리고, 바꾸면 준비된 툴 창에 wd.theme {theme}
 - ECU ALM · AllInOneDesign · AllInOneCode 창이 알려 준 제목과 단계 색 (alm.title · aod.title · aic.title) 을 그 창의 제목 표시줄에
+- ECU ALM 창의 첫 화면이 워크벤치면 (alm.ready {dock: 1}) 창 모서리의 [↗ 새 탭]을 숨김
 - shared/aio-stages.js: 네 툴이 함께 쓰는 단계 색의 원본. 각 저장소의 사본이 이것과 같은지 (그 폴더를 찾을 때만)
 index.html 의 코드를 Node 로 돌려 확인합니다 (Node 가 없으면 건너뜀).
 python -m unittest discover -s tests
@@ -22,14 +23,15 @@ SHARED = HERE / "shared" / "aio-stages.js"
 HARNESS = r"""
 const src = require('fs').readFileSync(process.argv[1], 'utf8');
 const a = src.indexOf('const BRIDGE_ID'), b = src.indexOf('addEventListener("message"', a);
-const out = { sent: [], titles: [], stored: {}, root: {} };
+const out = { sent: [], titles: [], stored: {}, root: {}, tabs: {} };
 const WM = { wins: new Map([[1, { pid: 1, app: 'aod' }], [2, { pid: 2, app: 'aic' }], [3, { pid: 3, app: 'alm' }], [4, { pid: 4, app: 'almwin' }]]),
              focus() {}, open() { return 9; }, setTitle(pid, t, c) { out.titles.push([pid, t, c]); } };
 const store = { get: (k, d) => (k in out.stored ? out.stored[k] : d), set: (k, v) => { out.stored[k] = v; return true; } };
 const document = { documentElement: { dataset: out.root }, getElementById: () => null };
 const code = src.slice(a, b) + `
 for (const [pid, kind, ready] of [[1, 'aod', true], [2, 'aic', true], [3, 'alm', true], [4, 'almwin', false]])
-  Bridge.frames.set(pid, { pid, kind, frame: { contentWindow: { postMessage: m => out.sent.push([kind, m]) } }, origin: 'x', ready });
+  Bridge.frames.set(pid, { pid, kind, frame: { contentWindow: { postMessage: m => out.sent.push([kind, m]) },
+    parentElement: { querySelector: q => q === '.almtab' && kind === 'alm' ? out.tabs : null } }, origin: 'x', ready });
 const steps = JSON.parse(process.argv[2]);
 return (async () => {
   for (const s of steps) {
@@ -66,6 +68,12 @@ class ThemeAndTitleTest(unittest.TestCase):
             [3, "SWE.1", ""],
             [4, "HWE.2 항목", "#991B1B"],
         ])
+
+    def test_the_workbench_has_the_corner_of_its_window(self):
+        ready = lambda pid, **m: {"handle": pid, "msg": {"wd": 1, "type": "alm.ready", "ask": 1, **m}}
+        self.assertEqual(self.run_desktop([ready(3, dock=1)])["tabs"], {"hidden": True})
+        self.assertEqual(self.run_desktop([ready(3, dock=1), ready(3)])["tabs"], {"hidden": False})      # back on the existing screen
+        self.assertEqual(self.run_desktop([ready(4, dock=1)])["tabs"], {})                               # a window that has no such link
 
     def test_theme_goes_with_hello_and_to_ready_windows_when_changed(self):
         out = self.run_desktop([{"hello": 2}, {"theme": "dark"}, {"theme": "purple"}, {"hello": 1}, {"theme": "system"}])
