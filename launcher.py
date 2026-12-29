@@ -26,6 +26,8 @@ AllInOneCode 화면의 ECU-ALM 연결은 /aic/alm/* 로 들어와 /alm/* 와 같
 
 DiagStudio(diaginfo 저장소, 전 이름 진단 임계 툴)는 /diag/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일).
   1) --diag-dir 옵션   2) 환경 변수 DIAG_DIR   3) launcher.json 의 diag_dir   4) 이 폴더 옆의 diaginfo 폴더
+EOL 스튜디오(eol-studio 저장소)는 /eol/ 에서 제공합니다 (빌드된 화면 dist/index.html 한 파일). 화면은 /alm/hwpkg · /alm/hwpkg/design 으로 ECU ALM 의 요구사항과 받아 둔 설계 결과를 읽습니다.
+  1) --eol-dir 옵션   2) 환경 변수 EOL_DIR   3) launcher.json 의 eol_dir   4) 이 폴더 옆의 eol-studio / eolstudio 폴더
 안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
   1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
   ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/import 로 한 번에 넣습니다 (예전 ECU ALM 에는 /alm/safety/save 로 하나씩).
@@ -44,11 +46,18 @@ GitStudio(git-studio 저장소)도 표준 라이브러리와 git 명령만 쓰�
 http://localhost:8770 에 켭니다. 폴더: --gitstudio-dir, 환경 변수 GITSTUDIO_DIR, launcher.json 의 gitstudio_dir,
 이 폴더 옆의 git-studio 폴더 순. ECU ALM 주소를 넘겨 주고, 로그인은 브라우저의 ECU ALM 로그인을 그대로 씁니다.
 
+MISRA C Rule Checker(misrac-rule-checker 저장소)도 받을 것이 없는 Python 서버라서, MISRA C 검사 창을 처음 열 때 런처가
+http://localhost:8795 에 켭니다. 폴더: --misra-dir, 환경 변수 MISRA_DIR, launcher.json 의 misra_dir,
+이 폴더 옆의 misrac-rule-checker · MisraCheck 폴더 순. GitHub 저장소 이름은 MisraCheck.
+
 TestAutoStudio(test-automation-studio 저장소의 TestAutoStudio 폴더)는 Flask 로 된 웹 대시보드(swts_web_server.py)라서,
 그 창을 처음 열 때 런처가 http://localhost:5000 에 켭니다 (이 PC 에서만 들어오게 127.0.0.1). 폴더: --tas-dir, 환경 변수 TAS_DIR,
 launcher.json 의 tas_dir, 이 폴더 옆의 test-automation-studio\\TestAutoStudio · TestAutoStudio 순.
   Python 은 그 폴더의 .venv → 런처의 Python (라이브러리가 이미 있으면) 순으로 쓰고, 둘 다 없으면 .venv 를 만들어
   requirements.txt 를 설치합니다. 그 포트에 이미 TestAutoStudio 가 켜져 있으면 (run_web.bat) 그것을 그대로 보여 줍니다.
+
+UT/IT Studio(sw_ut_it 저장소, SWE.4 유닛 · SWE.5 통합 시험)도 Flask 서버라서 같은 방식으로, 그 창을 처음 열 때 런처가
+http://localhost:5050 에 켭니다. 폴더: --utit-dir, 환경 변수 UTIT_DIR, launcher.json 의 utit_dir, 이 폴더 옆의 sw_ut_it 폴더 순.
 
 표준 라이브러리만 사용합니다.
 """
@@ -137,6 +146,18 @@ def find_aic_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def is_eol_dir(p: Path) -> bool:
+    return (p / "dist" / "index.html").is_file() and (p / "src" / "eolrules.js").is_file()
+
+
+def find_eol_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("EOL_DIR"), load_config().get("eol_dir")] + [str(HERE.parent / n) for n in ("eol-studio", "eolstudio")]
+    for c in candidates:
+        if c and is_eol_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
 def is_diag_dir(p: Path) -> bool:
     return (p / "dist" / "index.html").is_file() and (p / "src" / "diagcal.js").is_file()
 
@@ -204,6 +225,19 @@ def find_gitstudio_dir(cli_value: str | None) -> Path | None:
     return None
 
 
+def is_misra_dir(p: Path) -> bool:
+    return (p / "misrac_checker" / "server.py").is_file() and (p / "misrac_checker" / "web" / "index.html").is_file()
+
+
+def find_misra_dir(cli_value: str | None) -> Path | None:
+    candidates = [cli_value, os.environ.get("MISRA_DIR"), load_config().get("misra_dir")]
+    candidates += [str(HERE.parent / n) for n in ("misrac-rule-checker", "MisraCheck", "misracheck")]
+    for c in candidates:
+        if c and is_misra_dir(Path(c).expanduser()):
+            return Path(c).expanduser().resolve()
+    return None
+
+
 def tas_app_dir(p: Path) -> Path | None:
     """TestAutoStudio 앱 폴더: 그 폴더 자체이거나, 저장소(test-automation-studio) 폴더 안의 TestAutoStudio."""
     for c in (p, p / "TestAutoStudio"):
@@ -217,6 +251,19 @@ def find_tas_dir(cli_value: str | None) -> Path | None:
     candidates += [str(HERE.parent / n) for n in ("test-automation-studio", "TestAutoStudio")]
     for c in candidates:
         app = tas_app_dir(Path(c).expanduser()) if c else None
+        if app:
+            return app.resolve()
+    return None
+
+
+def utit_app_dir(p: Path) -> Path | None:
+    """UT/IT Studio(sw_ut_it 저장소) 폴더."""
+    return p if all((p / n).is_file() for n in ("app.py", "swts_integration.py", "requirements.txt")) else None
+
+
+def find_utit_dir(cli_value: str | None) -> Path | None:
+    for c in (cli_value, os.environ.get("UTIT_DIR"), load_config().get("utit_dir"), str(HERE.parent / "sw_ut_it")):
+        app = utit_app_dir(Path(c).expanduser()) if c else None
         if app:
             return app.resolve()
     return None
@@ -331,6 +378,30 @@ class DiagSite:
         return self.diag_dir / "dist" / "index.html"
 
 
+class EolSite:
+    """EOL 스튜디오(eol-studio)의 화면을 /eol/ 로 제공. 화면은 dist/index.html 한 파일이고 다른 파일은 내보내지 않음."""
+
+    def __init__(self, eol_dir: Path | None):
+        self.eol_dir = eol_dir
+
+    def status(self) -> dict:
+        ok = bool(self.eol_dir and is_eol_dir(self.eol_dir))
+        return {"found": ok, "eol_dir": str(self.eol_dir) if self.eol_dir else "", "url": "/eol/" if ok else ""}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_eol_dir(p):
+            return {"ok": False, "error": "EOL 스튜디오 폴더가 아닙니다 (dist/index.html 과 src/eolrules.js 가 있는 eol-studio 저장소 폴더를 지정하세요)."}
+        self.eol_dir = p.resolve()
+        cfg = load_config(); cfg["eol_dir"] = str(self.eol_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def file(self, url_path: str) -> Path | None:
+        if url_path not in ("/eol/", "/eol/index.html") or not self.eol_dir or not is_eol_dir(self.eol_dir):
+            return None
+        return self.eol_dir / "dist" / "index.html"
+
+
 class SafetySite:
     """안전 분석(safety-analysis)의 화면을 /safety/ 로 제공. web/ 의 정해 둔 화면만 주고 데이터 · 코드 파일은 내보내지 않음."""
 
@@ -397,7 +468,9 @@ class VoiceSite:
 MEET_LOG = HERE / "meeting.log"
 DFMEA_LOG = HERE / "swdfmea.log"
 TAS_LOG = HERE / "testautostudio.log"
+UTIT_LOG = HERE / "utitstudio.log"
 GITSTUDIO_LOG = HERE / "gitstudio.log"
+MISRA_LOG = HERE / "misrac.log"
 NODE_HINT_WIN = "winget install -e --id OpenJS.NodeJS.LTS --source winget"
 
 
@@ -950,6 +1023,128 @@ class GitStudioManager:
         return {"ok": True}
 
 
+class MisraManager:
+    """MISRA C Rule Checker(misrac-rule-checker 저장소: C 소스 폴더에서 MISRA C:2012 규칙 위반을 찾는 화면)의 서버를 켜고 끔.
+    MISRA C 검사 창을 처음 열 때 켜고, 런처를 끄면 같이 끔. 런처를 돌리는 Python 으로 켬 (받을 라이브러리도, 컴파일러도 없음).
+    포트에 지난번 런처가 남긴 서버가 있으면 — 업데이트 전 코드일 수 있으므로 — 끄고 새로 켬."""
+    def __init__(self, misra_dir: Path | None, port: int, alm_port: int = 8765):
+        self.misra_dir = misra_dir
+        self.port = port
+        self.alm_port = alm_port    # 검사 결과를 보낼 ECU ALM. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함
+        self.proc: subprocess.Popen | None = None
+        self.state = "stopped"      # stopped | starting | running | error
+        self.message = ""
+        self.lock = threading.Lock()
+
+    def port_open(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.3)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def running_app(self) -> dict | None:
+        """포트에서 답하는 것이 MISRA C 검사이면 그 /api/version, 아니면 None."""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version")
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1.5) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            return d if isinstance(d, dict) and d.get("app") == "misrac-rule-checker" else None
+        except (OSError, ValueError):
+            return None
+
+    def ours(self) -> bool:
+        return bool(self.proc and self.proc.poll() is None)
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.port_open():
+                if self.state not in ("error", "starting"):          # 켜는 중에는 일꾼이 끝낼 때까지 그대로 (남은 서버를 끄는 중일 수 있음)
+                    self.state, self.message = "running", ""
+            elif self.state == "running":
+                self.state = "stopped"
+            found = bool(self.misra_dir and is_misra_dir(self.misra_dir))
+            return {"state": self.state, "message": self.message, "found": found, "url": f"http://localhost:{self.port}/",
+                    "misra_dir": str(self.misra_dir) if self.misra_dir else "", "started_here": self.ours(), "log": tail(MISRA_LOG, 20)}
+
+    def set_dir(self, path: str) -> dict:
+        p = Path(path.strip().strip('"')).expanduser()
+        if not is_misra_dir(p):
+            return {"ok": False, "error": "MISRA C 검사 폴더가 아닙니다 (misrac_checker/server.py 가 있는 misrac-rule-checker 저장소 폴더를 지정하세요)."}
+        with self.lock:
+            self.misra_dir = p.resolve()
+            self.state, self.message = "stopped", ""
+        cfg = load_config(); cfg["misra_dir"] = str(self.misra_dir); save_config(cfg)
+        return {"ok": True, **self.status()}
+
+    def _set(self, state: str, message: str) -> None:
+        with self.lock:
+            self.state, self.message = state, message
+
+    def start(self) -> dict:
+        with self.lock:
+            if self.state == "starting":
+                return {"ok": True}
+            if self.ours() and self.port_open():
+                self.state, self.message = "running", ""
+                return {"ok": True}
+            if not (self.misra_dir and is_misra_dir(self.misra_dir)):
+                self.state, self.message = "error", "MISRA C 검사(misrac-rule-checker) 폴더를 찾을 수 없습니다. 받기(Update.bat)로 받거나 폴더 경로를 지정하세요."
+                return {"ok": False, "error": self.message}
+            self.state, self.message = "starting", "MISRA C 검사 서버를 켜는 중…"
+        threading.Thread(target=self._worker, daemon=True).start()
+        return {"ok": True}
+
+    def _free_port(self) -> str:
+        """포트를 다른 것이 쓰고 있으면: 지난번에 남은 MISRA C 검사 서버는 끄고 '' , 다른 프로그램이면 그 사정을 돌려줌."""
+        if not self.port_open():
+            return ""
+        if not self.running_app():
+            return f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --misra-port 로 다른 포트를 지정하세요."
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/shutdown", data=b"{}", headers={"X-MisraC": "1", "Content-Type": "application/json"})
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3).read()
+        except (OSError, ValueError):
+            pass
+        for _ in range(20):
+            if not self.port_open():
+                return ""
+            time.sleep(0.25)
+        return f"포트 {self.port} 에 남아 있는 MISRA C 검사 서버를 끄지 못했습니다. 작업 관리자에서 끄고 다시 켜세요."
+
+    def _worker(self) -> None:
+        try:
+            d = self.misra_dir
+            err = self._free_port()
+            if err:
+                return self._set("error", err)
+            log = open(MISRA_LOG, "w", encoding="utf-8", errors="replace")
+            log.write(f"[launcher] MISRA C 검사 폴더: {d}\n"); log.flush()
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"}
+            self.proc = subprocess.Popen([sys.executable, "-m", "misrac_checker", "serve", "--port", str(self.port), "--no-browser"], cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            log.close()                                               # 서버가 제 손잡이를 따로 가짐
+            for _ in range(40):
+                if self.port_open() and self.running_app():
+                    return self._set("running", "")
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.25)
+            self._set("error", "MISRA C 검사 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+        except Exception as e:  # noqa: BLE001
+            self._set("error", f"실행 실패: {e}")
+
+    def stop(self) -> dict:
+        with self.lock:
+            p = self.proc
+            if not (p and p.poll() is None):
+                return {"ok": False, "error": "이 런처가 켠 MISRA C 검사 서버가 아닙니다."}
+            p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        self._set("stopped", "")
+        return {"ok": True}
+
+
 # ---------------------------------------------------------------- TestAutoStudio (웹 대시보드)
 # 그 Python 에 requirements.txt 의 라이브러리가 다 있는가 (TestAutoStudio 폴더에서 실행). 이 OS 에 해당하지 않는 줄(; sys_platform == "win32")은 건너뜀
 TAS_LIBS = r"""
@@ -1002,18 +1197,37 @@ def tas_install(app: Path, py: Path, log) -> bool:
             env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
             log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
             continue
-        log.write("[launcher] 설치하지 못했습니다. TestAutoStudio 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
+        log.write(f"[launcher] 설치하지 못했습니다. {app} 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
         return False
 
 
 class TasManager:
     """TestAutoStudio 의 웹 대시보드(swts_web_server.py)를 켜고 끔. 그 창을 처음 열 때 켜고, 런처를 끄면 같이 끔.
     장비(T32 · 전원 · 릴레이)를 다루는 서버라 이 PC 에서만 들어오게 127.0.0.1 로 켬.
-    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌."""
+    그 포트에 TestAutoStudio 가 이미 켜져 있으면 (사용자가 run_web.bat 으로 켠 것) 건드리지 않고 그대로 보여 줌.
+    같은 모양의 다른 Flask 도구는 아래 이름들과 folder_of · log_path · command · running_app 만 바꿔 씀 (UtitManager)."""
+    NAME, KEY, OPT, REPO = "TestAutoStudio", "tas_dir", "--tas-port", "test-automation-studio"
+    NEEDS = "swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더"
 
-    def __init__(self, tas_dir: Path | None, port: int):
+    STDIN = None                    # PIPE 면 런처가 어떻게 끝나든 서버가 알아채고 같이 끝남
+
+    folder_of = staticmethod(tas_app_dir)
+
+    def log_path(self) -> Path:
+        return TAS_LOG
+
+    def more_env(self) -> dict:
+        """시험을 받고 결과를 보낼 ECU ALM 의 주소. 로그인은 창에 실려 가는 ECU ALM 쿠키로 그 서버가 함.
+        실행 인자가 아니라 환경 변수로 줌: 이것을 모르는 예전 버전도 그대로 켜짐."""
+        return {"ECUALM_URL": f"http://127.0.0.1:{self.alm_port}"} if self.alm_port else {}
+
+    def command(self) -> list:
+        return ["-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)]
+
+    def __init__(self, tas_dir: Path | None, port: int, alm_port: int = 0):
         self.tas_dir = tas_dir
         self.port = port
+        self.alm_port = alm_port    # 0: ECU ALM 과 주고받지 않는 도구
         self.proc: subprocess.Popen | None = None
         self.state = "stopped"      # stopped | installing | starting | running | error
         self.message = ""
@@ -1036,7 +1250,7 @@ class TasManager:
         return bool(self.proc and self.proc.poll() is None)
 
     def found(self) -> bool:
-        return bool(self.tas_dir and tas_app_dir(self.tas_dir) == self.tas_dir)
+        return bool(self.tas_dir and self.folder_of(self.tas_dir) == self.tas_dir)
 
     def status(self) -> dict:
         with self.lock:
@@ -1046,16 +1260,16 @@ class TasManager:
             elif self.state == "running":
                 self.state = "stopped"
             return {"state": self.state, "message": self.message, "found": self.found(), "url": f"http://localhost:{self.port}/",
-                    "tas_dir": str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(TAS_LOG, 20)}
+                    self.KEY: str(self.tas_dir) if self.tas_dir else "", "started_here": self.ours(), "log": tail(self.log_path(), 20)}
 
     def set_dir(self, path: str) -> dict:
-        app = tas_app_dir(Path(path.strip().strip('"')).expanduser())
+        app = self.folder_of(Path(path.strip().strip('"')).expanduser())
         if not app:
-            return {"ok": False, "error": "TestAutoStudio 폴더가 아닙니다 (swts_web_server.py 와 requirements.txt 가 있는 TestAutoStudio 폴더나 그 저장소 폴더를 지정하세요)."}
+            return {"ok": False, "error": f"{self.NAME} 폴더가 아닙니다 ({self.NEEDS}를 지정하세요)."}
         with self.lock:
             self.tas_dir = app.resolve()
             self.state, self.message = "stopped", ""
-        cfg = load_config(); cfg["tas_dir"] = str(self.tas_dir); save_config(cfg)
+        cfg = load_config(); cfg[self.KEY] = str(self.tas_dir); save_config(cfg)
         return {"ok": True, **self.status()}
 
     def _set(self, state: str, message: str) -> None:
@@ -1070,9 +1284,9 @@ class TasManager:
                 self.state, self.message = "running", ""
                 return {"ok": True}
             if not self.found():
-                self.state, self.message = "error", "TestAutoStudio 폴더를 찾을 수 없습니다. 받기(Update.bat)로 test-automation-studio 를 받거나 폴더 경로를 지정하세요."
+                self.state, self.message = "error", f"{self.NAME} 폴더를 찾을 수 없습니다. 받기(Update.bat)로 {self.REPO} 를 받거나 폴더 경로를 지정하세요."
                 return {"ok": False, "error": self.message}
-            self.state, self.message = "starting", "TestAutoStudio 서버를 켜는 중…"
+            self.state, self.message = "starting", f"{self.NAME} 서버를 켜는 중…"
         threading.Thread(target=self._worker, daemon=True).start()
         return {"ok": True}
 
@@ -1083,12 +1297,12 @@ class TasManager:
         """대시보드를 돌릴 Python: 그 폴더의 .venv → 런처의 Python → 없으면 .venv 를 만들어 설치. 못 하면 None (상태는 error)."""
         d, vpy = self.tas_dir, self.venv_python()
         if vpy.exists() and tas_libs_ok(vpy, d):
-            log.write(f"[launcher] TestAutoStudio 폴더의 .venv 사용: {vpy}\n"); log.flush()
+            log.write(f"[launcher] {self.NAME} 폴더의 .venv 사용: {vpy}\n"); log.flush()
             return vpy
         if tas_libs_ok(sys.executable, d):
             log.write(f"[launcher] 런처의 Python 에 라이브러리가 있어 그대로 사용: {sys.executable}\n"); log.flush()
             return Path(sys.executable)
-        self._set("installing", "처음 실행이라 TestAutoStudio 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
+        self._set("installing", f"처음 실행이라 {self.NAME} 의 라이브러리를 설치합니다 (몇 분 걸릴 수 있어요)…")
         if vpy.exists() and subprocess.run([str(vpy), "-c", "import sys"], capture_output=True, creationflags=NO_WINDOW).returncode != 0:
             shutil.rmtree(vpy.parent.parent, ignore_errors=True)          # Python 이 옮겨졌거나 업데이트돼 동작하지 않는 .venv
         if not vpy.exists():
@@ -1099,7 +1313,7 @@ class TasManager:
                 self._set("error", "가상환경(.venv)을 만들지 못했습니다. " + venv_hint())
                 return None
         if not tas_install(d, vpy, log) or not tas_libs_ok(vpy, d):
-            self._set("error", "TestAutoStudio 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
+            self._set("error", f"{self.NAME} 의 라이브러리를 설치하지 못했습니다. 아래 로그의 마지막 줄을 확인하세요.")
             return None
         return vpy
 
@@ -1109,17 +1323,16 @@ class TasManager:
             if self.port_open():
                 if self.running_app():                                    # 사용자가 run_web.bat 으로 켜 둔 것: 그대로 씀
                     return self._set("running", "")
-                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 --tas-port 로 다른 포트를 지정하세요.")
-            with open(TAS_LOG, "w", encoding="utf-8", errors="replace") as log:
-                log.write(f"[launcher] TestAutoStudio 폴더: {d}\n"); log.flush()
+                return self._set("error", f"포트 {self.port} 를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 {self.OPT} 로 다른 포트를 지정하세요.")
+            with open(self.log_path(), "w", encoding="utf-8", errors="replace") as log:
+                log.write(f"[launcher] {self.NAME} 폴더: {d}\n"); log.flush()
                 py = self._python(log)
             if not py:
                 return
-            self._set("starting", "TestAutoStudio 서버를 켜는 중…")
-            log = open(TAS_LOG, "a", encoding="utf-8", errors="replace")
-            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
-            self.proc = subprocess.Popen([str(py), "-u", "-c", TAS_BOOT, "--host", "127.0.0.1", "--port", str(self.port)],
-                                         cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
+            self._set("starting", f"{self.NAME} 서버를 켜는 중…")
+            log = open(self.log_path(), "a", encoding="utf-8", errors="replace")
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", **self.more_env()}
+            self.proc = subprocess.Popen([str(py), *self.command()], stdin=self.STDIN, cwd=d, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW)
             log.close()                                               # 서버가 제 손잡이를 따로 가짐
             for _ in range(180):                                      # 처음에는 pandas 등을 읽느라 오래 걸릴 수 있음
                 if self.port_open() and self.running_app():
@@ -1129,7 +1342,7 @@ class TasManager:
                 time.sleep(0.5)
             if self.proc.poll() is None:
                 self.proc.terminate()
-            self._set("error", "TestAutoStudio 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
+            self._set("error", f"{self.NAME} 서버가 켜지지 않았습니다. 아래 로그를 확인하세요.")
         except Exception as e:  # noqa: BLE001
             self._set("error", f"실행 실패: {e}")
 
@@ -1137,7 +1350,7 @@ class TasManager:
         with self.lock:
             p = self.proc
             if not (p and p.poll() is None):
-                return {"ok": False, "error": "이 런처가 켠 TestAutoStudio 서버가 아닙니다."}
+                return {"ok": False, "error": f"이 런처가 켠 {self.NAME} 서버가 아닙니다."}
             p.terminate()
         try:
             p.wait(5)
@@ -1145,6 +1358,32 @@ class TasManager:
             p.kill()
         self._set("stopped", "")
         return {"ok": True}
+
+
+class UtitManager(TasManager):
+    """UT/IT Studio(sw_ut_it 저장소의 app.py): SWE.4 유닛 · SWE.5 통합 시험. 소스 폴더를 읽고 C 를 빌드하는 서버라 이 PC 에서만."""
+    NAME, KEY, OPT, REPO = "UT/IT Studio", "utit_dir", "--utit-port", "sw_ut_it"
+    NEEDS = "app.py 와 swts_integration.py 가 있는 sw_ut_it 저장소 폴더"
+
+    STDIN = subprocess.PIPE         # 실행 창을 닫아 런처가 바로 꺼져도 옛 서버가 남지 않게 (남으면 업데이트한 뒤에도 옛 화면이 나옴)
+
+    folder_of = staticmethod(utit_app_dir)
+
+    def __init__(self, utit_dir: Path | None, port: int, alm_port: int = 8765):
+        super().__init__(utit_dir, port, alm_port)
+
+    def log_path(self) -> Path:
+        return UTIT_LOG
+
+    def command(self) -> list:
+        return ["-u", "app.py", "--host", "127.0.0.1", "--port", str(self.port), "--with-parent"]
+
+    def running_app(self) -> bool:
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/api/ping", timeout=5) as r:
+                return json.loads(r.read(4096)).get("app") == "ut-it-studio"
+        except (OSError, ValueError, AttributeError):
+            return False
 
 
 # ---------------------------------------------------------------- AI 비서: ECU ALM 의 일정 · 추적성 · 감사 · 기록을 읽을 만큼만 추림
@@ -1939,9 +2178,19 @@ def llm_error_text(body: str) -> str:
     return " ".join(re.sub(r"<(style|script)\b.*?</\1>|<[^>]*>", " ", body, flags=re.S | re.I).split())[:300]
 
 
-def llm_chat(data: dict, timeout: float = 180) -> dict:
+# 프롬프트 캐시 (Claude API): 긴 지침과 앞선 대화에 표시(cache_control)를 붙이면, 서버가 거기까지를 5분 동안 기억해 두고
+# 다음 호출에서는 다시 읽지 않습니다 (읽는 값은 보통 입력의 5~10%, 처음 올릴 때만 1.25배). AI 비서는 한 요청에 같은 지침을
+# 여러 번(단계마다) 보내므로 그만큼 싸지고 빨라집니다. OpenAI 호환 서버는 앞부분이 같으면 스스로 캐시하므로 붙일 것이 없습니다.
+CACHE_MIN = 2000                    # 이보다 짧은 지침에는 붙이지 않음 (캐시에 올라가는 최소 길이에 못 미침)
+NO_CACHE: set[str] = set()          # cache_control 을 받지 않는 서버 (base_url). 한 번 거절하면 이 실행 동안 붙이지 않음
+NO_STREAM: set[str] = set()         # stream 이 되지 않는 서버. 이 실행 동안 한꺼번에 받음
+STREAM_FAILS: dict[str, int] = {}   # 스트림으로는 못 받고 한꺼번에는 받은 횟수 (두 번이면 NO_STREAM. 거절이라고 분명히 말하면 바로)
+_CACHE_REFUSED = re.compile(r"cache|extra|unknown|unexpected|unrecogni|not permitted|additional propert", re.I)
+
+
+def llm_prepare(data: dict):
+    """요청에서 (설정, 지침, 대화, 답 길이 한도) 를 꺼냄. 보낼 수 없으면 화면에 줄 오류 dict."""
     s = llm_settings()
-    system = str(data.get("system") or "")
     turns = chat_messages(data)
     if isinstance(turns, str):
         return {"ok": False, "error": turns}
@@ -1949,34 +2198,72 @@ def llm_chat(data: dict, timeout: float = 180) -> dict:
         max_tokens = max(1, min(8000, int(data.get("max_tokens") or 2000)))
     except (TypeError, ValueError):
         max_tokens = 2000
+    if s["provider"] == "anthropic" and not s["api_key"]:
+        return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    if s["provider"] != "anthropic" and not s["model"]:
+        return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
+    return s, str(data.get("system") or ""), turns, max_tokens
+
+
+def llm_cached(s: dict, system: str) -> bool:
+    return s["provider"] == "anthropic" and len(system) >= CACHE_MIN and s["base_url"] not in NO_CACHE
+
+
+def llm_request(s: dict, system: str, turns: list[dict], max_tokens: int, stream: bool = False, cache: bool = True) -> tuple[str, dict, dict]:
+    """LLM 서버에 보낼 (주소, 헤더, 본문)."""
     headers = {"content-type": "application/json"}
     if s["provider"] == "anthropic":
-        if not s["api_key"]:
-            return {"ok": False, "error": "Claude API 키가 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/v1/messages"
         headers.update({"x-api-key": s["api_key"], "anthropic-version": ANTHROPIC_VERSION})
-        body = {"model": s["model"], "max_tokens": max_tokens, "messages": provider_turns(turns, "anthropic")}
-        if system:
+        msgs = provider_turns(turns, "anthropic")
+        body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
+        if system and cache and llm_cached(s, system):
+            mark = {"cache_control": {"type": "ephemeral"}}
+            body["system"] = [{"type": "text", "text": system, **mark}]           # 표시 1: 지침 (단계마다 · 요청마다 같음)
+            # 말은 모두 글 블록으로: 표시가 붙었던 말이 다음 단계에서 다른 꼴로 가면 앞부분이 달라 보일 수 있음
+            msgs = [{"role": m["role"], "content": m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]} for m in msgs]
+            last = msgs[-1]["content"]
+            if last[-1].get("type") == "text" and last[-1].get("text", "").strip():
+                msgs[-1]["content"] = last[:-1] + [{**last[-1], **mark}]          # 표시 2: 대화의 끝 (다음 단계가 여기까지를 캐시에서 읽음)
+            body["messages"] = msgs
+        elif system:
             body["system"] = system
     else:
-        if not s["model"]:
-            return {"ok": False, "error": "모델 이름이 없습니다. 'AI 연결' 탭에서 입력하세요."}
         url = s["base_url"] + "/chat/completions"
         if s["api_key"]:
             headers["Authorization"] = "Bearer " + s["api_key"]
         msgs = ([{"role": "system", "content": system}] if system else []) + provider_turns(turns, "openai")
         body = {"model": s["model"], "max_tokens": max_tokens, "messages": msgs}
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            out = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
-        # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
-        return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
-                "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
-    except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
-        return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+    if stream:
+        body["stream"] = True
+    return url, headers, body
+
+
+def _num(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def llm_usage(provider: str, u) -> dict | None:
+    """서버가 알려 준 토큰 수를 한 꼴로: in(캐시에 없어 새로 읽은 입력) · out · cache_read(캐시에서 읽음) · cache_write(캐시에 올림)."""
+    if not isinstance(u, dict):
+        return None
+    if provider == "anthropic":
+        return {"in": _num(u.get("input_tokens")), "out": _num(u.get("output_tokens")),
+                "cache_read": _num(u.get("cache_read_input_tokens")), "cache_write": _num(u.get("cache_creation_input_tokens"))}
+    d = u.get("prompt_tokens_details")
+    hit = _num(d.get("cached_tokens")) if isinstance(d, dict) else 0
+    return {"in": max(0, _num(u.get("prompt_tokens")) - hit), "out": _num(u.get("completion_tokens")), "cache_read": hit, "cache_write": 0}
+
+
+def llm_http_error(e: urllib.error.HTTPError, detail: str | None = None) -> dict:
+    detail = llm_error_text(e.read(20000).decode("utf-8", "replace")) if detail is None else detail
+    # busy: 잠시 뒤 다시 보내면 될 만한 오류. 다시 보내는 일은 화면이 함 (기다리는 것을 보여 주고, 중지할 수 있게)
+    return {"ok": False, "error": f"LLM 서버 오류 {e.code}: {detail}", "status": e.code,
+            "busy": e.code in LLM_BUSY, "retry_after": retry_after(e.headers.get("Retry-After"))}
+
+
+def llm_answer(s: dict, out: dict) -> dict:
+    """한꺼번에 받은 답(JSON)에서 글 · 잘렸는지 · 토큰 수."""
     try:
         if s["provider"] == "anthropic":
             text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
@@ -1986,9 +2273,194 @@ def llm_chat(data: dict, timeout: float = 180) -> dict:
             cut = out["choices"][0].get("finish_reason") == "length"
     except (KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "error": "LLM 응답 형식을 해석하지 못했습니다."}
+    return llm_done(s, text, cut, llm_usage(s["provider"], out.get("usage")))
+
+
+def llm_done(s: dict, text: str, cut: bool, usage: dict | None) -> dict:
     if not text:
         return {"ok": False, "error": "LLM 이 빈 응답을 보냈습니다.", "empty": True}
-    return {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+    out = {"ok": True, "text": text, "model": s["model"], "cut": cut}      # cut: max_tokens 에 닿아 답이 끝까지 오지 않음
+    if usage:
+        out["usage"] = usage
+    return out
+
+
+def llm_chat(data: dict, timeout: float = 180) -> dict:
+    """한꺼번에 받기. 답: {ok, text, model, cut, usage?} 또는 {ok: False, error, busy?, retry_after?, status?}"""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, cache=cache)
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):      # 캐시 표시를 모르는 서버: 빼고 다시 보냄
+                NO_CACHE.add(s["base_url"])
+                continue
+            return llm_http_error(e, detail)
+        except Exception as e:  # noqa: BLE001 - 연결 실패 사유를 그대로 화면에 보여 줌
+            return {"ok": False, "error": f"LLM 서버에 연결할 수 없습니다: {e}"}
+        return llm_answer(s, out)
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+class StreamStopped(Exception):
+    """받는 쪽(브라우저)이 끊음: LLM 서버에서 더 받지 않음."""
+
+
+def sse_events(r):
+    """SSE 응답에서 data 를 하나씩 (JSON 으로 읽은 것). "[DONE]" 과 읽지 못한 줄은 건너뜀."""
+    buf: list[str] = []
+    for raw in r:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line.startswith("data:"):
+            buf.append(line[5:].lstrip(" "))
+            continue
+        if line or not buf:
+            continue                                  # event: · id: · 주석(:) 줄은 쓰지 않음
+        data, buf = "\n".join(buf), []
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            continue
+        try:
+            j = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(j, dict):
+            yield j
+    if buf:                                           # 빈 줄 없이 끝난 마지막 것
+        data = "\n".join(buf)
+        if data.strip() == "[DONE]":
+            yield {"[DONE]": True}
+            return
+        try:
+            j = json.loads(data)
+            if isinstance(j, dict):
+                yield j
+        except ValueError:
+            pass
+
+
+def llm_stream(data: dict, emit, timeout: float = 180) -> dict:
+    """만들어지는 대로 받기: 글 조각마다 emit(조각) 을 부르고, 끝나면 llm_chat 과 같은 답을 돌려줌.
+    emit 이 StreamStopped 를 던지면(받는 쪽이 끊음) 바로 그만 받음.
+    스트림으로 받지 못하면(서버나 사이의 프록시가 모름) 한꺼번에 받아 한 조각으로 넘기고, 그런 서버는 다음부터 묻지 않음.
+    글이 오다가 끊기면 busy 로 알림 (화면이 받던 글을 지우고 다시 보냄)."""
+    ready = llm_prepare(data)
+    if isinstance(ready, dict):
+        return ready
+    s, system, turns, max_tokens = ready
+    base = s["base_url"]
+    if base in NO_STREAM:
+        return llm_whole(data, emit, timeout)
+    sent = [0]
+
+    def out(text: str) -> None:
+        sent[0] += 1
+        emit(text)
+
+    def whole(refused: bool) -> dict:
+        res = llm_whole(data, emit, timeout)
+        if res.get("ok"):
+            STREAM_FAILS[base] = STREAM_FAILS.get(base, 0) + 1
+            if refused or STREAM_FAILS[base] >= 2:
+                NO_STREAM.add(base)
+        return res
+
+    for cache in (True, False):
+        cached = cache and llm_cached(s, system)
+        url, headers, body = llm_request(s, system, turns, max_tokens, stream=True, cache=cache)
+        headers["accept"] = "text/event-stream"
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                if "event-stream" not in (r.headers.get("Content-Type") or "").lower():      # stream 을 무시하고 한꺼번에 답한 서버
+                    res = llm_answer(s, json.loads(r.read().decode("utf-8")))
+                    if res.get("ok"):
+                        emit(res["text"])
+                    return res
+                return llm_read_stream(s, r, out)
+        except urllib.error.HTTPError as e:
+            detail = llm_error_text(e.read(20000).decode("utf-8", "replace"))
+            if cached and e.code == 400 and _CACHE_REFUSED.search(detail):
+                NO_CACHE.add(base)
+                continue
+            if e.code in LLM_BUSY or e.code in (401, 403):                # 바쁨 · 키 문제는 한꺼번에 받아도 같음
+                return llm_http_error(e, detail)
+            res = whole(bool(re.search(r"stream", detail, re.I)))
+            return res if res.get("ok") else llm_http_error(e, detail)
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+        except Exception as e:  # noqa: BLE001 - 연결 실패 · 도중에 끊김 · 읽지 못한 답
+            if sent[0]:
+                return {"ok": False, "busy": True, "error": f"AI 의 답을 받다가 끊겼습니다: {e}"}
+            try:
+                return whole(False)
+            except StreamStopped:
+                return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return {"ok": False, "error": "LLM 서버에 보내지 못했습니다."}
+
+
+def llm_whole(data: dict, emit, timeout: float) -> dict:
+    res = llm_chat(data, timeout)
+    if res.get("ok"):
+        try:
+            emit(res["text"])
+        except StreamStopped:
+            return {"ok": False, "error": "중지했습니다.", "stopped": True}
+    return res
+
+
+def llm_read_stream(s: dict, r, emit) -> dict:
+    """SSE 를 끝까지 읽음. Claude: content_block_delta 의 text_delta · message_start/message_delta 의 usage 와 stop_reason · error.
+    OpenAI 호환: choices[0].delta.content · finish_reason · (있으면) usage.
+    끝났다는 표시(message_stop · stop_reason · finish_reason · [DONE]) 없이 끊기면 다 받은 것이 아님 (busy 로 알림)."""
+    parts: list[str] = []
+    cut, raw, ended = False, {}, False
+    for ev in sse_events(r):
+        if s["provider"] == "anthropic":
+            t = ev.get("type")
+            if t == "content_block_delta":
+                d = ev.get("delta") or {}
+                if d.get("type") == "text_delta" and d.get("text"):
+                    parts.append(d["text"])
+                    emit(d["text"])
+            elif t == "message_start":
+                raw.update((ev.get("message") or {}).get("usage") or {})
+            elif t == "message_delta":
+                raw.update(ev.get("usage") or {})
+                stop = (ev.get("delta") or {}).get("stop_reason")
+                cut, ended = cut or stop == "max_tokens", ended or bool(stop)
+            elif t == "message_stop":
+                ended = True
+            elif t == "error":
+                e = ev.get("error") or {}
+                kind = str(e.get("type") or "")
+                return {"ok": False, "error": f"LLM 서버 오류: {' '.join(str(e.get('message') or kind or '알 수 없는 오류').split())[:300]}",
+                        "busy": kind in ("overloaded_error", "rate_limit_error", "api_error", "timeout_error")}
+        else:
+            if ev.get("[DONE]"):
+                ended = True
+                continue
+            if isinstance(ev.get("error"), (dict, str)):
+                return {"ok": False, "error": f"LLM 서버 오류: {llm_error_text(json.dumps(ev))}"}
+            if isinstance(ev.get("usage"), dict):
+                raw = ev["usage"]
+            for c in (ev.get("choices") or [])[:1]:
+                text = (c.get("delta") or {}).get("content")
+                if isinstance(text, str) and text:
+                    parts.append(text)
+                    emit(text)
+                cut, ended = cut or c.get("finish_reason") == "length", ended or bool(c.get("finish_reason"))
+    if not ended:
+        return {"ok": False, "busy": True, "error": "AI 의 답이 도중에 끊겼습니다."}
+    return llm_done(s, "".join(parts), cut, llm_usage(s["provider"], raw) if raw else None)
 
 
 class LlmCheck:
@@ -2615,12 +3087,15 @@ class Handler(SimpleHTTPRequestHandler):
     aod: AodSite
     aic: AicSite
     diag: DiagSite
+    eol: EolSite
     safety: SafetySite
     voice: VoiceSite
     meet: MeetManager
     dfmea: DfmeaManager
     tas: TasManager
+    utit: UtitManager
     gitstudio: GitStudioManager
+    misra: MisraManager
     allowed_origins: set[str]
     allowed_hosts: set[str]
 
@@ -2732,6 +3207,28 @@ class Handler(SimpleHTTPRequestHandler):
     def _need_login(self):
         return self._json({"error": "웹 데스크톱에 로그인하세요", "login": True}, 401)
 
+    def _llm_stream(self, data: dict):
+        """AI 의 답을 만들어지는 대로 넘김. 한 줄에 JSON 하나: {"d": 글 조각} … 마지막 줄은 llm_chat 과 같은 답({ok, text, …}).
+        받는 쪽(화면)이 끊으면 LLM 서버에서도 그만 받음 (중지하면 그 뒤의 글 값을 내지 않게)."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def line(obj: dict) -> None:
+            try:
+                self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n")
+                self.wfile.flush()
+            except OSError as e:                      # 끊긴 연결에 씀
+                raise StreamStopped() from e
+        out = llm_stream(data, lambda text: line({"d": text}))
+        try:
+            line(out)
+        except StreamStopped:
+            pass
+
     def _llm_shared(self, method: str, path: str):
         """ECU ALM 이 부르는 길 (share_forward). 브라우저가 부르는 길이 아니라서 쿠키 · Origin 이 아니라 토큰으로 확인함:
         이 컴퓨터에서 왔고, 브라우저가 붙이는 Origin · Sec-Fetch-Site 가 없고, 토큰이 맞아야 함."""
@@ -2788,6 +3285,15 @@ class Handler(SimpleHTTPRequestHandler):
             sub = "/api/hwpkg" + ("?blocks=" + quote(",".join(blocks)) if blocks else "")
             try:
                 code, body = alm_call(self._alm_base(), "GET", sub, cookie, project)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
+            if code != 200:
+                return self._json({"error": alm_error(code, body)}, code)
+            return self._raw(200, body)
+        if path == "/alm/hwpkg/design":
+            # EOL 스튜디오: ECU-ALM 이 받아 둔 마지막 설계 결과 (부품 · 넷 · 레일 · 시험점, 파일 내용은 없음). 읽기만
+            try:
+                code, body = alm_call(self._alm_base(), "GET", "/api/hwpkg/design", cookie, project)
             except Exception as e:  # noqa: BLE001
                 return self._json({"error": f"ECU-ALM 서버에 닿지 않습니다 ({e})"}, 502)
             if code != 200:
@@ -3211,7 +3717,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/alm/agent/"):
             return self._alm_agent_post(path, query)
         # DiagStudio 결과(ecualm-diag/1)는 웹 데스크톱의 AI 비서가 승인을 받은 뒤 보냄 (X-Web-Desktop)
-        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
+        # /alm/hwpkg/check: 보내기 전에 ECU-ALM 에서 고친 부품 번호와 설계가 다른 블록 (아무것도 쓰지 않음)
+        routes = {"/alm/hwpkg/import": ("X-AOD-ALM", "/api/hwpkg/import"), "/alm/hwpkg/check": ("X-AOD-ALM", "/api/hwpkg/check"), "/alm/swpkg/import": ("X-AIC-ALM", "/api/swpkg/import"),
                   "/alm/diag/import": ("X-Web-Desktop", "/api/diag/import")}
         if path not in routes:
             return self._json({"error": "없는 ECU-ALM 경로입니다"}, 404)
@@ -3359,6 +3866,13 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self._json({"error": "DiagStudio를 찾지 못했습니다. 받기(Update.bat)로 diaginfo 를 받거나 폴더를 지정하세요."}, 404)
             return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
+        if path == "/eol":
+            self.send_response(301); self.send_header("Location", "/eol/"); self.end_headers(); return None
+        if path.startswith("/eol/"):
+            f = self.eol.file(path)
+            if not f:
+                return self._json({"error": "EOL 스튜디오를 찾지 못했습니다. 받기(Update.bat)로 eol-studio 를 받거나 폴더를 지정하세요."}, 404)
+            return self._raw(200, f.read_bytes(), "text/html; charset=utf-8")
         if path == "/safety":
             self.send_response(301); self.send_header("Location", "/safety/"); self.end_headers(); return None
         if path.startswith("/safety/"):
@@ -3388,6 +3902,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.status())
         if path == "/api/diag/status":
             return self._json(self.diag.status())
+        if path == "/api/eol/status":
+            return self._json(self.eol.status())
         if path == "/api/safety/status":
             return self._json(self.safety.status())
         if path == "/api/voice/status":
@@ -3398,8 +3914,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.dfmea.status())
         if path == "/api/tas/status":
             return self._json(self.tas.status())
+        if path == "/api/utit/status":
+            return self._json(self.utit.status())
         if path == "/api/gitstudio/status":
             return self._json(self.gitstudio.status())
+        if path == "/api/misra/status":
+            return self._json(self.misra.status())
         if path == "/api/alm/status":
             return self._json(self.alm.status())
         if path == "/api/auth/state":
@@ -3487,6 +4007,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.aic.set_dir(str(data.get("aic_dir", ""))))
         if path == "/api/diag/config":
             return self._json(self.diag.set_dir(str(data.get("diag_dir", ""))))
+        if path == "/api/eol/config":
+            return self._json(self.eol.set_dir(str(data.get("eol_dir", ""))))
         if path == "/api/safety/config":
             return self._json(self.safety.set_dir(str(data.get("safety_dir", ""))))
         if path == "/api/voice/config":
@@ -3509,16 +4031,28 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.tas.stop())
         if path == "/api/tas/config":
             return self._json(self.tas.set_dir(str(data.get("tas_dir", ""))))
+        if path == "/api/utit/start":
+            return self._json(self.utit.start())
+        if path == "/api/utit/stop":
+            return self._json(self.utit.stop())
+        if path == "/api/utit/config":
+            return self._json(self.utit.set_dir(str(data.get("utit_dir", ""))))
         if path == "/api/gitstudio/start":
             return self._json(self.gitstudio.start())
         if path == "/api/gitstudio/stop":
             return self._json(self.gitstudio.stop())
         if path == "/api/gitstudio/config":
             return self._json(self.gitstudio.set_dir(str(data.get("gitstudio_dir", ""))))
+        if path == "/api/misra/start":
+            return self._json(self.misra.start())
+        if path == "/api/misra/stop":
+            return self._json(self.misra.stop())
+        if path == "/api/misra/config":
+            return self._json(self.misra.set_dir(str(data.get("misra_dir", ""))))
         if path == "/api/llm/config":
             return self._json(llm_set_config(data))
         if path == "/api/llm/chat":
-            return self._json(llm_chat(data))
+            return self._llm_stream(data) if data.get("stream") is True else self._json(llm_chat(data))
         if path == "/api/llm/check":                 # 켜자마자(로그인 전에) 부름: 정해 둔 말만 보내고 KEEP 초에 한 번이라 로그인을 요구하지 않음
             return self._json(LLM_CHECK.run(data.get("force") is True))
         if path == "/api/assistant/log":
@@ -3544,6 +4078,7 @@ def main() -> None:
     ap.add_argument("--aod-dir", help="AllInOneDesign(pcb-viewer) 저장소 폴더")
     ap.add_argument("--aic-dir", help="AllInOneCode(allinonecode) 저장소 폴더")
     ap.add_argument("--diag-dir", help="DiagStudio(diaginfo) 저장소 폴더")
+    ap.add_argument("--eol-dir", help="EOL 스튜디오(eol-studio) 저장소 폴더")
     ap.add_argument("--safety-dir", help="안전 분석(safety-analysis) 저장소 폴더")
     ap.add_argument("--voice-dir", help="음성 기록(voice-history) 저장소 폴더")
     ap.add_argument("--meet-dir", help="회의(meeting-app) 저장소 폴더")
@@ -3552,8 +4087,12 @@ def main() -> None:
     ap.add_argument("--dfmea-port", type=int, default=8790, help="SW DFMEA 서버 포트 (기본 8790)")
     ap.add_argument("--tas-dir", help="TestAutoStudio 폴더 (swts_web_server.py 가 있는 폴더나 test-automation-studio 저장소 폴더)")
     ap.add_argument("--tas-port", type=int, default=5000, help="TestAutoStudio 웹 대시보드 포트 (기본 5000)")
+    ap.add_argument("--utit-dir", help="UT/IT Studio(sw_ut_it) 저장소 폴더")
+    ap.add_argument("--utit-port", type=int, default=5050, help="UT/IT Studio 서버 포트 (기본 5050)")
     ap.add_argument("--gitstudio-dir", help="GitStudio(git-studio) 저장소 폴더")
     ap.add_argument("--gitstudio-port", type=int, default=8770, help="GitStudio 서버 포트 (기본 8770)")
+    ap.add_argument("--misra-dir", help="MISRA C Rule Checker(misrac-rule-checker) 저장소 폴더")
+    ap.add_argument("--misra-port", type=int, default=8795, help="MISRA C 검사 서버 포트 (기본 8795)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-vendor", action="store_true", help="브라우저 라이브러리를 vendor/ 에 받지 않음 (CDN 만 사용)")
     args = ap.parse_args()
@@ -3566,16 +4105,21 @@ def main() -> None:
     Handler.aod = AodSite(find_aod_dir(args.aod_dir))
     Handler.aic = AicSite(find_aic_dir(args.aic_dir))
     Handler.diag = DiagSite(find_diag_dir(args.diag_dir))
+    Handler.eol = EolSite(find_eol_dir(args.eol_dir))
     Handler.safety = SafetySite(find_safety_dir(args.safety_dir))
     Handler.voice = VoiceSite(find_voice_dir(args.voice_dir))
     meet = Handler.meet = MeetManager(find_meet_dir(args.meet_dir), args.meet_port, args.port)
     atexit.register(lambda: meet.proc and meet.proc.poll() is None and meet.proc.terminate())
     dfmea = Handler.dfmea = DfmeaManager(find_dfmea_dir(args.dfmea_dir), args.dfmea_port, args.alm_port)
     atexit.register(lambda: dfmea.proc and dfmea.proc.poll() is None and dfmea.proc.terminate())
-    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port)
+    tas = Handler.tas = TasManager(find_tas_dir(args.tas_dir), args.tas_port, args.alm_port)
     atexit.register(lambda: tas.proc and tas.proc.poll() is None and tas.proc.terminate())
+    utit = Handler.utit = UtitManager(find_utit_dir(args.utit_dir), args.utit_port, args.alm_port)
+    atexit.register(lambda: utit.proc and utit.proc.poll() is None and utit.proc.terminate())
     gitstudio = Handler.gitstudio = GitStudioManager(find_gitstudio_dir(args.gitstudio_dir), args.gitstudio_port, args.alm_port)
     atexit.register(lambda: gitstudio.proc and gitstudio.proc.poll() is None and gitstudio.proc.terminate())
+    misra = Handler.misra = MisraManager(find_misra_dir(args.misra_dir), args.misra_port, args.alm_port)
+    atexit.register(lambda: misra.proc and misra.proc.poll() is None and misra.proc.terminate())
     Handler.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
     Handler.allowed_hosts = {f"localhost:{args.port}", f"127.0.0.1:{args.port}"}
     try:
@@ -3589,12 +4133,15 @@ def main() -> None:
     print(f"AllInOneDesign 폴더: {Handler.aod.aod_dir or '찾지 못함 - 웹 데스크톱의 AllInOne 창에서 지정하세요'}")
     print(f"AllInOneCode 폴더: {Handler.aic.aic_dir or '찾지 못함 - 웹 데스크톱의 AllInOneCode 창에서 지정하세요'}")
     print(f"DiagStudio 폴더: {Handler.diag.diag_dir or '찾지 못함 (diaginfo)'}")
+    print(f"EOL 스튜디오 폴더: {Handler.eol.eol_dir or '찾지 못함 (eol-studio)'}")
     print(f"안전 분석 폴더: {Handler.safety.safety_dir or '찾지 못함 (safety-analysis)'}")
     print(f"음성 기록 폴더: {Handler.voice.voice_dir or '찾지 못함 (voice-history)'}")
     print(f"회의 앱 폴더: {meet.meet_dir or '찾지 못함 (meeting-app)'}")
     print(f"SW DFMEA 폴더: {dfmea.dfmea_dir or '찾지 못함 (swdfmea)'}")
     print(f"TestAutoStudio 폴더: {tas.tas_dir or '찾지 못함 (test-automation-studio)'}")
+    print(f"UT/IT Studio 폴더: {utit.tas_dir or '찾지 못함 (sw_ut_it)'}")
     print(f"GitStudio 폴더: {gitstudio.gitstudio_dir or '찾지 못함 (git-studio)'}")
+    print(f"MISRA C 검사 폴더: {misra.misra_dir or '찾지 못함 (misrac-rule-checker)'}")
     threading.Thread(target=alm.replace_stale, daemon=True).start()      # 업데이트 전 코드로 남아 있는 ECU ALM 은 새 코드로 바꿔 켬
     if not args.no_vendor:
         threading.Thread(target=ensure_vendor, daemon=True).start()
@@ -3614,8 +4161,12 @@ def main() -> None:
             dfmea.stop()
         if tas.proc and tas.proc.poll() is None:
             tas.stop()
+        if utit.proc and utit.proc.poll() is None:
+            utit.stop()
         if gitstudio.proc and gitstudio.proc.poll() is None:
             gitstudio.stop()
+        if misra.proc and misra.proc.poll() is None:
+            misra.stop()
 
 
 if __name__ == "__main__":

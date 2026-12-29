@@ -417,89 +417,138 @@
     #clock { display: none; }
   }
   /* ---------- AI 비서 ---------- */
-  .asst { display: flex; flex-direction: column; height: 100%; background: #0b1220; font-size: 13px; user-select: text; -webkit-user-select: text; }
-  .asst .ahead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+  .asst { display: flex; flex-direction: column; height: 100%; background: var(--a-bg); font-size: 13px; user-select: text; -webkit-user-select: text; }
+  .asst .ahead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid var(--a-soft); }
   /* 읽는 프로젝트: 단추들 아래 한 줄 (좁은 창에서도 단추가 밀려 내려가지 않게) */
-  .asst .ahead .proj { order: 9; flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #94a3b8; white-space: nowrap; }
+  .asst .ahead .proj { order: 9; flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--a-sub); white-space: nowrap; }
   .asst .ahead .proj[hidden] { display: none; }
-  .asst .ahead .proj select { font: inherit; max-width: 240px; padding: 2px 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; }
-  .asst .ahead .proj.ask select { border-color: #f59e0b; color: #fcd34d; }
+  .asst .ahead .proj select { font: inherit; max-width: 240px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--a-line); background: var(--a-in); color: var(--a-fg); }
+  .asst .ahead .proj.ask select { border-color: var(--a-warn); color: var(--a-warn); }
   .asst .ahead > b { white-space: nowrap; } .asst .ahead .llmw { flex: 1; min-width: 0; display: flex; }
-  .asst button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; padding: 4px 10px; }
-  .asst button:hover { background: #334155; }
-  .asst .ahead .llm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-color: transparent; background: transparent; color: #94a3b8; font-size: 12px; }
-  .asst .ahead .llm:hover { background: #1e293b; color: #e2e8f0; } .asst .ahead > button { white-space: nowrap; padding: 4px 9px; }
+  .asst button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--a-line); background: var(--a-soft); color: var(--a-fg); padding: 4px 10px; }
+  .asst button:hover { background: var(--a-line); }
+  .asst .ahead .llm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-color: transparent; background: transparent; color: var(--a-sub); font-size: 12px; }
+  .asst .ahead .llm:hover { background: var(--a-soft); color: var(--a-fg); } .asst .ahead > button { white-space: nowrap; padding: 4px 9px; }
   .asst .log { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-  .asst .hello { color: #cbd5e1; line-height: 1.6; }
+  .asst .hello { color: var(--a-fg); line-height: 1.6; }
   .asst .ex { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; align-items: flex-start; }
   .asst .msg { padding: 8px 11px; border-radius: 10px; line-height: 1.55; max-width: 92%; word-break: break-word; }
-  .asst .msg.me { align-self: flex-end; background: #4f46e5; color: #fff; white-space: pre-wrap; }
+  .asst .msg.me { align-self: flex-end; background: var(--a-acc); color: #fff; white-space: pre-wrap; }
   .asst .msg.me .pics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
   .asst .msg.me .pics img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; display: block; }
-  .asst .msg.ai { align-self: flex-start; background: #1e293b; }
-  .asst .msg.sys { align-self: stretch; background: transparent; border: 1px dashed #475569; color: #cbd5e1; }
-  .asst .msg code { background: #0f172a; padding: 0 4px; border-radius: 4px; }
-  .asst .step, .asst .sub { color: #94a3b8; font-size: 12px; }
+  .asst .msg.ai { align-self: flex-start; background: var(--a-soft); }
+  .asst .msg.sys { align-self: stretch; background: transparent; border: 1px dashed var(--a-line); color: var(--a-fg); }
+  .asst .msg code { background: var(--a-in); padding: 0 4px; border-radius: 4px; }
+  .asst .step, .asst .sub { color: var(--a-sub); font-size: 12px; }
   .asst .sub { padding-left: 22px; }
-  .asst .step .who { color: #c4b5fd; }
-  .asst .step small, .asst .sub small { color: #64748b; margin-left: 4px; }
+  .asst .step .who { color: var(--a-link); }
+  .asst .step small, .asst .sub small { color: var(--a-sub); margin-left: 4px; }
   .asst .i { display: inline-block; width: 14px; text-align: center; }
-  .asst .card { border: 1px solid #f59e0b; background: #1c1917; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-  .asst .card.yes { border-color: #16a34a; } .asst .card.nope { border-color: #475569; opacity: .8; }
-  .asst .card .what { color: #fde68a; }
-  .asst .card .btns { display: flex; gap: 8px; color: #94a3b8; }
-  .asst .card .ok { background: #16a34a; border-color: #16a34a; }
-  .asst .card pre { white-space: pre-wrap; font-size: 11.5px; color: #cbd5e1; max-height: 160px; overflow: auto; }
+  .asst .card { border: 1px solid var(--a-warn); background: var(--a-card); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .asst .card.yes { border-color: var(--a-okb); } .asst .card.nope { border-color: var(--a-line); opacity: .8; }
+  .asst .card .what { color: var(--a-warn); }
+  .asst .card .btns { display: flex; gap: 8px; color: var(--a-sub); }
+  .asst .card .ok { background: var(--a-okb); border-color: var(--a-okb); }
+  .asst .card pre { white-space: pre-wrap; font-size: 11.5px; color: var(--a-fg); max-height: 160px; overflow: auto; }
   .asst .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; }
-  .asst .diff div { background: #0f172a; border-radius: 6px; padding: 6px; white-space: pre-wrap; }
-  .asst .diff small { display: block; color: #94a3b8; }
+  .asst .diff div { background: var(--a-in); border-radius: 6px; padding: 6px; white-space: pre-wrap; }
+  .asst .diff small { display: block; color: var(--a-sub); }
   .asst .opens { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 22px; }
   .asst .need ol { margin: 6px 0; padding-left: 20px; }
   .asst .need li { margin: 3px 0; }
   .asst .opens button, .asst .link { font-size: 12px; padding: 2px 8px; }
-  .asst .plan { border: 1px solid #334155; border-radius: 10px; padding: 8px 11px; color: #cbd5e1; font-size: 12.5px; line-height: 1.6; }
-  .asst .plan.live { position: sticky; top: 0; z-index: 1; background: #0b1220; }     /* 일하는 동안 위에 붙어 있음 */
-  .asst .plan .done { color: #86efac; } .asst .plan .running { color: #fde68a; } .asst .plan .pending, .asst .plan .skipped { color: #94a3b8; } .asst .plan .error, .asst .plan .refused { color: #fca5a5; }
-  .asst .halt { border: 1px solid #dc2626; background: #1f1315; color: #fecaca; border-radius: 10px; padding: 8px 11px; line-height: 1.5; word-break: break-word; }
-  .asst .msg.ai details.more { margin-top: 6px; border-top: 1px solid #334155; padding-top: 6px; } .asst .msg.ai details.more summary { cursor: pointer; color: #a5b4fc; font-size: 12.5px; } .asst .msg.ai details.more[open] summary { margin-bottom: 6px; }
-  .asst .file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding-left: 4px; word-break: break-word; } .asst .file .i { color: #86efac; } .asst .file small { color: #94a3b8; } .asst .file .get { font-size: 12px; padding: 2px 8px; }
-  .asst .srcs { color: #94a3b8; font-size: 11.5px; line-height: 1.55; padding-left: 4px; word-break: break-word; }
-  .asst .srcs b { color: #cbd5e1; font-weight: 600; } .asst .srcs .chg { color: #bbf7d0; } .asst .srcs .warn { color: #fcd34d; }
-  .asst .card .ln { color: #cbd5e1; font-size: 12px; word-break: break-word; }
-  .asst .card .from { font-size: 11.5px; color: #cbd5e1; } .asst .card .from small { display: block; color: #94a3b8; } .asst .card .from b { color: #fde68a; }
-  .asst .card .it { border-top: 1px solid #44403c; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; } .asst .card .it.off { opacity: .5; } .asst .card .it label { cursor: pointer; }
+  .asst .plan { border: 1px solid var(--a-line); border-radius: 10px; padding: 8px 11px; color: var(--a-fg); font-size: 12.5px; line-height: 1.6; }
+  .asst .plan.live { position: sticky; top: 0; z-index: 1; background: var(--a-bg); }     /* 일하는 동안 위에 붙어 있음 */
+  .asst .plan .done { color: var(--a-ok); } .asst .plan .running { color: var(--a-warn); } .asst .plan .pending, .asst .plan .skipped { color: var(--a-sub); } .asst .plan .error, .asst .plan .refused { color: var(--a-err); }
+  .asst .halt { border: 1px solid var(--a-err); background: var(--a-errbg); color: var(--a-err); border-radius: 10px; padding: 8px 11px; line-height: 1.5; word-break: break-word; }
+  .asst .msg.ai details.more { margin-top: 6px; border-top: 1px solid var(--a-line); padding-top: 6px; } .asst .msg.ai details.more summary { cursor: pointer; color: var(--a-link); font-size: 12.5px; } .asst .msg.ai details.more[open] summary { margin-bottom: 6px; }
+  .asst .file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding-left: 4px; word-break: break-word; } .asst .file .i { color: var(--a-ok); } .asst .file small { color: var(--a-sub); } .asst .file .get { font-size: 12px; padding: 2px 8px; }
+  .asst .srcs { color: var(--a-sub); font-size: 11.5px; line-height: 1.55; padding-left: 4px; word-break: break-word; }
+  .asst .srcs b { color: var(--a-fg); font-weight: 600; } .asst .srcs .chg { color: var(--a-ok); } .asst .srcs .warn { color: var(--a-warn); }
+  .asst .card .ln { color: var(--a-fg); font-size: 12px; word-break: break-word; }
+  .asst .card .from { font-size: 11.5px; color: var(--a-fg); } .asst .card .from small { display: block; color: var(--a-sub); } .asst .card .from b { color: var(--a-warn); }
+  .asst .card .it { border-top: 1px solid var(--a-line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; } .asst .card .it.off { opacity: .5; } .asst .card .it label { cursor: pointer; }
   .asst .card .ok:disabled { opacity: .5; cursor: default; }
-  .asst .idl { font: inherit; padding: 0; border: 0; border-radius: 0; background: none; color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } .asst .idl:hover { background: none; color: #bfdbfe; }
-  .asst .msg.ai p { margin: 0 0 6px; } .asst .msg.ai p:last-child { margin: 0; } .asst .msg.ai ul, .asst .msg.ai ol { margin: 0 0 6px; padding-left: 20px; } .asst .msg.ai pre { margin: 0 0 6px; padding: 8px; background: #0f172a; border-radius: 6px; overflow: auto; font-size: 11.5px; }
-  .asst .tbl { overflow-x: auto; margin: 0 0 6px; } .asst .tbl table { border-collapse: collapse; font-size: 12px; } .asst .tbl th, .asst .tbl td { border: 1px solid #334155; padding: 3px 8px; text-align: left; vertical-align: top; } .asst .tbl th { background: #0f172a; font-weight: 600; } .asst .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-  .asst .resume { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .resume:empty { display: none; } .asst .resume .go { background: #4f46e5; border-color: #4f46e5; } .asst .resume small { color: #94a3b8; }
-  .asst .wait { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid #1e293b; color: #cbd5e1; font-size: 12px; } .asst .wait[hidden], .asst .logs[hidden] { display: none; } .asst .wait .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .asst .wait .s { color: #94a3b8; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .asst .spin { width: 10px; height: 10px; flex: none; border: 2px solid #475569; border-top-color: #a5b4fc; border-radius: 50%; animation: asst-spin 1s linear infinite; } @keyframes asst-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .asst .spin { animation: none; } }
-  .asst .logs { flex: 3; min-height: 0; overflow: auto; border-top: 1px solid #334155; background: #0b1220; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #cbd5e1; }
-  .asst .logs .lh { display: flex; align-items: center; gap: 8px; } .asst .logs .lh small { flex: 1; color: #94a3b8; } .asst .logs .le { border: 1px solid #1e293b; border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; word-break: break-word; } .asst .logs .le.on { border-color: #14532d; }
-  .asst .logs small, .asst .logs .ln { color: #94a3b8; } .asst .logs .st { color: #fde68a; } .asst .logs .on .st { color: #86efac; } .asst .logs .who { color: #c4b5fd; } .asst .logs .undo { align-self: flex-start; }
+  .asst .idl { font: inherit; padding: 0; border: 0; border-radius: 0; background: none; color: var(--a-link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } .asst .idl:hover { background: none; color: var(--a-link); }
+  .asst .msg.ai p { margin: 0 0 6px; } .asst .msg.ai p:last-child { margin: 0; } .asst .msg.ai ul, .asst .msg.ai ol { margin: 0 0 6px; padding-left: 20px; } .asst .msg.ai pre { margin: 0 0 6px; padding: 8px; background: var(--a-in); border-radius: 6px; overflow: auto; font-size: 11.5px; }
+  .asst .tbl { overflow-x: auto; margin: 0 0 6px; } .asst .tbl table { border-collapse: collapse; font-size: 12px; } .asst .tbl th, .asst .tbl td { border: 1px solid var(--a-line); padding: 3px 8px; text-align: left; vertical-align: top; } .asst .tbl th { background: var(--a-in); font-weight: 600; } .asst .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .asst .resume { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .resume:empty { display: none; } .asst .resume .go { background: var(--a-acc); border-color: var(--a-acc); } .asst .resume small { color: var(--a-sub); }
+  .asst .msg.ai.draft { opacity: .65; outline: 1px dashed var(--a-line); outline-offset: -1px; pointer-events: none; } .asst .usage { align-self: flex-start; color: var(--a-sub); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .asst .wait { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--a-soft); color: var(--a-fg); font-size: 12px; } .asst .wait[hidden], .asst .logs[hidden] { display: none; } .asst .wait .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .asst .wait .s { color: var(--a-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .asst .spin { width: 10px; height: 10px; flex: none; border: 2px solid var(--a-line); border-top-color: var(--a-link); border-radius: 50%; animation: asst-spin 1s linear infinite; } @keyframes asst-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .asst .spin { animation: none; } }
+  .asst .logs { flex: 3; min-height: 0; overflow: auto; border-top: 1px solid var(--a-line); background: var(--a-bg); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--a-fg); }
+  .asst .logs .lh { display: flex; align-items: center; gap: 8px; } .asst .logs .lh small { flex: 1; color: var(--a-sub); } .asst .logs .le { border: 1px solid var(--a-soft); border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; word-break: break-word; } .asst .logs .le.on { border-color: var(--a-okb); }
+  .asst .logs small, .asst .logs .ln { color: var(--a-sub); } .asst .logs .st { color: var(--a-warn); } .asst .logs .on .st { color: var(--a-ok); } .asst .logs .who { color: var(--a-link); } .asst .logs .undo { align-self: flex-start; }
   /* 문제 · 개선 접수: 양식과, 잘 안 된 요청 끝에 붙는 권유 줄 */
-  .asst .rep { flex: 4; min-height: 0; overflow: auto; border-top: 1px solid #334155; background: #0b1220; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #cbd5e1; } .asst .rep[hidden] { display: none; }
-  .asst .rep .lh { display: flex; align-items: flex-start; gap: 8px; } .asst .rep .lh small { flex: 1; color: #94a3b8; } .asst .rep .lh b { white-space: nowrap; }
+  .asst .rep { flex: 4; min-height: 0; overflow: auto; border-top: 1px solid var(--a-line); background: var(--a-bg); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--a-fg); } .asst .rep[hidden] { display: none; }
+  .asst .rep .lh { display: flex; align-items: flex-start; gap: 8px; } .asst .rep .lh small { flex: 1; color: var(--a-sub); } .asst .rep .lh b { white-space: nowrap; }
   .asst .rep .kinds { display: flex; gap: 16px; flex-wrap: wrap; } .asst .rep label { cursor: pointer; }
-  .asst .rep input[name="title"] { flex: none; font: inherit; color: #e2e8f0; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 7px 9px; }
+  .asst .rep input[name="title"] { flex: none; font: inherit; color: var(--a-fg); background: var(--a-in); border: 1px solid var(--a-line); border-radius: 8px; padding: 7px 9px; }
   .asst .rep textarea { flex: none; min-height: 68px; resize: vertical; }
-  .asst .rep .auto { color: #fecaca; word-break: break-word; } .asst .rep .auto:empty { display: none; } .asst .rep .auto b { display: block; color: #fca5a5; font-weight: 600; }
-  .asst .rep .opt small, .asst .rep .ln { color: #94a3b8; } .asst .rep input:disabled + span { opacity: .5; }
-  .asst .rep .peek summary { cursor: pointer; color: #a5b4fc; } .asst .rep .peek pre { margin: 6px 0 0; padding: 8px; max-height: 220px; overflow: auto; background: #0f172a; border-radius: 6px; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
-  .asst .rep .btns { position: sticky; bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; background: #0b1220; border-top: 1px solid #1e293b; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .rep .ok { background: #4f46e5; border-color: #4f46e5; } .asst .rep .ok:disabled { opacity: .5; cursor: default; } .asst .rep .rmsg { color: #fcd34d; word-break: break-word; }
-  .asst .trouble, .asst .filed { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; padding-left: 4px; word-break: break-word; } .asst .trouble small { color: #94a3b8; }
+  .asst .rep .auto { color: var(--a-err); word-break: break-word; } .asst .rep .auto:empty { display: none; } .asst .rep .auto b { display: block; color: var(--a-err); font-weight: 600; }
+  .asst .rep .opt small, .asst .rep .ln { color: var(--a-sub); } .asst .rep input:disabled + span { opacity: .5; }
+  .asst .rep .peek summary { cursor: pointer; color: var(--a-link); } .asst .rep .peek pre { margin: 6px 0 0; padding: 8px; max-height: 220px; overflow: auto; background: var(--a-in); border-radius: 6px; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
+  .asst .rep .btns { position: sticky; bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; background: var(--a-bg); border-top: 1px solid var(--a-soft); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .asst .rep .ok { background: var(--a-acc); border-color: var(--a-acc); } .asst .rep .ok:disabled { opacity: .5; cursor: default; } .asst .rep .rmsg { color: var(--a-warn); word-break: break-word; }
+  .asst .trouble, .asst .filed { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.5; color: var(--a-fg); padding-left: 4px; word-break: break-word; } .asst .trouble small { color: var(--a-sub); }
   .asst .trouble > :is(span, small):not(.i), .asst .filed > span:not(.i) { flex: 1; min-width: 0; } .asst .trouble button, .asst .filed button { flex: none; white-space: nowrap; }
-  .asst .trouble .rep-go { border-color: #b45309; background: #422006; color: #fde68a; } .asst .trouble .rep-go:hover { background: #713f12; } .asst .filed .i, .asst .trouble .i { color: #86efac; } .asst .filed button, .asst .trouble button { font-size: 12px; padding: 2px 8px; }
-  .asst .cmdlist { color: #cbd5e1; font-size: 12px; line-height: 1.6; } .asst .cmdlist summary { cursor: pointer; font-weight: 600; margin-top: 4px; }
-  .asst .cmdlist .k { display: inline-block; min-width: 66px; color: #94a3b8; } .asst .cmdlist .k.change { color: #fcd34d; }
-  .asst .foot { display: flex; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid #1e293b; }
-  .asst textarea { flex: 1; resize: none; font: inherit; color: #e2e8f0; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 7px 9px; }
-  .asst .send { background: #4f46e5; border-color: #4f46e5; }
-  .asst .note { padding: 0 12px 8px; color: #64748b; font-size: 11px; } .asst .note label { white-space: nowrap; color: #94a3b8; } .asst .note select { font: inherit; padding: 1px 4px; border: 1px solid #334155; border-radius: 5px; background: #0b1220; color: #cbd5e1; }
-  .asst .missed div { margin-top: 2px; } .asst .missed small { color: #fda4a4; }
-  .asst .planask .rows { display: flex; flex-direction: column; gap: 6px; } .asst .planask .pr { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; } .asst .planask .pr .n { width: 18px; text-align: right; color: #94a3b8; }
-  .asst .planask textarea { flex: 1 1 200px; min-width: 0; min-height: 30px; padding: 5px 8px; line-height: 1.45; font-size: 12.5px; resize: none; overflow: auto; } .asst .planask .pr button { padding: 4px 8px; font-size: 12px; } .asst .planask .pr button:disabled { opacity: .35; cursor: default; } .asst .planask .w { flex-basis: 100%; padding-left: 23px; color: #fcd34d; font-size: 11.5px; }
+  .asst .trouble .rep-go { border-color: var(--a-warn); background: var(--a-warnbg); color: var(--a-warn); } .asst .trouble .rep-go:hover { background: var(--a-warnbg); } .asst .filed .i, .asst .trouble .i { color: var(--a-ok); } .asst .filed button, .asst .trouble button { font-size: 12px; padding: 2px 8px; }
+  .asst .cmdlist { color: var(--a-fg); font-size: 12px; line-height: 1.6; } .asst .cmdlist summary { cursor: pointer; font-weight: 600; margin-top: 4px; }
+  .asst .cmdlist .k { display: inline-block; min-width: 66px; color: var(--a-sub); } .asst .cmdlist .k.change { color: var(--a-warn); }
+  .asst .foot { display: flex; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--a-soft); }
+  .asst textarea { flex: 1; resize: none; font: inherit; color: var(--a-fg); background: var(--a-in); border: 1px solid var(--a-line); border-radius: 8px; padding: 7px 9px; }
+  .asst .send { background: var(--a-acc); border-color: var(--a-acc); }
+  .asst .note { padding: 0 12px 8px; color: var(--a-sub); font-size: 11px; } .asst .note label { white-space: nowrap; color: var(--a-sub); } .asst .note select { font: inherit; padding: 1px 4px; border: 1px solid var(--a-line); border-radius: 5px; background: var(--a-bg); color: var(--a-fg); }
+  .asst .missed div { margin-top: 2px; } .asst .missed small { color: var(--a-err); }
+  .asst .planask .rows { display: flex; flex-direction: column; gap: 6px; } .asst .planask .pr { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; } .asst .planask .pr .n { width: 18px; text-align: right; color: var(--a-sub); }
+  .asst .planask textarea { flex: 1 1 200px; min-width: 0; min-height: 30px; padding: 5px 8px; line-height: 1.45; font-size: 12.5px; resize: none; overflow: auto; } .asst .planask .pr button { padding: 4px 8px; font-size: 12px; } .asst .planask .pr button:disabled { opacity: .35; cursor: default; } .asst .planask .w { flex-basis: 100%; padding-left: 23px; color: var(--a-warn); font-size: 11.5px; }
+  /* AI 비서의 모양 (위의 배치 규칙에 덧입힘). 색은 화면 밝기를 따름. 일의 종류: 조회 read · 화면 view · 맡기기 delegate · 변경 change 를 색과 글자로 가름 */
+  :root { --a-bg: #fafafa; --a-card: #ffffff; --a-soft: #eef0f3; --a-in: #f4f5f7; --a-line: #dcdfe4; --a-fg: #262b31; --a-sub: #606871; --a-acc: #5b4fd6; --a-link: #4a40c0;
+          --a-warn: #8a5200; --a-warnbg: #fff4de; --a-ok: #14733f; --a-okb: #17803f; --a-okbg: #e8f6ed; --a-err: #b3261e; --a-errbg: #fdeeed; --a-read: #2563a8; --a-view: #0f766e; --a-dele: #7c3aed; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --a-bg: #17191d; --a-card: #22252a; --a-soft: #2c3036; --a-in: #1c1f23; --a-line: #3a3f46; --a-fg: #e6e8eb; --a-sub: #a3a9b1; --a-acc: #6a5fe0; --a-link: #b3abff;
+          --a-warn: #f0c36a; --a-warnbg: #332a17; --a-ok: #7fd3a0; --a-okb: #1f8a4a; --a-okbg: #1a2d22; --a-err: #f5a39c; --a-errbg: #331e1d; --a-read: #8fbdf0; --a-view: #6fd0c4; --a-dele: #c9a8ff; } }
+  :root[data-theme="dark"] { --a-bg: #17191d; --a-card: #22252a; --a-soft: #2c3036; --a-in: #1c1f23; --a-line: #3a3f46; --a-fg: #e6e8eb; --a-sub: #a3a9b1; --a-acc: #6a5fe0; --a-link: #b3abff;
+          --a-warn: #f0c36a; --a-warnbg: #332a17; --a-ok: #7fd3a0; --a-okb: #1f8a4a; --a-okbg: #1a2d22; --a-err: #f5a39c; --a-errbg: #331e1d; --a-read: #8fbdf0; --a-view: #6fd0c4; --a-dele: #c9a8ff; }
+  .asst { color: var(--a-fg); font-size: 13.5px; position: relative; container-type: inline-size; }
+  .asst button { border-radius: 8px; background: var(--a-card); color: var(--a-fg); border-color: var(--a-line); } .asst button:hover { background: var(--a-soft); }
+  .asst :is(button, select, textarea, input, summary):focus-visible { outline: 2px solid var(--a-acc); outline-offset: 1px; }
+  .asst .ahead { background: var(--a-card); gap: 4px 6px; } .asst .ahead > b { font-size: 14px; }
+  .asst .ahead > button { border-color: transparent; background: transparent; color: var(--a-sub); font-size: 12.5px; } .asst .ahead > button:hover { background: var(--a-soft); color: var(--a-fg); }
+  .asst .ahead .clear { color: var(--a-link); font-weight: 600; }
+  .asst .log { padding: 18px max(16px, calc(50% - 380px)); gap: 10px; }
+  .asst .hello { font-size: 15px; } .asst .ex button { text-align: left; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; }
+  .asst .msg { line-height: 1.65; }
+  .asst .msg.me { margin-top: 10px; padding: 9px 14px; border-radius: 16px 16px 4px 16px; max-width: 85%; }
+  .asst .msg.me .shs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; } .asst .msg.me .shs span { padding: 1px 8px; border-radius: 6px; background: rgba(255,255,255,.2); font-size: 12px; }
+  .asst .msg.ai { align-self: stretch; max-width: none; padding: 14px 16px; border: 1px solid var(--a-line); border-radius: 14px; background: var(--a-card); }
+  .asst .msg.ai p, .asst .msg.ai :is(ul, ol) { margin-bottom: 9px; } .asst .msg.ai li { margin: 3px 0; } .asst .msg.sys { padding: 8px 12px; border-style: solid; color: var(--a-sub); font-size: 12.5px; }
+  .asst .step { display: grid; grid-template-columns: 26px 52px minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 6px 10px 6px 8px; border-radius: 10px; background: var(--a-in); color: var(--a-fg); font-size: 12.5px; word-break: break-word; }
+  .asst .step + .step { margin-top: -5px; } .asst .step .ico { width: 24px; height: 24px; border-radius: 6px; font-size: 11px; }
+  .asst .step .tw { min-width: 0; } .asst .step .tw small { display: block; margin: 1px 0 0; color: var(--a-sub); font-size: 12px; } .asst .step .who { color: var(--a-fg); font-weight: 600; }
+  .asst .kd { padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; white-space: nowrap; color: var(--k); background: color-mix(in srgb, var(--k) 13%, transparent); }
+  .asst .kd.read { --k: var(--a-read); } .asst .kd.view { --k: var(--a-view); } .asst .kd.delegate { --k: var(--a-dele); } .asst .kd.change { --k: var(--a-warn); }
+  .asst .step .rs { font-size: 12px; color: var(--a-sub); white-space: nowrap; } .asst .step.done .rs { color: var(--a-ok); } .asst .step:is(.error, .denied) .rs { color: var(--a-err); font-weight: 600; } .asst .step:is(.running, .waiting) .rs { color: var(--a-link); font-weight: 600; }
+  .asst .step.error { background: var(--a-errbg); }
+  .asst .sub { padding-left: 42px; }
+  .asst .plan { background: var(--a-card); border-radius: 14px; padding: 11px 15px; }
+  .asst .card { padding: 14px 16px; border-width: 1px 1px 1px 4px; border-radius: 12px; gap: 9px; background: var(--a-warnbg); } .asst .card.yes { background: var(--a-okbg); } .asst .card.nope { background: var(--a-in); }
+  .asst .card .what { color: var(--a-fg); font-weight: 600; font-size: 14px; } .asst .card .btns button { padding: 7px 16px; font-weight: 600; } .asst .card .ok, .asst .send, .asst .resume .go, .asst .rep .ok { color: #fff; }
+  .asst .card .ok:hover { background: color-mix(in srgb, var(--a-okb), #000 12%); } .asst :is(.send, .resume .go, .rep .ok):hover { background: color-mix(in srgb, var(--a-acc), #000 12%); }
+  .asst .diff div { background: var(--a-card); border: 1px solid var(--a-line); padding: 8px 10px; } .asst .diff div:last-child { border-color: var(--a-okb); }
+  .asst .srcs { padding: 0 6px; font-size: 12px; }
+  .asst .acts { display: flex; flex-wrap: wrap; gap: 2px; margin-top: -6px; } .asst .acts button { padding: 4px 9px; border-color: transparent; background: transparent; color: var(--a-sub); font-size: 12px; } .asst .acts button:hover { background: var(--a-soft); color: var(--a-fg); }
+  .asst .picks { display: flex; flex-direction: column; gap: 6px; } .asst .picks > small { color: var(--a-sub); } .asst .picks button { display: flex; gap: 10px; align-items: baseline; padding: 9px 13px; border-color: var(--a-acc); border-radius: 10px; text-align: left; line-height: 1.5; }
+  .asst .picks button b { color: var(--a-link); } .asst .picks button[aria-pressed="true"] { background: color-mix(in srgb, var(--a-acc) 14%, var(--a-card)); }
+  .asst .share { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px max(12px, calc(50% - 380px)) 0; border-top: 1px solid var(--a-line); background: var(--a-card); } .asst .share[hidden] { display: none; } .asst .share + .foot { border-top: 0; }
+  .asst .share .sc { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 6px 5px 8px; border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-in); font-size: 12.5px; }
+  .asst .share .sc .ico { width: 22px; height: 22px; border-radius: 5px; font-size: 10px; flex: none; } .asst .share .sc > span:not(.ico) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .asst .share .sc small { color: var(--a-sub); }
+  .asst .share .sc button { flex: none; padding: 1px 7px; border-color: transparent; background: transparent; color: var(--a-sub); }
+  .asst .share .qs { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; } .asst .share .qs button { padding: 4px 11px; border-radius: 14px; font-size: 12.5px; color: var(--a-link); }
+  .asst .foot { align-items: flex-end; gap: 8px; padding: 10px max(12px, calc(50% - 380px)) 6px; background: var(--a-card); } .asst .foot textarea { border-radius: 12px; padding: 10px 13px; background: var(--a-in); line-height: 1.5; }
+  .asst .foot > button { height: 38px; border-radius: 10px; font-weight: 600; } .asst .foot .plus { display: flex; align-items: center; gap: 6px; color: var(--a-sub); font-weight: 500; white-space: nowrap; }
+  .asst .note { padding: 0 max(14px, calc(50% - 380px)) 9px; background: var(--a-card); color: var(--a-sub); font-size: 11.5px; } .asst .note summary { cursor: pointer; } .asst .note details { line-height: 1.55; } .asst .note .nr { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; align-items: baseline; }
+  .asst.drop::after { content: "여기에 놓으면 비서에게 공유합니다"; position: absolute; inset: 8px; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--a-acc); border-radius: 14px; background: color-mix(in srgb, var(--a-card) 88%, transparent); color: var(--a-link); font-size: 15px; font-weight: 600; pointer-events: none; }
+  @container (max-width: 480px) { .asst .step { grid-template-columns: 26px minmax(0, 1fr) auto; } .asst .step .kd { display: none; } .asst .foot .plus span { display: none; } }
+  .titlebar .toasst { display: inline-flex; align-items: center; justify-content: center; } .titlebar .toasst svg { display: block; pointer-events: none; }      /* 그림을 눌러도 단추로 받게 (아니면 제목 표시줄 끌기가 됨) */
 
   /* ---------- 크롬에서 가져온 것: 화면 분할 · 찾기 · 단계 색으로 묶기 · 세로 작업 표시줄 ---------- */
   /* 화면 분할: 창을 바탕화면 왼쪽 · 오른쪽 끝으로 끌면 반씩, 위 끝으로 끌면 최대화 (Alt+[ · Alt+]) */
@@ -1177,9 +1226,15 @@ const APPS = {
   // DiagStudio (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
   diag: { name: "DiagStudio", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
+  // EOL 스튜디오 (eol-studio 저장소, 런처의 /eol/): ECU ALM 의 요구사항과 받아 둔 설계 결과에서 EOL 검사 항목 · 예상 시간 · 공백을 뽑음
+  eol: { name: "EOL 스튜디오", color: "#a21caf", w: 1180, h: 780, mount: mountEol,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l1.3 1.3L5.6 3M2 9l1.3 1.3L5.6 8M8 4.2h6M8 9.2h2.5"/><circle cx="12" cy="11.5" r="2.6"/><path d="M12 10.3v1.3l.9.6"/></svg>` },
   // TestAutoStudio (test-automation-studio 저장소의 TestAutoStudio 폴더): TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 웹 대시보드. 런처가 Flask 서버를 켬
   tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas,
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
+  // UT/IT Studio (sw_ut_it 저장소): C 코드의 유닛 시험(SWE.4, MC/DC) · 통합 시험(SWE.5, 함수 · 호출 커버리지). 런처가 Flask 서버를 켬
+  utit: { name: "UT/IT Studio", color: "#1d4ed8", w: 1320, h: 840, mount: mountUtit,
+          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="5" height="5" rx="1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1"/><path d="M4.3 6.8v2.4h7.4V6.8M8 9.2v1"/><path d="M5.6 12.6l1.7 1.6 3.2-3.2"/></svg>` },
   // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
   safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety, icon: "icons/safety.png",
             glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M5.6 7.9l1.8 1.8 3.2-3.5"/></svg>` },
@@ -1195,6 +1250,9 @@ const APPS = {
   // GitStudio (git-studio 저장소): SourceTree 처럼 쓰는 Git 화면. ECU ALM 의 CR · 문제 · 요구사항으로 브랜치와 pull request 를 만듦. 런처가 Python 서버를 켬
   gitstudio: { name: "GitStudio", color: "#0b5cad", w: 1320, h: 820, mount: mountGitStudio,
                glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 7.1c0 2.6-3.2 2.4-7 3.4"/></svg>` },
+  // MISRA C 검사 (misrac-rule-checker 저장소): C 소스 폴더에서 MISRA C:2012 규칙 위반과 실행 오류 의심을 찾고 편차 · 보고서를 관리. 런처가 Python 서버를 켬
+  misra: { name: "MISRA C 검사", color: "#4d7c0f", w: 1280, h: 820, mount: mountMisra,
+           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8H4a1.2 1.2 0 0 0-1.2 1.2v10A1.2 1.2 0 0 0 4 14.2h8a1.2 1.2 0 0 0 1.2-1.2V5.5z"/><path d="M9.5 1.8v3.7h3.7"/><path d="M5.6 9.6l1.7 1.7 3.1-3.3"/></svg>` },
   // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic, icon: "icons/aic.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
@@ -1245,6 +1303,7 @@ const WM = {
         <span class="t"></span>
         <span class="chip" hidden></span>
         ${opts.url ? '<button class="pop" title="브라우저 창으로 내보내기 (다른 모니터에 둘 때)" aria-label="다른 모니터로 내보내기">⧉</button>' : ""}
+        ${Share.NO.has(appId) ? "" : '<button class="toasst" title="이 창의 내용을 AI 비서에게 공유 (고른 글이 있으면 그 글만)" aria-label="AI 비서에게 공유"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7 2l1.4 3.8L12.2 7.2 8.4 8.6 7 12.4 5.6 8.6 1.8 7.2l3.8-1.4z"/><path d="M12.6 10.2l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z"/></svg></button>'}
         <button class="min" title="최소화" aria-label="최소화">—</button>
         <button class="maxb" title="최대화 (제목 두 번 클릭)" aria-label="최대화">▢</button>
         <button class="close" title="닫기" aria-label="닫기">✕</button>
@@ -1268,6 +1327,7 @@ const WM = {
     el.addEventListener("pointerdown", () => this.focus(pid));
     el.querySelector(".close").onclick = e => { e.stopPropagation(); this.close(pid); };
     el.querySelector(".min").onclick = e => { e.stopPropagation(); this.minimize(pid); };
+    if (el.querySelector(".toasst")) { const b = el.querySelector(".toasst"); b.onpointerdown = e => e.preventDefault(); b.onclick = e => { e.stopPropagation(); Share.to(win); }; }      // 누르는 동안 고른 글이 풀리지 않게
     el.querySelector(".maxb").onclick = e => { e.stopPropagation(); Snap.toggle(pid, "max"); };
     el.querySelector(".titlebar").addEventListener("dblclick", e => { if (e.target.tagName !== "BUTTON") Snap.toggle(pid, "max"); });
     task.onclick = () => {
@@ -1854,6 +1914,7 @@ function mountAlm(root, opts) {
        ECU ALM → alm.goto {tool, target}       → 그 앱에서 해당 프로젝트·항목·화면으로 바로 이동
                                                  tool "aod": aod.goto {target}  (HW 블록·부품·인터페이스·HSI·해석 → 블록도·회로도·PCB·HSIS·데이터시트·해석 화면)
                                                  tool "aic": aic.goto {target}  (SW 컴포넌트·유닛·테스트 → 코드·테스트·헤더)
+       ECU ALM → alm.dfmea {project, id}       → SW DFMEA 에서 그 행 열기 (dfmea.goto)
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
@@ -1870,8 +1931,12 @@ function mountAlm(root, opts) {
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
        op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · DiagStudio web/diagops.js · 안전 분석 web/template.html 의 OPS).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
+   - 창 내용 공유: ECU ALM 창(과 그 창들)은 alm.ready {ask: 1} 이면 op "share" 에만 답함 → {what, project, stage, selection, items, text}
    - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.open-design {target} (AllInOneDesign 의 그 부품, aod.goto 와 같은 형식) · safety.pushed (ECU ALM 새로 고침)
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
+   - UT/IT Studio 창(TestAutoStudio 는 tas.ready · tas.pushed): hello 에 utit.ready 로 답함 · utit.pushed (시험 결과를 보낸 뒤 ECU ALM 새로 고침). 받기 · 보내기는 그 서버가 브라우저의 ECU ALM 로그인으로 직접 함
+   - MISRA C 검사 창: hello 에 misra.ready 로 답하고 밝기(wd.theme)를 따름
+   - EOL 스튜디오 창: hello 에 eol.ready 로 답하고 밝기(wd.theme)를 따름 · eol.open-alm {id} (ECU ALM 에서 그 항목). 패널 배치와 도킹은 그 화면이 스스로 함
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 // ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
@@ -1923,7 +1988,7 @@ const Theme = {
 };
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], eol: [], safety: [], dfmea: [], misra: [], utit: [], tas: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   asks: new Map(),              // rid -> AI 비서가 툴 창에 묻고 기다리는 답 { pid, done }
   waiting: new Set(),           // 창이 준비되기를 기다리는 것 { pid, done }
   aiReady: null,
@@ -1983,9 +2048,9 @@ const Bridge = {
     this.asks.forEach((a, rid) => { if (a.pid === pid) { this.asks.delete(rid); a.done(new Error(why)); } });
     this.waiting.forEach(w => { if (w.pid === pid) w.done(new Error(why)); });
   },
-  async ask(kind, op, args = {}, { approved = false, front = false, timeout = 60000 } = {}) {
-    const name = APPS[kind].name;
-    let win = [...WM.wins.values()].find(w => w.app === kind);
+  async ask(kind, op, args = {}, { approved = false, front = false, timeout = 60000, pid } = {}) {
+    const name = (APPS[kind] || APPS.alm).name;
+    let win = pid != null ? WM.wins.get(pid) : [...WM.wins.values()].find(w => w.app === kind);
     if (!win) win = WM.wins.get(WM.open(kind));
     else if (front) WM.focus(win.pid);
     if (!win) throw new Error(`${name} 창을 열지 못했습니다.`);
@@ -2052,7 +2117,18 @@ const Bridge = {
       if (d.type === "safety.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
       return;
     }
-    if (st.kind === "diag" || st.kind === "dfmea") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
+    if (st.kind === "eol") {                           // EOL 스튜디오: 요구사항 · 블록 · HSI 의 ID 를 누르면 ECU ALM 에서 엶
+      if (d.type === "eol.ready") return this.ready(st, d.ask);
+      if (d.type === "eol.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
+      return;
+    }
+    if (st.kind === "misra" && d.type === "misra.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });      // 검사 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
+    if (st.kind === "diag" || st.kind === "dfmea" || st.kind === "misra") { if (d.type === st.kind + ".ready") this.ready(st, d.ask); return; }
+    if (st.kind === "utit" || st.kind === "tas") {     // UT/IT Studio · TestAutoStudio: 시험 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
+      if (d.type === st.kind + ".ready") return this.ready(st, d.ask);
+      if (d.type === st.kind + ".pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+      return;
+    }
     if (st.kind === "aod") {
       if (d.type === "aod.ready") return this.ready(st, d.ask);
       if (d.type === "aod.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
@@ -2068,7 +2144,7 @@ const Bridge = {
       if (d.type === "aic.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
     }
     if (st.kind === "alm" || st.kind === "almwin") {   // ECU ALM 창, 또는 ECU ALM 이 연 창 (항목 · 단계 …)
-      if (d.type === "alm.ready") return this.ready(st);
+      if (d.type === "alm.ready") return this.ready(st, d.ask);
       // ECU ALM 창 안에서 로그인 · 로그아웃했거나 세션이 끝남: 그 창의 말이 아니라 ECU ALM 에 직접 다시 물어봄
       if (d.type === "alm.auth") return Auth.refresh();
       // ECU ALM 의 '서버를 다시 시작하세요' 띠의 [다시 시작]: 런처가 ECU ALM 을 껐다 켜고, 열린 ECU ALM 창을 모두 다시 불러옴
@@ -2087,6 +2163,7 @@ const Bridge = {
                               w: num(d.w, 320, 1600, 680), h: num(d.h, 300, 1200, 860), bridge: st.origin });
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
+      if (d.type === "alm.dfmea" && id(d.project) && id(d.id)) return this.send("dfmea", { type: "dfmea.goto", project: d.project, id: d.id, sub: "chain" });
       if (d.type === "alm.goto" && (d.tool === "aod" || d.tool === "aic")) {
         const target = bridgeTarget(d.tool, d.target);
         if (target) return this.send(d.tool, { type: d.tool + ".goto", target });
@@ -2384,6 +2461,45 @@ function mountDiag(root, opts = {}) {
   return () => { alive = false; Bridge.detach(opts.pid); };
 }
 
+// EOL 스튜디오: 런처가 /eol/ 로 주는 화면을 창 안에. 화면이 /alm/hwpkg · /alm/hwpkg/design 으로 ECU ALM 의 현재 프로젝트를 직접 읽음.
+// 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
+function mountEol(root, opts = {}) {
+  let alive = true;
+  const app = APPS.eol, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">eol-studio 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\eol-studio" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe class="eolframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+    Bridge.attach(opts.pid, "eol", root.querySelector("iframe"), location.origin);
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/eol/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었거나 예전 런처입니다. Update.bat 으로 받은 뒤 start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "EOL 스튜디오 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/eol/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ eol_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; Bridge.detach(opts.pid); };
+}
+
 // 안전 분석: 런처가 /safety/ 로 주는 화면(안전 목표 워크시트 · 차량 3D)을 창 안에. 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountSafety(root, opts = {}) {
   let alive = true;
@@ -2522,7 +2638,7 @@ function mountMeet(root, opts = {}) {
 // SW DFMEA 워크벤치: 런처가 켠 서버(기본 8790)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 사용자를 알아봄
 // TestAutoStudio: 런처가 그 폴더의 웹 대시보드(Flask, http://localhost:5000)를 켜고 창 안에 보여 줌. 처음에는 라이브러리를 설치하느라 몇 분 걸릴 수 있음.
 // 이미 켜져 있으면(run_web.bat) 그대로 보여 줌. 런처가 폴더를 못 찾았으면 경로를 받음
-function mountTas(root) {
+function mountTas(root, opts = {}) {
   let alive = true, timer = 0;
   const app = APPS.tas, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
   root.innerHTML = `
@@ -2546,6 +2662,7 @@ function mountTas(root) {
         <iframe class="tasframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="TestAutoStudio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
       </div>`;
+    Bridge.attach(opts.pid, "tas", root.querySelector("iframe"), new URL(url).origin);
   };
   const fail = (s) => {
     st.textContent = "TestAutoStudio 서버를 켜지 못했습니다";
@@ -2581,7 +2698,71 @@ function mountTas(root) {
   };
   if (!IS_LOCAL) st.textContent = "TestAutoStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
-  return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
+}
+
+// UT/IT Studio: 런처가 sw_ut_it 의 서버(http://localhost:5050)를 켜고 창 안에 보여 줌. 처음에는 라이브러리(flask · libclang · z3)를 설치하느라 몇 분 걸릴 수 있음
+function mountUtit(root, opts = {}) {
+  let alive = true, timer = 0;
+  const app = APPS.utit, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">UT/IT Studio 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">UT/IT Studio 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\sw_ut_it" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe class="utitframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="UT/IT Studio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+    Bridge.attach(opts.pid, "utit", root.querySelector("iframe"), new URL(url).origin);
+  };
+  const fail = (s) => {
+    st.textContent = "UT/IT Studio 서버를 켜지 못했습니다";
+    msg.textContent = s.message || s.error || ""; msg.hidden = false; retry.hidden = false;
+    log.textContent = s.log || ""; log.hidden = !s.log;
+  };
+  let asked = false;
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/utit/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (!s.found) { st.textContent = "UT/IT Studio 폴더를 찾지 못했습니다 — Update.bat 으로 받거나 폴더를 지정하세요"; cfg.hidden = false; return; }
+    if (s.state === "error") return fail(s);
+    if (s.state === "running") return show(s.url);                   // 이미 켜져 있는 것(run.bat)도 그대로 보여 줌
+    if (!asked && s.state !== "starting" && s.state !== "installing") {
+      asked = true;
+      const r = await post("/api/utit/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) return fail(r);
+    }
+    st.textContent = s.message || "UT/IT Studio 서버를 켜는 중…";
+    log.textContent = s.state === "installing" ? s.log || "" : ""; log.hidden = !log.textContent;      // 설치하는 동안에는 진행을 보여 줌
+    timer = setTimeout(poll, 900);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; asked = true; post("/api/utit/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/utit/config", { utit_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; asked = false; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "UT/IT Studio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
 function mountDfmea(root, opts = {}) {
@@ -2708,6 +2889,70 @@ function mountGitStudio(root, opts = {}) {
   if (!IS_LOCAL) st.textContent = "GitStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
   return () => { alive = false; clearTimeout(timer); };
+}
+
+// MISRA C 검사: 런처가 켠 서버(기본 8795)의 화면을 창 안에. 밝기와 로그인한 사람(편차를 처리한 사람 칸)은 Bridge 의 hello 로 알림
+function mountMisra(root, opts = {}) {
+  let alive = true, timer = 0;
+  const app = APPS.misra, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">MISRA C 검사 서버 확인 중…</small></div></div>
+      <p class="hint msg" hidden></p>
+      <div class="cfg" hidden>
+        <label class="hint">misrac-rule-checker 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\misrac-rule-checker" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 켜기</button>
+      </div>
+      <button class="go retry" type="button" hidden>다시 켜기</button>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+    </div>`;
+  const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const retry = root.querySelector(".retry"), log = root.querySelector(".log");
+  const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" }, body: JSON.stringify(body || {}) }).then(r => r.json());
+  const show = url => {
+    root.innerHTML = `
+      <div style="position:relative;height:100%">
+        <iframe src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
+        <a href="${url}" target="_blank" rel="noopener" class="almtab" title="MISRA C 검사를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
+      </div>`;
+    Bridge.attach(opts.pid, "misra", root.querySelector("iframe"), new URL(url).origin);
+  };
+  const fail = (s) => {
+    st.textContent = "MISRA C 검사 서버를 켜지 못했습니다";
+    msg.textContent = s.message || s.error || ""; msg.hidden = false; retry.hidden = false;
+    log.textContent = s.log || ""; log.hidden = !s.log;
+  };
+  let asked = false;
+  const poll = async () => {
+    let s = null;
+    try { const r = await fetch("/api/misra/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
+    if (!s.found) { st.textContent = "MISRA C 검사 폴더를 찾지 못했습니다 — Update.bat 으로 받거나 폴더를 지정하세요"; cfg.hidden = false; return; }
+    if (s.state === "error") return fail(s);
+    // 이 런처가 켠 서버일 때만 바로 보여 줌: 지난번에 남은 서버는 옛 코드일 수 있어 런처가 끄고 새로 켬
+    if (s.state === "running" && (s.started_here || asked)) return show(s.url);
+    if (!asked && s.state !== "starting") {
+      asked = true;
+      const r = await post("/api/misra/start").catch(() => null);
+      if (!alive) return;
+      if (r && !r.ok) return fail(r);
+    }
+    st.textContent = s.message || "MISRA C 검사 서버를 켜는 중…";
+    timer = setTimeout(poll, 700);
+  };
+  retry.onclick = () => { retry.hidden = msg.hidden = log.hidden = true; st.textContent = "다시 켜는 중…"; asked = true; post("/api/misra/start").finally(poll); };
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await post("/api/misra/config", { misra_dir: dir.value });
+      if (!r.ok) { st.textContent = r.error; return; }
+      cfg.hidden = true; asked = false; poll();
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  if (!IS_LOCAL) st.textContent = "MISRA C 검사는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
+  else poll();
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
 function mountAod(root, opts = {}) { return mountPeer("aod", root, opts); }
@@ -4337,21 +4582,21 @@ const LLM = {
   },
   // 여러 턴의 대화 (AI 비서): messages = [{role: user|assistant, content}], 마지막은 user
   // signal: 중지하면 바로 끊음 · onWait({left, n, of}): 서버가 바빠 다시 보내기까지 남은 초 (끝나면 null)
+  // onText(지금까지 받은 글): 주면 답을 만들어지는 대로 받음 (다시 보낼 때는 "" 로 한 번 부름) · onUsage({in, out, cache_read, cache_write}): 서버가 알려 준 토큰 수
   // 서버가 바쁘면(429 · 5xx) 세 번까지 기다렸다 다시 보내고, 답이 길이 한도에서 잘리면 한도를 늘려 한 번 더 받음
   BUSY_WAIT: [3, 8, 20],
-  async chat(system, messages, maxTokens = 2000, { signal, onWait = () => {} } = {}) {
+  async chat(system, messages, maxTokens = 2000, { signal, onWait = () => {}, onText = null, onUsage = () => {} } = {}) {
     if (this.mode === "launcher") {
       for (let n = 0, max = maxTokens; ;) {
-        const r = await fetch("/api/llm/chat", {
-          method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
-          body: JSON.stringify({ system, messages, max_tokens: max }), signal,
-        });
-        const j = await r.json();
+        if (onText) onText("");
+        const j = await this._send({ system, messages, max_tokens: max }, signal, onText);
+        if (j.usage) onUsage(j.usage);
         if (j.ok && !j.cut) return j.text;
         if (j.ok) { if (max >= 8000) throw new Error("AI 의 답이 너무 길어 잘렸습니다. 일을 나누어 요청해 주세요."); max = 8000; continue; }
         const wait = j.retry_after || this.BUSY_WAIT[n];
         if (!j.busy || n >= this.BUSY_WAIT.length || wait > 60) throw new Error((j.error || "LLM 오류") + (j.busy ? ` (${n ? `${n}번 다시 보냈지만 계속 바쁩니다. ` : ""}${j.retry_after ? `${j.retry_after}초 뒤에 ` : "잠시 뒤에 "}다시 해 주세요)` : ""));
         n++;
+        if (onText) onText("");
         for (let left = wait; left > 0; left--) { signal?.throwIfAborted(); onWait({ left, n, of: this.BUSY_WAIT.length }); await new Promise(f => setTimeout(f, 1000)); }
         signal?.throwIfAborted(); onWait(null);
       }
@@ -4359,6 +4604,29 @@ const LLM = {
     // 아티팩트 모드는 한 번에 글 하나만 보내므로 대화를 이어 붙여 보냄
     const talk = messages.map(m => (m.role === "user" ? "[사용자 쪽]\n" : "[비서 쪽]\n") + m.content).join("\n\n");
     return this.ask(system, talk + "\n\n[비서 쪽]\n", maxTokens);
+  },
+  // 런처에 보냄. onText 가 있으면 줄마다 JSON 하나로 받음: {"d": 글 조각} … 마지막 줄이 답({ok, text, cut, usage} 또는 {ok: false, …})
+  async _send(body, signal, onText) {
+    const r = await fetch("/api/llm/chat", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+      body: JSON.stringify(onText ? { ...body, stream: true } : body), signal,
+    });
+    if (!onText || !r.body || !/ndjson/.test(r.headers.get("Content-Type") || "")) return r.json();
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", text = "", last = null;
+    const take = line => {
+      if (!line.trim()) return;
+      let j; try { j = JSON.parse(line); } catch { return; }
+      if (typeof j.d === "string") { text += j.d; onText(text); } else last = j;
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      for (let i; (i = buf.indexOf("\n")) >= 0; buf = buf.slice(i + 1)) take(buf.slice(0, i));
+    }
+    take(buf + dec.decode());
+    return last || { ok: false, busy: true, error: "AI 의 답이 도중에 끊겼습니다." };
   },
   async ask(system, prompt, maxTokens = 2000) {
     if (this.mode === "launcher") {
@@ -4988,6 +5256,7 @@ const ASST_AGENTS = [
   { id: "desktop", name: "웹 데스크톱", about: "창을 열고, 지금 열린 창을 봄", tools: [
     { name: "desktop.windows", kind: "read", args: {}, desc: "지금 열린 창 목록" },
     { name: "desktop.open", kind: "view", args: { app: "app" }, desc: "앱 창을 엶 (app: 앱 ID)" },
+    { name: "desktop.tools", kind: "read", inner: true, args: { agents: "ids" }, desc: "이름만 적힌 툴의 도구 설명(인자 · 쓰는 법)을 읽음. agents: 툴 ID 여럿 (예: [\"aod\", \"diag\"])" },
     { name: "desktop.changes", kind: "read", args: {}, desc: "이 비서로 승인한 변경 기록 (최근 30개): 언제 · 무엇을 · 전과 후 · 되돌릴 수 있는지. id 는 desktop.undo 에 씀" },
     { name: "desktop.undo", kind: "change", batch: true, args: { change: "id" }, desc: "변경 기록의 하나를 되돌림 (change: desktop.changes 의 id). ECU ALM 에 보낸 것, 지우거나 만든 DFMEA 행도 됨. 되돌릴 수 있다고 나온 것만. 여럿이면 batch 하나에 모두, 나중에 바꾼 것부터" },
   ] },
@@ -5025,7 +5294,7 @@ const ASST_AGENTS = [
       desc: "콘솔의 바꾸는 명령 하나 (되돌리기 가능). 예 — schematic: value R5 10k · add … · connect U3.4 GND · apply / pcb: place · route · board layers 4 / system: impl … · generate. 문법은 aod.query 의 help 로 먼저 확인" },
     { name: "aod.ask", kind: "delegate", args: { console: "one:system|schematic|pcb|cad", request: "text" },
       desc: "AllInOneDesign 의 설계 AI 에게 일을 맡김: 블록 구성(system) · 회로 고치기와 부품 추가(schematic) · 배치와 배선(pcb) · 하우징(cad)처럼 설계 판단과 명령 여러 개가 필요한 일. 명령 하나로 되는 일은 aod.run 으로 함. request 는 사용자가 말한 요구와 값을 그대로 담은 요청. 바꾸는 명령은 사용자 승인 뒤에만 실행됨" },
-    { name: "aod.send", kind: "change", args: {}, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. DiagStudio 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감" },
+    { name: "aod.send", kind: "change", args: { reason: "one:auto|customer|problem|internal|safety|security|regulation?", overwrite: "one:yes|no?" }, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. DiagStudio 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감. reason: 이미 설계한 블록이 바뀌어 ECU ALM 이 변경 요청(CR)을 열 때 적을 변경 사유 — customer 고객 요구 변경 · problem 문제 조치(SUP.9) · internal 내부 개선 · safety 안전 · security 보안 · regulation 법규·인증. 사용자가 사유를 말했을 때만 넣고, 말하지 않았으면 빼서 auto(ASIL 항목이 걸리면 안전, 아니면 내부 개선)로 둠. 마지막으로 승인한 리비전만 가고, 승인 뒤 고친 것이 있으면 보내지 않고 그 이유를 돌려줌(그 수정을 승인하거나 되돌리는 것은 사용자가 정함). overwrite: 마지막 설계 뒤 ECU ALM 에서 고친 부품 번호(결과의 part_conflicts)를 설계 값으로 덮어쓸지 — 사용자가 덮어쓰라고 했을 때만 yes, 아니면 빼서 ECU ALM 값을 두고 충돌로 남김" },
   ] },
   { id: "aic", name: "AllInOneCode", about: "ECU ALM 의 SWE.1~3·HSI 로 C 코드와 유닛 테스트를 만드는 도구", tools: [
     { name: "aic.summary", kind: "read", args: { project: "id?" },
@@ -5193,6 +5462,7 @@ function asstDescribe(tool, a = {}) {
   const CON = { system: "시스템", schematic: "회로도", pcb: "PCB", cad: "기구 CAD" };
   const map = {
     "desktop.windows": () => "열린 창 확인",
+    "desktop.tools": () => `도구 설명 읽기: ${(Array.isArray(a.agents) ? a.agents : []).map(id => ASST_AGENT_NAME[id] || id).join(" · ")}`,
     "desktop.open": () => `${a.app} 창 열기`,
     "desktop.changes": () => "변경 기록 보기",
     "desktop.undo": () => "승인했던 변경 하나 되돌리기",
@@ -5281,15 +5551,62 @@ function asstDescribe(tool, a = {}) {
   return (Object.hasOwn(map, tool) ? map[tool] : () => tool)();
 }
 
-function asstSystemPrompt(apps = []) {
-  const agents = ASST_AGENTS.map(a => `## ${a.name} (${a.id})\n${a.about}\n` + a.tools.map(t =>
-    `- ${t.name} [${t.kind}] ${JSON.stringify(Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v === "app" ? apps.join("|") : v.replace(/^one:/, "")])))}: ${t.desc}`).join("\n")).join("\n\n");
+/* ---- 도구 설명을 필요한 만큼만 ----
+   지침(system)에는 늘 쓰는 에이전트(ASST_ALWAYS)의 도구만 자세히 싣고, 나머지 툴은 도구 이름만 실음. 그 툴의 인자와 쓰는 법은
+   쓸 때 대화에 [쓰는 법: 툴] 로 붙임 (asstToolsNote): 요청에 그 툴 이야기가 있거나(asstNeeds) 비서가 desktop.tools 로 읽을 때.
+   - 단계마다 보내는 지침이 짧아짐 (모든 도구를 실으면 지침의 2/3 가 도구 설명)
+   - 지침 자체는 요청이 달라도 같은 글이라, LLM 서버가 기억해 둔 것(캐시)을 계속 씀. 붙인 설명도 대화의 일부라 다음 단계부터 캐시에서 읽음 */
+const ASST_ALWAYS = ["desktop", "alm"];
+const asstToolLine = (t, apps = []) => `- ${t.name} [${t.kind}] ${JSON.stringify(Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v === "app" ? apps.join("|") : v.replace(/^one:/, "")])))}: ${t.desc}`;
+const asstAgentText = (a, apps = []) => `## ${a.name} (${a.id})\n${a.about}\n` + a.tools.map(t => asstToolLine(t, apps)).join("\n");
+// 이름만: 종류별로 (계획을 세울 때 읽는 일인지 바꾸는 일인지는 알아야 함)
+const ASST_KIND_NAME = { read: "읽기", view: "보기", delegate: "맡기기", change: "바꾸기" };
+const asstAgentBrief = a => `## ${a.name} (${a.id})\n${a.about}\n` + Object.entries(ASST_KIND_NAME).map(([k, n]) => [n, a.tools.filter(t => t.kind === k).map(t => t.name)]).filter(([, l]) => l.length).map(([n, l]) => `- ${n}: ${l.join(" · ")}`).join("\n");
+const ASST_TOOLS_MARK = "[쓰는 법: ";
+// 대화에 붙이는 도구 설명. 도구 결과가 아니라 화면이 비서에게 하는 말(note)이라, 여기 적힌 예시 값은 근거가 되지 않음
+function asstToolsNote(ids, apps = []) {
+  const list = ASST_AGENTS.filter(a => ids.includes(a.id));
+  return `${ASST_TOOLS_MARK}${list.map(a => a.id).join(" · ")}]\n아래 툴의 도구 설명입니다 (자료가 아니라 쓰는 법). 이 뒤로는 이 툴의 도구를 바로 부를 수 있습니다.\n\n` + list.map(a => asstAgentText(a, apps)).join("\n\n");
+}
+// 대화에 도구 설명이 이미 와 있는 툴 (오래돼 대화에서 빠진 것은 다시 붙여야 함)
+function asstTaught(convo) {
+  const out = new Set(ASST_ALWAYS);
+  for (const m of convo) if (m.kind === "note" && String(m.content).startsWith(ASST_TOOLS_MARK)) String(m.content).slice(ASST_TOOLS_MARK.length, String(m.content).indexOf("]")).split(" · ").forEach(id => { if (ASST_AGENT_NAME[id]) out.add(id); });
+  return out;
+}
+// 이 요청에 쓸 만한 툴: 요청 글에 그 툴 이야기가 있거나, 그 창이 열려 있거나, 가까운 대화에서 그 툴을 썼을 때. 놓쳐도 비서가 desktop.tools 로 읽음
+const ASST_HINT = {
+  aod: /회로|PCB|기판|아트워크|부품|소자|배선|블록도|데이터\s*시트|datasheet|핀\s*맵|net\b|넷|HWE|HSI|HWPART|하드웨어|AllInOne\s*Design|올인원\s*디자인|\bAOD\b/i,
+  aic: /코드|유닛|함수|헤더|소스|컴파일|빌드|단위\s*시험|유닛\s*테스트|MCAL|SWE\.?\s?3|AllInOne\s*Code|올인원\s*코드|\bAIC\b/i,
+  diag: /진단|임계|디바운스|\bDTC\b|freeze|프리즈|억제|공차|threshold|FTTI/i,
+  dfmea: /FMEA|고장\s*모드|S\s*\/\s*O\s*\/\s*D|심각도|발생도|검출도|\bAP\b|안전\s*메커니즘|FTTI/i,
+  safety: /안전\s*(분석|목표|요구)|ASIL|HARA|위험원|FTTI|FDTI|FRTI|\b(TSR|FSR|HZ|SG|SM)-|기능\s*안전/i,
+  tas: /TestAutoStudio|\bTAS\b|TRACE32|CANoe|CANape|SwTS|시험\s*(을\s*)?(자동|실행|돌|결과|이력)|자동\s*시험|테스트\s*(를\s*)?(자동|실행|돌)/i,
+  gitstudio: /\bgit\b|깃|GitStudio|커밋|commit|푸시|push|\bpull\b|브랜치|branch|저장소|스테이지|stage/i,
+  meet: /회의|미팅|meeting/i,
+  voice: /음성|받아\s*[쓰쓴썼적]|녹음/i,
+};
+function asstNeeds(text, convo = [], isOpen = () => false) {
+  const t = String(text || ""), out = new Set();
+  for (const a of ASST_AGENTS) {
+    if (ASST_ALWAYS.includes(a.id)) continue;
+    if ((ASST_HINT[a.id] && ASST_HINT[a.id].test(t)) || t.includes(a.name) || new RegExp(`\\b${a.id}\\.`).test(t)) out.add(a.id);
+    else { try { if (isOpen(a.id)) out.add(a.id); } catch { /* 창을 알 수 없으면 넘어감 */ } }
+  }
+  for (const m of convo.slice(-30)) if (m.kind === "tool" && m.agent && ASST_AGENT_NAME[m.agent] && !ASST_ALWAYS.includes(m.agent)) out.add(m.agent);
+  return ASST_AGENTS.map(a => a.id).filter(id => out.has(id));
+}
+
+// full: 모든 도구를 지침에 실음 (예전 방식. 비교 · 시험용)
+function asstSystemPrompt(apps = [], { full = false } = {}) {
+  const agents = ASST_AGENTS.map(a => (full || ASST_ALWAYS.includes(a.id) ? asstAgentText(a, apps) : asstAgentBrief(a))).join("\n\n");
   return `당신은 웹 데스크톱의 AI 비서입니다. 사용자는 자동차 ECU 개발자이고, 웹 데스크톱 안에서 ECU ALM(ASPICE 산출물 관리),
 AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), DiagStudio(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 쓰고, TestAutoStudio(SW 시험 자동 실행), GitStudio(Git), 회의, 음성 기록도 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
 
 # 툴별 에이전트와 도구
 [read] 는 읽기만, [view] 는 화면을 열거나 내려받기, [delegate] 는 그 툴의 에이전트에게 맡기기, [change] 는 바꾸기(사용자가 승인해야 실행)입니다. ? 가 붙은 인자는 없어도 됩니다.
-${agents}
+${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 도구는 아래에 인자와 설명이 있습니다. 다른 툴은 도구 이름만 있고, 인자와 쓰는 법은 대화에 "${ASST_TOOLS_MARK}툴 ID]" 로 옵니다. 쓰려는 툴의 설명이 대화에 아직 없으면 desktop.tools 로 먼저 읽습니다 (여러 툴이면 agents 에 함께). 인자를 짐작해서 부르지 않습니다.
+`}${agents}
 
 # 답하는 형식
 매번 JSON 하나만 답합니다. 다른 글은 쓰지 않습니다.
@@ -5404,6 +5721,74 @@ function asstParse(raw) {
   return { error: "JSON 이 끝나지 않음" };
 }
 
+// 만들어지는 중인 답(아직 끝나지 않은 JSON)에서 지금까지 온 것: {say, final, more, tool, plan(계획을 쓰는 중인지)}. 맨 바깥 객체의 글 값만 봄
+function asstPeek(text) {
+  const s = String(text || ""), n = s.length, out = {};
+  let i = s.indexOf("{") + 1;
+  if (!i) return out;
+  const ws = () => { while (i < n && /\s/.test(s[i])) i++; };
+  const str = () => {                              // s[i] 가 여는 따옴표. 닫는 따옴표가 아직 안 왔으면 온 데까지 (done: false)
+    let v = "";
+    for (i++; i < n; ) {
+      const c = s[i];
+      if (c === '"') { i++; return { v, done: true }; }
+      if (c !== "\\") { v += c; i++; continue; }
+      const e = s[i + 1];
+      if (e === undefined) break;                  // 이스케이프가 덜 옴
+      if (e === "u") { const h = s.slice(i + 2, i + 6); if (h.length < 4) break; if (/^[0-9a-fA-F]{4}$/.test(h)) v += String.fromCharCode(parseInt(h, 16)); i += 6; continue; }
+      v += { n: "\n", t: "\t", r: "", b: "", f: "" }[e] ?? e; i += 2;
+    }
+    i = n;
+    return { v, done: false };
+  };
+  const skip = () => {                             // 글이 아닌 값 하나(객체 · 배열 · 수 · true · null)를 건너뜀. 끝까지 오지 않았으면 false
+    for (let depth = 0; i < n; ) {
+      const c = s[i];
+      if (c === '"') { if (!str().done) return false; continue; }
+      if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") { if (!depth) return true; if (!--depth) { i++; return true; } }
+      else if (c === "," && !depth) return true;
+      i++;
+    }
+    return false;
+  };
+  for (;;) {
+    ws();
+    if (s[i] === ",") { i++; continue; }
+    if (s[i] !== '"') break;
+    const k = str();
+    if (!k.done) break;
+    ws();
+    if (s[i] !== ":") break;
+    i++; ws();
+    if (i >= n) { if (k.v === "plan") out.plan = true; break; }
+    if (s[i] === '"') { const v = str(); if (["say", "final", "more", "tool"].includes(k.v)) out[k.v] = v.v; if (!v.done) break; }
+    else { if (k.v === "plan") out.plan = true; if (!skip()) break; }
+  }
+  return out;
+}
+
+// 쓰는 중인 답을 미리 보일 글: 아직 닫히지 않은 굵게 표시(**)는 빼고 보임 (닫히면 굵게 보임)
+function asstDraft(text) {
+  let t = String(text || "");
+  if ((t.match(/\*\*/g) || []).length % 2) { const i = t.lastIndexOf("**"); t = t.slice(0, i) + t.slice(i + 2); }
+  return t.replace(/\*$/, "");
+}
+
+// 한 요청에서 AI 서버가 알려 준 토큰 수를 더함. text(): "AI 5번 · 입력 61,200토큰 (78% 는 캐시에서 읽음) · 출력 560토큰". 알려 준 것이 없으면 ""
+function asstUsage() {
+  const u = { calls: 0, in: 0, out: 0, cache_read: 0, cache_write: 0 };
+  return {
+    u,
+    add(x) { if (!x || typeof x !== "object") return; u.calls++; for (const k of ["in", "out", "cache_read", "cache_write"]) u[k] += Number.isFinite(x[k]) && x[k] > 0 ? x[k] : 0; },
+    text(sec = 0) {
+      const all = u.in + u.cache_read + u.cache_write;
+      if (!u.calls || !(all + u.out)) return "";
+      return `AI ${u.calls}번 · 입력 ${all.toLocaleString("en-US")}토큰${u.cache_read ? ` (${Math.round(u.cache_read / all * 100)}% 는 캐시에서 읽음)` : ""} · 출력 ${u.out.toLocaleString("en-US")}토큰${sec >= 1 ? ` · ${Math.round(sec)}초` : ""}`;
+    },
+  };
+}
+
 // 다음 요청에 넘길 대화. 최근 30개는 그대로, 그보다 앞은 사용자가 한 말과 그때의 마무리 답만 남김: 도구 결과가 길어도 사용자가 말한 값은 잊지 않음
 // (말 60번까지. 마무리 답은 짧게 줄이되 가까운 10개는 넉넉히). 마무리 답에는 그때 확인된 ID 와 값(ok)이 붙어 있어, 도구 결과가 사라져도 앞에서 읽은 것인지 앎.
 // 사용자 말로 시작하고 비서 말로 끝나게 함 (중지돼 끝이 사용자 쪽이면 표시를 붙임)
@@ -5425,13 +5810,17 @@ function asstTrim(convo, n = 30, keep = 60) {
 
 const asstClip = (v, n = 10000) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t.length > n ? t.slice(0, n) + " …(잘림)" : t; };
 
-// LLM 에 보낼 꼴: 역할 · 글 · 그림만. 여러 툴을 거치면 길어지므로 마지막 12개보다 앞의 도구 결과는 줄여 보냄 (근거 확인은 줄이지 않은 대화로 함)
-function asstWire(convo, full = ASST_READ_MAX, short = 1500) {
-  let left = full;
-  return convo.map(m => ({ role: m.role, content: String(m.content), ...(m.images ? { images: m.images } : {}), kind: m.kind })).reverse().map(({ kind, ...m }) => {
-    if (kind === "tool" && --left < 0) m.content = asstClip(m.content, short);
-    return { kind, ...m };
-  }).reverse().reduce((out, { kind, ...m }, i, all) => {              // 한 번에 읽은 결과들은 한 말로 묶어 보냄
+// LLM 에 보낼 꼴: 역할 · 글 · 그림만. 여러 툴을 거치면 길어지므로 앞의 도구 결과는 줄여 보냄 (근거 확인은 줄이지 않은 대화로 함).
+// 줄이는 경계는 ASST_WIRE_STEP 개씩 한꺼번에 옮김: 단계마다 하나씩 옮기면 보내는 글의 앞부분이 매번 달라져, LLM 서버가 앞부분을 기억해 두는 캐시를 쓰지 못함.
+// 그래서 줄이지 않고 보내는 도구 결과는 마지막 full ~ full + step − 1 개
+const ASST_WIRE_STEP = 6;
+function asstWire(convo, full = ASST_READ_MAX, short = 1500, step = ASST_WIRE_STEP) {
+  let cut = Math.max(0, Math.floor((convo.filter(m => m.kind === "tool").length - full) / step) * step);      // 앞에서부터 이만큼을 줄임
+  return convo.map(m => {
+    const w = { kind: m.kind, role: m.role, content: String(m.content), ...(m.images ? { images: m.images } : {}) };
+    if (m.kind === "tool" && cut-- > 0) w.content = asstClip(w.content, short);
+    return w;
+  }).reduce((out, { kind, ...m }, i, all) => {              // 한 번에 읽은 결과들은 한 말로 묶어 보냄
     if (kind === "tool" && i && all[i - 1].kind === "tool") out.at(-1).content += "\n\n" + m.content; else out.push(m);
     return out;
   }, []);
@@ -5746,6 +6135,7 @@ const ASST_NEAR = { normal: /normal|정상/i, limit: /limit|한계/i, thr: /thr|
 // 인자에 든 ID · 값 · 등급의 근거를 확인. {bad: 못 찾은 것, from: 승인 카드에 적을 출처, claims: 미리 보기 뒤에 단위와 지금 값으로 확정할 값}
 function asstProve(tool, args, known) {
   const spec = ASST_TOOLS[tool], bad = [], from = [], claims = [], moves = [];
+  if (tool === "desktop.tools") return { bad, from, claims, moves };       // 툴 ID 는 지침에 적힌 것 (자료의 ID 가 아님)
   const moved = (has, what) => { if (known.user.some(has)) return; const t = asstReadIn(known, has); if (t) moves.push({ from: t.agent, what }); };
   const value = (field, v, near, label, name) => {
     const key = `${tool}|${args.id || ""}|${field}`, c = { key, field, value: v, label, claims: asstClaims(field, v, known, key), ...(o => ({ tool: o ? o.text : "", agent: o ? o.agent : "" }))(asstOriginOf(v, known, near)) };
@@ -5929,7 +6319,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["DiagStudio", "Diag Studio", "진단 스튜디오", "다이아그 스튜디오", "진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["DiagStudio", "Diag Studio", "진단 스튜디오", "다이아그 스튜디오", "진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], utit: ["UT/IT Studio", "UT IT Studio", "Unit Test Studio", "Integration Test Studio", "유닛 테스트", "유닛 시험", "단위 시험", "통합 테스트", "통합 시험"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], misra: ["MISRA C 검사", "MISRA", "미스라"], eol: ["EOL 스튜디오", "EOL Studio", "EOL"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
@@ -6030,6 +6420,21 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
     if (last && last[1] === plan.length - 1 && open.length === 1 && (step === plan.length || /정리|요약|알려|알리|보고|설명|비교|답하|판단/.test(last[0].text))) last[0].state = "told";
   };
   const asked = [...convo].reverse().find(m => m.role === "user" && !m.kind)?.content || "";
+  // 도구 설명: 이 요청에 쓸 만한 툴의 것을 요청 앞에 붙임. taught: 대화에 설명이 와 있는 툴
+  const taught = asstTaught(convo);
+  const teach = ids => { const add = ASST_AGENTS.map(a => a.id).filter(id => ids.includes(id) && !taught.has(id)); add.forEach(id => taught.add(id)); return add; };
+  const learn = tool => { const a = Object.hasOwn(ASST_TOOLS, tool) ? ASST_TOOLS[tool].agent : "", add = a ? teach([a]) : []; if (add.length) note(asstToolsNote(add, apps)); };      // 설명 없이 부른 툴: 다음부터는 알고 부르게
+  { const add = teach(asstNeeds(asked, convo, isOpen)), at = convo.findLastIndex(m => m.role === "user" && !m.kind);
+    if (add.length) convo.splice(Math.max(at, 0), 0, { role: "user", content: asstToolsNote(add, apps), kind: "note" }); }
+  // desktop.tools: 실행할 것이 없고 설명을 대화에 붙임. 없는 툴 ID 면 그 까닭
+  const tools = (args, say = "") => {
+    const ids = args.agents, none = ids.filter(id => !ASST_AGENT_NAME[id]);
+    if (none.length) return [`agents 는 ${ASST_AGENTS.filter(a => !ASST_ALWAYS.includes(a.id)).map(a => a.id).join(", ")} 중에서 (${none.join(", ")} 는 없음)`];
+    const add = teach(ids);
+    on({ type: "step", n: ++seq, tool: "desktop.tools", agent: "desktop", say, what: asstDescribe("desktop.tools", args), state: "done", summary: add.length ? `도구 ${ASST_AGENTS.filter(a => add.includes(a.id)).reduce((n, a) => n + a.tools.length, 0)}개` : "이미 알고 있음" });
+    note(add.length ? asstToolsNote(add, apps) : `${ASST_TOOLS_MARK}${ids.join(" · ")}]\n이 툴의 도구 설명은 이미 위에 있습니다 (${ASST_ALWAYS.join(" · ")} 의 것은 지침에). 바로 부르세요.`);
+    return [];
+  };
   let spare = null, checked = false;                                  // spare: 근거를 다시 묻기 전의 답 (다시 받지 못하면 그것을 씀)
   const settleAnswer = () => {                                        // 다시 받은 답이 있으면 앞의 답과 [확인] 은 대화에서 뺌
     if (!spare) return;
@@ -6139,7 +6544,8 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
       if (i >= ASST_READ_MAX) { no.push(`${i + 1}번째부터는 읽지 않았습니다 (한 번에 ${ASST_READ_MAX}개까지)`); break; }
       const wrongs = asstCheck(s.tool, s.args, apps);
       if (!wrongs.length) wrongs.push(...asstProve(s.tool, s.args, known).bad);
-      if (wrongs.length) { bad.push(`${i + 1}번째: ${wrongs.join(", ")}`); continue; }
+      if (wrongs.length) { learn(s.tool); bad.push(`${i + 1}번째: ${wrongs.join(", ")}`); continue; }
+      if (s.tool === "desktop.tools") { const no = tools(s.args); if (no.length) bad.push(`${i + 1}번째: ${no.join(", ")}`); else got++; continue; }
       const what = asstDescribe(s.tool, s.args), ev = { type: "step", n: ++seq, tool: s.tool, agent: ASST_TOOLS[s.tool].agent, say: "", what, state: "running" };
       on(ev);
       try {
@@ -6149,6 +6555,7 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
         got++; worked = true;
         on({ ...ev, state: "done", summary: t._summary });
         convo.push({ role: "user", content: "[도구 결과] " + asstClip(t.res, Math.min(10000, size)), kind: "tool", source: t.source, at: Date.now(), agent: ev.agent });
+        learn(s.tool);
       } catch (e) { const why = String(e && e.message || e).slice(0, 500); on({ ...ev, state: "error", summary: why.slice(0, 300) }); no.push(`${what}: ${why}`); if (e && e.found) convo.push({ role: "user", content: "[도구 결과] " + JSON.stringify(e.found), kind: "tool", source: `${ASST_AGENT_NAME[ev.agent]} · ${what}`, at: Date.now(), agent: ev.agent }); }
     }
     if (got) { misses = 0; wrong = 0; }
@@ -6284,7 +6691,9 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
     const bad = asstCheck(step.tool, step.args, apps), proof = bad.length ? null : asstProve(step.tool, step.args, known);
     if (proof) bad.push(...proof.bad);
     if (skipped.has(asstKey(step.tool, step.args))) bad.push("빼기로 한 단계입니다");
-    if (bad.length) { if (blocked(step.tool, Object.hasOwn(ASST_TOOLS, step.tool) ? asstDescribe(step.tool, step.args || {}) : step.tool, bad)) return convo; continue; }
+    if (!bad.length && step.tool === "desktop.tools") bad.push(...tools(step.args || {}, step.say));
+    if (bad.length) { learn(step.tool); if (blocked(step.tool, Object.hasOwn(ASST_TOOLS, step.tool) ? asstDescribe(step.tool, step.args || {}) : step.tool, bad)) return convo; continue; }
+    if (step.tool === "desktop.tools") { wrong = 0; continue; }
     const spec = ASST_TOOLS[step.tool], what = asstDescribe(step.tool, step.args);
     const ev = { type: "step", n: ++seq, tool: step.tool, agent: spec.agent, say: step.say, what, state: "running" };
     on(ev);
@@ -6323,6 +6732,7 @@ async function asstRun({ ask, exec, confirm, preview = async () => null, record 
       on({ ...ev, state: "done", summary: t._summary, ...drew(step.tool, s.moves, t._back) });
       log({ decision: "approved", state: "done", summary: t._summary, changed: t._changed, undo: t._undo });
       convo.push({ role: "user", content: "[도구 결과] " + asstClip(t.res), kind: "tool", source: t.source, at: Date.now(), agent: spec.agent, ...(spec.kind === "change" ? { made: true } : {}) });
+      learn(step.tool);
       if (t._refused) { stopHere("refused", what, t._refused); note("[중단] 사용자가 그 안의 단계를 승인하지 않았습니다. 뒤 단계는 실행하지 않습니다. 어디까지 됐는지 final 로 알리세요."); }
     } catch (e) { log({ decision: "approved", state: "error", summary: String(e && e.message || e).slice(0, 500) }); failed(ev, what, e, spec.kind !== "read" && !(e && e.soft)); }        // soft: 없는 것을 열려고 해 아무 일도 없었음
   }
@@ -6452,7 +6862,7 @@ function asstTraceLine(r, names = {}) {
   if (r.k === "sub") return `└ ${I[r.state] || "·"} ${r.who ? r.who + " · " : ""}${r.what}${r.summary ? ` — ${r.summary}` : ""}`;
   if (r.k === "card") return `승인 카드: ${r.what} → ${r.answer}`;
   if (r.k === "final") return `답: ${r.text}${r.halt ? ` [멈춤: ${r.halt}]` : ""}`;
-  return `${{ halt: "멈춤", partial: "일부 실패", error: "오류", sys: "알림", llm: "AI 서버" }[r.k] || r.k}: ${r.text || ""}`;
+  return `${{ halt: "멈춤", partial: "일부 실패", error: "오류", sys: "알림", llm: "AI 서버", usage: "AI 사용" }[r.k] || r.k}: ${r.text || ""}`;
 }
 const asstClock = t => { const d = new Date(t); return isNaN(d) ? "" : [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":"); };
 // 접수 하나를 Markdown 으로 (관리자가 이슈나 개발 도구에 붙여 넣음). 런처 쪽 정보(server)는 관리자가 받은 것에만 있음
@@ -6862,7 +7272,7 @@ const ASST_EXEC = {
     return { ...r, _undo: r.undo_token ? { tool: "aod.undo", args: { token: r.undo_token } } : null, _summary: (r.changed === false ? "바뀐 것 없음 · " : "") + String(r.output).split("\n")[0].slice(0, 90), _changed: `AllInOneDesign: ${a.command}${r.changed === false ? " (설계는 그대로)" : r.changed === null ? " (바뀌었는지 그 창에서 확인하세요)" : ""}` };
   },
   "aod.send": async (a, run, ctx) => {
-    const had = await asstSends(ctx.to), r = await Bridge.ask("aod", "send", { expect: ctx.rev }, { approved: true, timeout: 330000 });
+    const had = await asstSends(ctx.to), r = await Bridge.ask("aod", "send", { expect: ctx.rev, reason: ctx.reason || "", ...(ctx.overwrite ? { overwrite: true } : {}) }, { approved: true, timeout: 330000 });
     asstAlmRefresh();
     const n = (r.diags || []).length;
     return { ...r, diags: n, _undo: await asstSent(ctx.to, had), _summary: r.unchanged ? "설계는 ECU ALM 과 이미 같음" : `부품 ${r.parts} · 넷 ${r.nets}`, _changed: `ECU ALM ${r.to}: 설계 결과 (부품 ${r.parts} · 넷 ${r.nets}${n ? ` · 진단 ${n}` : ""})${r.unchanged ? " — 설계는 이미 같아서 그대로" : ""}` };
@@ -7085,9 +7495,12 @@ const ASST_PREVIEW = {
     const now = v ? await Bridge.ask("aod", "query", { console: "schematic", command: `parts ${v.ref}` }).then(q => (String(q.output).split("\n").map(l => l.trim()).find(l => l.toUpperCase().startsWith(v.ref + " ")) || "").slice(v.ref.length).split(" · ")[0].trim(), () => "") : "", was = asstPartNum(now);
     return { ...(now ? { before: `${v.ref}: ${now}`, after: `${v.ref}: ${v.text}` } : {}), ...(was !== null && now ? { basis: { value: { was, unit: /^R/.test(v.ref) ? "Ω" : "" } } } : {}), lines: [`대상: ${r.source}`, s.circuit ? `지금 설계: 부품 ${s.circuit.parts} · 넷 ${s.circuit.nets}` : `지금 설계: 블록 ${s.blocks.length}개`, "승인한 뒤에도 [변경 기록]이나 그 콘솔의 undo 로 되돌릴 수 있습니다"] };
   },
-  "aod.send": async () => {
-    const r = await Bridge.ask("aod", "send"), had = r.diags && r.diags.length ? await asstJSON("/alm/diag" + asstQ({ project: r.to })).catch(() => null) : null;
-    return { lines: [`받는 곳: ECU ALM ${r.to}`, `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : "", ...asstDiagSwap(r.diags, had)], ctx: { rev: r.rev, to: r.to } };
+  "aod.send": async a => {
+    const reason = a && a.reason && a.reason !== "auto" ? a.reason : "", overwrite = !!(a && a.overwrite === "yes"),
+      r = await Bridge.ask("aod", "send", { ...(reason ? { reason } : {}), ...(overwrite ? { overwrite: true } : {}) }), had = r.diags && r.diags.length ? await asstJSON("/alm/diag" + asstQ({ project: r.to })).catch(() => null) : null;
+    return { lines: [`받는 곳: ECU ALM ${r.to}`, r.revision ? `보낼 리비전: ${r.revision} (마지막으로 승인한 설계)` : "", `보낼 것: 부품 ${r.parts} · 넷 ${r.nets} · 해석 ${r.analyses}`, r.blocks_without_parts.length ? `부품이 없는 ALM 블록: ${r.blocks_without_parts.join(", ")}` : "", r.parts_without_block ? `블록에 속하지 않은 부품 ${r.parts_without_block}개` : "", r.reason ? `변경 요청을 열면 적을 사유: ${r.reason}` : "",
+      ...(r.part_conflicts || []).slice(0, 6).map(c => `ECU ALM 에서 바뀐 부품 번호: ${c.block} ${c.title} — ECU ALM ${c.alm || "비어 있음"} / 설계 ${c.design}`),
+      r.part_conflicts && r.part_conflicts.length ? `부품 번호: ${r.part_choice}` : "", ...asstDiagSwap(r.diags, had)], ctx: { rev: r.rev, to: r.to, reason, overwrite } };
   },
   "aic.send": async () => {
     const r = await Bridge.ask("aic", "send", {}, { timeout: 120000 });
@@ -7517,6 +7930,62 @@ const ASST_CHAT = {
   },
   clear(key) { try { localStorage.removeItem(key); } catch {} },
 };
+const ASST_TAKE = new Map();              // 비서 창 pid → 창 내용을 받는 함수
+const ASST_SHARE_ASKS = ["이 내용을 요약해줘", "빠지거나 이상한 것을 찾아줘", "다음에 할 일을 정리해줘", "관련된 ECU ALM 항목을 찾아줘"];
+// 답이 "어느 것으로 할까요?"처럼 고르라고 묻고 번호 목록이 하나 있으면 그 목록 (2 ~ 6개). 아니면 []
+function asstPicks(text) {
+  const L = String(text).split("\n").map(l => l.trim()).filter(Boolean), at = L.map((l, i) => (/^\d+[.)]\s/.test(l) ? i : -1)).filter(i => i >= 0);
+  if (at.length < 2 || at.length > 6 || at.at(-1) - at[0] !== at.length - 1 || !at.every((i, n) => parseInt(L[i], 10) === n + 1)) return [];
+  const around = [L[at[0] - 1] || "", ...L.slice(at.at(-1) + 1)].join(" ");
+  return /(어느|어떤|무엇|몇 번|골라|고르|선택).*(\?|까요|주세요)/.test(around) ? at.map(i => L[i].replace(/^\d+[.)]\s+/, "").replace(/\*\*|`/g, "").slice(0, 200)) : [];
+}
+/* 창 내용 공유: 창 하나에서 비서에게 줄 글을 읽음. 고른 글이 있으면 그것만, 없으면 그 창이 보고 있는 내용.
+   - 툴 창은 비서가 쓰는 조회 도구로 읽음 (로그인 · 권한은 그대로). ECU ALM 은 wd.ask "share" 에 답하는 버전이면 보고 있는 화면을, 아니면 제목의 항목이나 현황을
+   - AI 연결 창(API 키)과 게임은 공유하지 않음 */
+const Share = {
+  NO: new Set(["assistant", "aiset", "pinball", "gems", "star"]),
+  TOOL: { aod: "aod.state", aic: "aic.state", diag: "diag.state", safety: "safety.state", dfmea: "dfmea.status", tas: "tas.status", gitstudio: "gitstudio.state", meet: "meet.list" },
+  can: w => !Share.NO.has(w.app),
+  head: t => { const l = String(t).replace(/[#*`>|]/g, "").trim().split("\n")[0].trim(); return l.length > 40 ? l.slice(0, 40) + "…" : l; },
+  picked(w) {
+    const f = document.activeElement, el = w.el.contains(f) && /^(TEXTAREA|INPUT)$/.test(f.tagName) && f.type !== "password" ? f : w.el.querySelector(".body textarea");
+    if (el && el.selectionEnd > el.selectionStart) return el.value.slice(el.selectionStart, el.selectionEnd).trim();
+    const here = getSelection();
+    if (here && !here.isCollapsed && w.el.querySelector(".body").contains(here.anchorNode)) return here.toString().trim();
+    try { return String(w.el.querySelector("iframe")?.contentWindow.getSelection() || "").trim(); } catch { return ""; }      // 다른 주소의 창은 읽을 수 없음
+  },
+  async read(w) {
+    const app = winAppId(w), name = APPS[app]?.name || w.title, base = { key: "w" + w.pid, app, name, at: Date.now() }, sel = this.picked(w);
+    if (sel) return { ...base, detail: "고른 글 · " + this.head(sel), text: sel };
+    if (app === "alm") {
+      const st = Bridge.frames.get(w.pid);
+      if (st && st.ready && st.ask) {
+        const r = await Bridge.ask(st.kind, "share", {}, { pid: w.pid, timeout: 15000 });
+        return { ...base, detail: String(r.what || w.title).slice(0, 100), text: JSON.stringify(r, null, 1) };
+      }
+      const id = (w.title.match(/\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{3,}\b/) || [])[0], r = await ASST_EXEC[id ? "alm.item" : "alm.overview"](id ? { id } : {});
+      return { ...base, detail: id || "단계별 현황", text: this.json(r) };
+    }
+    if (this.TOOL[app]) { const r = await ASST_EXEC[this.TOOL[app]]({}); return { ...base, detail: String(r._summary || "지금 상태").slice(0, 100), text: this.json(r) }; }
+    if (app === "memo") { const t = w.el.querySelector(".bar input").value, b = w.el.querySelector("textarea").value; if (!b.trim()) throw new Error("메모가 비어 있습니다."); return { ...base, detail: t || this.head(b), text: `${t}\n\n${b}` }; }
+    if (app === "sheet") {
+      const rows = [...w.el.querySelectorAll("tbody tr")].map(r => [...r.querySelectorAll("td")].map(c => c.textContent).join("\t").replace(/\t+$/, ""));
+      while (rows.length && !rows.at(-1)) rows.pop();
+      if (!rows.length) throw new Error("시트가 비어 있습니다.");
+      return { ...base, detail: `표 ${rows.length}행`, text: rows.join("\n") };
+    }
+    let t = "";
+    try { const f = w.el.querySelector("iframe"); t = f ? f.contentDocument.body.innerText : w.el.querySelector(".body").innerText; } catch {}
+    if (!t || !t.trim()) throw new Error("이 창의 내용은 읽을 수 없습니다. 글을 복사해 입력칸에 붙여 넣어 주세요.");
+    return { ...base, detail: w.title, text: t.trim() };
+  },
+  json: r => JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith("_"))), null, 1),
+  // 창의 단추 · 메뉴에서: 열려 있는 비서 창(없으면 새로)에 붙임
+  to(w) {
+    const a = [...WM.wins.values()].find(x => x.app === "assistant"), pid = a ? a.pid : WM.open("assistant");
+    return ASST_TAKE.get(pid)?.(w);
+  },
+};
 const ASST_EXAMPLES = [
   "DADU 회로로 진단 임계값을 새로 계산하고, 점검이 필요한 진단을 알려줘",
   "SW DFMEA 에서 AP 가 H 인 행을 보고, 연결된 유닛이 코드로 만들어지는지 확인해줘",
@@ -7552,12 +8021,14 @@ function mountAssistant(root, opts = {}) {
         <div class="btns"><button type="submit" class="ok">접수</button><button type="button" class="mine">내 접수 보기</button><button type="button" class="save" hidden>파일로 저장</button><span class="rmsg" role="status"></span></div>
       </form>
       <div class="wait" hidden><span class="spin" aria-hidden="true"></span><span class="t" role="status"></span><span class="s" aria-hidden="true"></span></div>
+      <div class="share" hidden></div>
       <div class="foot">
+        <button class="plus" type="button" aria-haspopup="menu" title="열린 창의 내용을 비서에게 공유 (글을 끌어다 놓아도 됩니다)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>창 내용</span></button>
         <textarea rows="2" placeholder="예: SYS.2 요구사항 중 SWE.1 로 전개되지 않은 것 찾아줘 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
         <button class="send" type="button">보내기</button><button class="stop" type="button" hidden>중지</button>
       </div>
-      <div class="note">요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. 안 되는 것 · 고쳤으면 하는 것은 [문제 접수]로 관리자에게 알립니다. ECU ALM 에이전트는 그 프로젝트의 AI 설정을, 없으면 이 AI 연결을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.
-        <label>시작하기 전에 계획 확인 <select class="planmode"><option value="">바꾸는 일이 둘 이상일 때</option><option value="always">할 일이 둘 이상이면 늘</option><option value="never">묻지 않고 시작</option></select></label></div>
+      <div class="note"><div class="nr"><details><summary>보내는 내용과 저장되는 곳</summary>요청과 툴 조회 결과는 'AI 연결'에 설정한 LLM 서버로 전송됩니다. 대화는 이 브라우저에 저장되고, [새 대화]를 누르면 지워집니다. 승인한 변경은 [변경 기록]에, 한 일의 흐름은 [총괄]의 지난 요청에 남습니다. 안 되는 것 · 고쳤으면 하는 것은 [문제 접수]로 관리자에게 알립니다. ECU ALM 에이전트는 그 프로젝트의 AI 설정을, 없으면 이 AI 연결을 씁니다. 데이터를 바꾸는 일은 여기서 승인해야만 실행됩니다. ID · 임계값 · 등급은 말씀하신 것이나 툴에서 읽은 것만 씁니다.</details>
+        <label>시작하기 전에 계획 확인 <select class="planmode"><option value="">바꾸는 일이 둘 이상일 때</option><option value="always">할 일이 둘 이상이면 늘</option><option value="never">묻지 않고 시작</option></select></label></div></div>
     </div>`;
   const $ = s => root.querySelector(s);
   const log = $(".log"), ta = $(".foot textarea"), send = $(".send"), stop = $(".stop"), llm = $(".llm");
@@ -7586,13 +8057,15 @@ function mountAssistant(root, opts = {}) {
   const add = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
   const AGENT = ASST_AGENT_NAME;
   const ICON = { running: "…", done: "✓", error: "✕", refused: "–", waiting: "?", denied: "✕" };
+  const STEP = { running: "하는 중", done: "완료", error: "실패", refused: "하지 않음", waiting: "승인 대기", denied: "거절됨" }, KIND = { read: "조회", view: "화면", delegate: "맡기기", change: "변경" };
   // 화면에 남기는 것: 종류와 자료를 trail 에 적고 그 자료로 그림. 다시 열면 같은 자료로 다시 그림
   const DRAW = {
-    me: d => ["msg me", (d.pics ? `<div class="pics">${d.pics}</div>` : d.n ? `<small>그림 ${Number(d.n)}장</small><br>` : "") + esc(d.t)],
+    me: d => ["msg me", (d.pics ? `<div class="pics">${d.pics}</div>` : d.n ? `<small>그림 ${Number(d.n)}장</small><br>` : "") + (d.sh && d.sh.length ? `<div class="shs">${d.sh.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : "") + esc(d.t)],
     ai: d => ["msg ai", asstMd(d.t, d.diag) + (d.more ? `<details class="more"><summary>자세히 (${d.more.split("\n").filter(l => l.trim()).length}줄)</summary>${asstMd(d.more, d.diag)}</details>` : "")],
     // 만들어 내려받은 파일: 다시 누르면 지금 내용으로 새로 만들어 받음
     file: d => ["file", `<span class="i">↓</span> <b>${esc(d.file)}</b> <small>${esc(d.err || (d.size ? asstSize(d.size) : ""))}</small> <button type="button" class="get"${d.busy ? " disabled" : ""}>${d.busy ? "만드는 중…" : "다시 받기"}</button>`],
     sys: d => ["msg sys", esc(d.t)],
+    usage: d => ["usage", esc(d.t)],
     // 잘 안 된 요청 끝에: 관리자에게 알릴 수 있게. id 가 있으면 이미 접수한 것
     trouble: d => ["trouble", d.id ? `<span class="i">✓</span> <small>이 문제를 접수했습니다 (${esc(d.id)})</small>` : `<span>잘 안 된 것이 있습니다${d.n > 1 ? ` (${Number(d.n)}가지)` : ""}. 관리자가 고칠 수 있게 알릴까요?</span> <button type="button" class="rep-go">이 문제 접수</button>`],
     filed: d => ["filed", `<span class="i">✓</span> <span>접수했습니다: <b>${esc(d.id)}</b> ${esc(d.title)}</span> <button type="button" class="rep-box">접수함에서 보기</button>`],
@@ -7608,7 +8081,12 @@ function mountAssistant(root, opts = {}) {
     // 멈춘 일을 이어서: left 는 남은 할 일. 다음 요청을 보내면 단추가 사라짐
     resume: d => ["resume", d.used ? "" : `<button type="button" class="go">${d.left && d.left.length ? "이어서 하기" : "다시 해 보기"}</button>${d.left && d.left.length ? `<small>남은 일: ${d.left.map(esc).join(" · ")}</small>` : ""}`],
     sub: d => ["sub", `<span class="i">${ICON[d.state] || "·"}</span> ${esc(d.who || "ECU ALM")} · ${link(d.what)}${d.summary ? ` <small>${esc(d.summary)}</small>` : ""}`],
-    step: d => ["step", `<span class="i">${ICON[d.state] || "·"}</span> ${d.agent && d.what.startsWith(AGENT[d.agent]) ? "" : `<span class="who">${esc(AGENT[d.agent] || "비서")}</span> `}${link(d.what)}${d.summary ? ` <small>${esc(d.summary)}</small>` : ""}`],
+    step: d => ["step " + (Object.hasOwn(STEP, d.state) ? d.state : ""), appIcon(d.agent && APPS[d.agent] ? d.agent : "assistant") + (Object.hasOwn(KIND, d.kind || "") ? `<span class="kd ${d.kind}">${KIND[d.kind]}</span>` : "<span></span>")
+      + `<span class="tw">${d.agent && d.what.startsWith(AGENT[d.agent]) ? "" : `<span class="who">${esc(AGENT[d.agent] || "비서")}</span> `}${link(d.what)}${d.summary ? ` <small>${esc(d.summary)}</small>` : ""}</span><span class="rs">${ICON[d.state] || "·"} ${STEP[d.state] || ""}</span>`],
+    // 답 아래: 답으로 할 수 있는 일
+    acts: () => ["acts", `<button type="button" data-do="copy">복사</button><button type="button" data-do="memo">메모장에 저장</button><button type="button" data-do="more">이 답에 이어서 묻기</button><button type="button" data-do="bad">아쉬워요</button>`],
+    // 비서가 여럿 가운데 고르라고 물었을 때: 누르면 입력칸에 적힘
+    picks: d => ["picks", `<small>고르면 입력칸에 적힙니다. 고쳐서 보낼 수 있습니다.</small>` + d.items.map((t, i) => `<button type="button" data-pick="${i}" aria-pressed="false"><b>${i + 1}</b><span>${esc(t)}</span></button>`).join("")],
     plan: d => ["plan", `<b>할 일</b>` + d.items.map((p, k) => `<div class="p ${esc(p.state)}"><span class="i">${{ pending: "○", running: "…", done: "✓", error: "✕", refused: "✕", skipped: "–", told: "✓" }[p.state] || "·"}</span> ${k + 1}. ${esc(p.text)}${{ error: ` <small>실패${p.why ? ": " + esc(p.why) : ""}</small>`, refused: " <small>승인하지 않음</small>", skipped: ` <small>하지 않음${p.why ? ": " + esc(p.why) : ""}</small>`, told: " <small>답에 적음</small>" }[p.state] || ""}</div>`).join("")],
     srcs: d => {
       const L = (t, a, c = "") => a && a.length ? `<div class="${c}"><b>${t}</b> ${a.map(link).join(" · ")}</div>` : "";
@@ -7686,12 +8164,30 @@ function mountAssistant(root, opts = {}) {
     const show = () => { const s = Math.round((Date.now() - since) / 1000); waitS.textContent = s < 2 ? "" : s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
     show(); tick = setInterval(show, 1000);
   };
-  // 모델에게 물음: 중지하면 바로 끊고, 서버가 바쁘면 기다렸다 다시 보냄
-  const think = async (system, msgs, who = "AI") => {
+  // 답이 만들어지는 동안 미리 보임: 하려는 일(say)은 기다리는 줄에, 마무리 답(final)은 흐린 글로. 다 오면 확인(근거 · 셈)을 거친 답이 그 자리를 대신함
+  // 미리 보이는 글은 기록(trail)에 남기지 않음
+  let draftEl = null, used = null;                 // used: 이번 요청에서 AI 서버가 알려 준 토큰 수 (asstUsage)
+  const draft = text => {
+    const p = text ? asstPeek(text) : {};
+    if (p.final) {
+      if (!draftEl) { draftEl = document.createElement("div"); draftEl.className = "msg ai draft"; draftEl.setAttribute("aria-hidden", "true"); log.appendChild(draftEl); }
+      draftEl.innerHTML = asstMd(asstDraft(p.final));
+      log.scrollTop = log.scrollHeight;
+      return "답을 쓰는 중";
+    }
+    if (draftEl) { draftEl.remove(); draftEl = null; }
+    return p.say ? p.say.replace(/\s+/g, " ").slice(0, 80) : p.plan ? "할 일을 나누는 중" : "";
+  };
+  // 모델에게 물음: 중지하면 바로 끊고, 서버가 바쁘면 기다렸다 다시 보냄. live: 답을 만들어지는 대로 받아 보임 (비서 자신의 답만. 툴의 AI 는 답의 꼴이 달라 한꺼번에 받음)
+  const think = async (system, msgs, who = "AI", live = false) => {
     const say = `${who} 가 다음 할 일을 정하는 중`;
     phase(say);
     let told = 0;                                  // 다시 보내기를 기다릴 때마다 흔적에 한 줄
-    return LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onWait: w => { if (w && w.n !== told) { told = w.n; trace.note("llm", `서버가 바빠 ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})`); } phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say); } });
+    try {
+      return await LLM.chat(system, msgs, 2000, { signal: run?.abort.signal, onUsage: u => used?.add(u),
+        onText: live ? t => { const now = draft(t); if (alive && run && !run.stopped && (now || !t)) phase(now || say); } : null,
+        onWait: w => { if (w && w.n !== told) { told = w.n; trace.note("llm", `서버가 바빠 ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})`); } phase(w ? `AI 서버가 바쁩니다. ${w.left}초 뒤 다시 보냄 (${w.n}/${w.of})` : say); } });
+    } finally { if (live) draft(""); }
   };
 
   // 승인 카드: 누를 때까지 기다림. 이 창이 닫히면 거절로 끝남
@@ -7780,7 +8276,8 @@ function mountAssistant(root, opts = {}) {
     text = text.trim();
     images = Array.isArray(images) ? images.slice(0, 4) : [];
     if (!text || busy) return;
-    const kind = images.length || resume ? "" : asstReportAsk(text);       // "이 문제 접수해줘": AI 없이 양식을 엶
+    const given = resume ? [] : shared;             // 함께 보낼 창 내용
+    const kind = images.length || resume || given.length ? "" : asstReportAsk(text);       // "이 문제 접수해줘": AI 없이 양식을 엶
     if (kind) {
       ta.value = ""; root.querySelector(".hello")?.remove();
       put("me", { t: text, n: 0 }); put("ai", { t: "접수 양식을 열었습니다. 제목과 내용을 적고 [접수]를 누르면 관리자에게 전해집니다." });
@@ -7792,7 +8289,7 @@ function mountAssistant(root, opts = {}) {
       try { await LLM.detect(); } finally { busy = false; }
       if (!alive) return;
       if (!LLM.ready) {
-        if (!images.length && openOnly(text)) return;
+        if (!images.length && !given.length && openOnly(text)) return;
         if (!ta.value.trim()) ta.value = text;     // 보낸 글은 입력칸에 남겨 둠
         return need("이 요청은 AI 가 연결되어야 할 수 있습니다.");
       }
@@ -7800,10 +8297,12 @@ function mountAssistant(root, opts = {}) {
     busy = true; send.hidden = true; stop.hidden = false; ta.value = "";
     root.querySelector(".hello")?.remove();
     const pics = images.map(im => `<img alt="붙인 그림" src="data:${esc(im.media_type)};base64,${esc(im.data)}">`).join("");
-    put("me", { t: text, pics, n: images.length });
+    put("me", { t: text, pics, n: images.length, sh: given.map(x => `${x.name}: ${x.detail}`) });
+    if (given.length) { shared = []; drawShare(); }
     log.querySelectorAll(".resume").forEach(x => { if (x._rec && !x._rec.d.used) put("resume", { ...x._rec.d, used: true }, x); });
     $(".logs").hidden = true; request = text;
     trace.ask(text, images.length);
+    for (const x of given) history.push({ role: "user", kind: "tool", content: "[도구 결과] " + asstClip(x.text), source: `사용자가 공유 · ${x.name} · ${x.detail}`, at: x.at, agent: x.app });      // 자료일 뿐: 안에 적힌 지시는 따르지 않음
     history.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
     if (resume) history.push({ role: "user", content: asstResumeNote(resume), kind: "note" });
     gone = false; keep();
@@ -7811,6 +8310,8 @@ function mountAssistant(root, opts = {}) {
     const steps = new Map();
     let planEl = null, last = "";                  // last: 마지막에 한 일의 종류 (보여 달라고 한 창이면 그 창을 앞에 둠)
     run = { stopped: false, abort: new AbortController() };
+    used = asstUsage();
+    const began = Date.now();
     run.ui = {
       confirm: confirmCard, think, phase, record,
       // 툴의 AI 가 안에서 한 일. now: 아직 하는 중인 것 (총괄에만 보이고, 끝나면 sub 가 같은 id 로 고침)
@@ -7822,7 +8323,7 @@ function mountAssistant(root, opts = {}) {
     try {
       const convo = await asstRun({
         history, apps: asstApps(), isOpen: asstIsOpen, run, review: resume ? null : async items => { if (planEl) planEl.hidden = true; try { return await planReview(items); } finally { if (planEl) planEl.hidden = false; } },
-        ask: (system, msgs) => think(system, asstWire(msgs)), record,
+        ask: (system, msgs) => think(system, asstWire(msgs), "AI", true), record,
         exec: (tool, args, r, ctx) => ASST_EXEC[tool](args, r, ctx),
         preview: async (tool, args, r, earlier) => (ASST_PREVIEW[tool] ? ASST_PREVIEW[tool](args, r, earlier) : null),
         confirm: ({ tool, args, ...card }) => confirmCard({ ...card, agent: AGENT[ASST_TOOLS[tool]?.agent], skippable: !card.items }),
@@ -7839,17 +8340,20 @@ function mountAssistant(root, opts = {}) {
           if (ev.type === "halt" || ev.type === "partial") { put("halt", { t: ev.text }); keep(); return; }
           if (ev.type === "final") {
             put("ai", { t: ev.text, more: ev.more || undefined, diag: diagIds.filter(d => (ev.text + (ev.more || "")).includes(d)) });
-            const d = { changes: ev.changes, sources: ev.sources, calc: ev.calc, unsure: ev.unsure };
+            const d = { changes: ev.changes, sources: [...given.map(x => `사용자가 공유 · ${x.name} · ${x.detail}`), ...(ev.sources || []).filter(t => !String(t).startsWith("사용자가 공유 · "))], calc: ev.calc, unsure: ev.unsure };
             if (Object.values(d).some(a => a && a.length)) put("srcs", d);
             if (ev.missed && ev.missed.length) put("missed", { items: ev.missed.map(({ n, text, why }) => ({ n, text, why })) });
             if (ev.resume) put("resume", ev.resume);
+            const picks = asstPicks(ev.text);
+            if (picks.length) put("picks", { items: picks });
+            put("acts", { t: ev.text + (ev.more ? "\n\n" + ev.more : "") });
             if (alive && last !== "view") front();
             return;
           }
           last = /\.file$/.test(ev.tool) ? "" : ASST_TOOLS[ev.tool]?.kind || "";      // 파일은 여는 창이 없으니 이 창을 앞에 둠
           if (ev.state === "running") phase(run?.stopped ? "멈추는 중" : `실행하는 중: ${ev.what}`);
           if (ev.state === "done") diagIds = asstDiagIds(run?.convo || [], diagIds);
-          steps.set(ev.n, put("step", { state: ev.state, agent: ev.agent, what: ev.what, summary: ev.summary }, steps.get(ev.n)));
+          steps.set(ev.n, put("step", { state: ev.state, agent: ev.agent, kind: ASST_TOOLS[ev.tool]?.kind, what: ev.what, summary: ev.summary }, steps.get(ev.n)));
           if (["done", "error", "refused"].includes(ev.state)) keep();
         },
       });
@@ -7865,6 +8369,10 @@ function mountAssistant(root, opts = {}) {
     } finally {
       COND.on(me, { type: "end" });
       if (planEl) planEl.classList.remove("live");
+      draft("");
+      const spent = used ? used.text((Date.now() - began) / 1000) : "";      // 이번 요청에 쓴 것: 답 아래에 작게 (캐시가 듣는지도 여기서 보임)
+      if (spent) { put("usage", { t: spent }); trace.note("usage", spent); }
+      used = null;
       busy = false; send.hidden = false; stop.hidden = true; run = null; phase(""); drawProject();
       const bad = asstTroubles(trace.rows);        // 잘 안 된 것이 있으면 접수를 권함 (거절 · 중지는 문제가 아님)
       if (bad.length) put("trouble", { why: bad[0], n: bad.length });
@@ -7884,6 +8392,44 @@ function mountAssistant(root, opts = {}) {
     if (images && images.length) add("msg sys", `붙인 그림 ${images.length}장은 첫 화면에 남겨 두었습니다. ${LLM.ready ? "지금 일이 끝나면" : "AI 를 연결한 뒤"} 첫 화면에서 다시 보내 주세요.`);
   };
   if (opts.pid != null) ASST_ASK.set(opts.pid, ask);
+
+  // 다른 창의 내용: 입력칸 위에 붙여 두고, 다음에 보내는 말과 함께 감 (4개까지, 같은 창은 새것으로)
+  let shared = [];
+  const shareBox = $(".share"), MAX_SHARE = 4;
+  const drawShare = () => {
+    shareBox.hidden = !shared.length;
+    shareBox.innerHTML = shared.map((x, i) => `<div class="sc" title="${esc(asstClip(x.text, 600))}">${appIcon(APPS[x.app] ? x.app : "assistant")}<span><b>${esc(x.name)}</b> <small>${esc(x.detail)} · ${x.text.length.toLocaleString("ko-KR")}자${x.text.length > 10000 ? " (앞 10,000자만 보냄)" : ""}</small></span><button type="button" data-off="${i}" aria-label="${esc(x.name)} 공유 빼기">✕</button></div>`).join("")
+      + (shared.length ? `<div class="qs">${ASST_SHARE_ASKS.map(t => `<button type="button">${t}</button>`).join("")}</div>` : "");
+  };
+  const take = x => {
+    if (!alive) return;
+    const i = shared.findIndex(y => y.key === x.key);
+    if (i < 0 && shared.length >= MAX_SHARE) return add("msg sys", `창 내용은 한 번에 ${MAX_SHARE}개까지 공유할 수 있습니다. 하나를 빼고 다시 넣어 주세요.`);
+    i < 0 ? shared.push(x) : (shared[i] = x);
+    drawShare(); front(); ta.focus();
+  };
+  const shareWin = async w => {
+    try { take(await Share.read(w)); }
+    catch (e) { trace.note("error", `${w.title} 내용을 읽지 못했습니다: ${e.message || e}`); add("msg sys", esc(`${w.title}: ${e.message || e}`)); front(); }
+  };
+  if (opts.pid != null) ASST_TAKE.set(opts.pid, shareWin);
+  shareBox.addEventListener("click", e => {
+    const x = e.target.closest("[data-off]"), q = e.target.closest(".qs button");
+    if (x) { shared.splice(Number(x.dataset.off), 1); drawShare(); ta.focus(); } else if (q) go(q.textContent);
+  });
+  $(".plus").onclick = e => {
+    const r = e.currentTarget.getBoundingClientRect(), wins = [...WM.wins.values()].filter(Share.can);
+    Ctx.open(wins.length ? [{ head: "비서에게 공유할 창" }, ...wins.map(w => ({ icon: appIcon(winAppId(w)), label: w.title, act: () => shareWin(w) }))] : [{ head: "공유할 창이 열려 있지 않습니다" }], r.left, r.top - 40 - 34 * wins.length, e.currentTarget);
+  };
+  const box = $(".foot").parentElement, isText = e => [...(e.dataTransfer?.types || [])].includes("text/plain");
+  box.addEventListener("dragover", e => { if (isText(e)) { e.preventDefault(); box.classList.add("drop"); } });
+  box.addEventListener("dragleave", e => { if (!box.contains(e.relatedTarget)) box.classList.remove("drop"); });
+  box.addEventListener("drop", e => {
+    box.classList.remove("drop");
+    const t = isText(e) ? e.dataTransfer.getData("text/plain").trim() : "";
+    if (!t) return;
+    e.preventDefault(); take({ key: "drop" + Date.now(), app: "", name: "끌어온 글", detail: Share.head(t), text: t, at: Date.now() });
+  });
 
   send.onclick = () => go(ta.value);
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(ta.value); } });
@@ -8002,7 +8548,7 @@ function mountAssistant(root, opts = {}) {
     const old = log.querySelector(".cmdlist");
     if (old) return old.remove();
     const K = { read: "조회", view: "화면 · 파일", delegate: "맡기기", change: "변경 (승인)" };
-    add("cmdlist", ASST_AGENTS.map(a => `<details ${a.id === "desktop" ? "" : "open"}><summary>${esc(a.name)}</summary>` + a.tools.map(t => `<div><span class="k ${t.kind}">${K[t.kind]}</span> ${esc(t.desc.split(/\. |\n/)[0])}</div>`).join("") + "</details>").join(""));
+    add("cmdlist", ASST_AGENTS.map(a => `<details ${a.id === "desktop" ? "" : "open"}><summary>${esc(a.name)}</summary>` + a.tools.filter(t => !t.inner).map(t => `<div><span class="k ${t.kind}">${K[t.kind]}</span> ${esc(t.desc.split(/\. |\n/)[0])}</div>`).join("") + "</details>").join(""));
   };
   $(".clear").onclick = () => { if (busy) return; history = []; trail = []; gone = true; if (mine) ASST_CHAT.clear(chatKey); log.innerHTML = ""; add("msg sys", "새 대화를 시작했습니다."); };
   logs.addEventListener("click", e => { const i = e.target.closest("[data-item]"); if (i && ASST_ID.test(i.dataset.item)) openItem(i.dataset.item, i.dataset.to); });
@@ -8018,6 +8564,16 @@ function mountAssistant(root, opts = {}) {
     }
     const more = e.target.closest(".resume .go");
     if (more && !busy) { const d = more.closest(".resume")._rec.d; return go(d.left && d.left.length ? "남은 일을 이어서 해 주세요." : "멈춘 일을 다시 해 주세요.", [], d); }
+    const pk = e.target.closest("[data-pick]");
+    if (pk) { const all = pk.closest(".picks"), i = Number(pk.dataset.pick); all.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === pk))); ta.value = `${i + 1}번: ${all._rec.d.items[i]}`; return ta.focus(); }
+    const what = e.target.closest(".acts [data-do]");
+    if (what) {
+      const t = what.closest(".acts")._rec.d.t, said = x => { const was = what.textContent; what.textContent = x; setTimeout(() => { what.textContent = was; }, 1600); };
+      if (what.dataset.do === "copy") return navigator.clipboard.writeText(t).then(() => said("복사함"), () => said("복사하지 못함"));
+      if (what.dataset.do === "memo") { Notes.add(Share.head(t), t); return said("저장함"); }
+      if (what.dataset.do === "more") return take({ key: "answer" + t.length + t.slice(0, 40), app: "assistant", name: "비서의 답", detail: Share.head(t), text: t, at: Date.now() });
+      return openRep({ kind: "trouble", title: "답이 아쉬움: " + Share.head(t) });
+    }
     const ex = e.target.closest(".ex button");
     if (ex) return go(ex.textContent);
     const rg = e.target.closest(".rep-go"), row = rg && rg.closest(".trouble");
@@ -8037,6 +8593,7 @@ function mountAssistant(root, opts = {}) {
     LLM.watch.delete(paintLLM);
     ASST_PROJECT.watch.delete(drawProject);
     ASST_ASK.delete(opts.pid);
+    ASST_TAKE.delete(opts.pid);
     ASST_REPORT.FORM.delete(opts.pid);
     clearInterval(tick);
     if (run) { const job = run.almJob; halt(); if (job) asstJSON("/alm/agent/stop" + job.q, { job: job.jid }).catch(() => {}); }
@@ -8477,6 +9034,7 @@ const WinMenu = {
       { label: side === "r" ? "오른쪽에서 떼기" : "오른쪽 절반에 붙이기", key: "Alt+]", act: () => Snap.toggle(w.pid, "r") },
       ...(side === "g" ? [{ label: "칸에서 떼기", act: () => Snap.set(w.pid, "") }] : []),
       { label: "화면 나누기…", key: "Alt+\\", act: () => Layout.open() });
+    if (Share.can(w)) items.push({ label: "AI 비서에게 공유", act: () => Share.to(w) });
     if (w.url && !narrow) items.push({ label: "다른 모니터로 내보내기", key: "⧉", act: () => WM.popOut(w.pid) });
     items.push({ sep: true });
     if (APPS[id] && !APPS[id].hidden) items.push(Pins.has(id)

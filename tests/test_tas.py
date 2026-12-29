@@ -137,7 +137,7 @@ class TasManagerTest(unittest.TestCase):
 
     def test_window_routes_and_packaging(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for part in ('tas: { name: "TestAutoStudio"', "function mountTas(", "/api/tas/status", "/api/tas/start", "/api/tas/config", 'class="tasframe"'):
+        for part in ('tas: { name: "TestAutoStudio"', "function mountTas(", "/api/tas/status", "/api/tas/start", "/api/tas/config", 'class="tasframe"', 'Bridge.attach(opts.pid, "tas"', "tas: [] }"):
             self.assertIn(part, html)
         src = (ROOT / "launcher.py").read_text(encoding="utf-8")
         for part in ('"/api/tas/status"', '"/api/tas/start"', '"/api/tas/stop"', '"/api/tas/config"', '"--tas-dir"', '"--tas-port"', '"--host", "127.0.0.1"'):

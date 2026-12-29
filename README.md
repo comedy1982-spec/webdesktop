@@ -11,6 +11,8 @@
      pcb-viewer/   ← AllInOneDesign (선택)
      allinonecode/ ← AllInOneCode (선택)
      git-studio/   ← GitStudio (선택)
+     misrac-rule-checker/ ← MISRA C 검사 (선택)
+     sw_ut_it/     ← UT/IT Studio (선택)
      webdesktop/   ← 이 저장소
    ```
 2. 시작 스크립트를 실행합니다. 크롬에서 http://localhost:8000 이 열립니다.
@@ -56,6 +58,7 @@ AllInOneDesign과 엑셀 앱이 쓰는 three.js · JSZip · SheetJS · pdf.js를
 - AllInOneCode가 부르는 `GET /aic/alm/swpkg`, `POST /aic/alm/swpkg/import`를 ECU ALM의 `/api/swpkg`, `/api/swpkg/import`로 넘깁니다. 보내기는 AllInOneCode의 `X-AIC-ALM` 헤더가 있어야 하고, AllInOneDesign의 헤더로는 보낼 수 없습니다.
   웹 데스크톱의 AllInOneCode에서는 AI 초안(`/aic/ai/*`)을 쓰지 않습니다. 회사 자료가 LLM으로 나가지 않게 막아 둔 것입니다.
 - AllInOne의 AI 모드가 부르는 `/v1/backend`, `/v1/messages`를 아래 'AI 연결'의 Claude API 키로 대신 보냅니다(키는 페이지로 가지 않음). OpenAI 호환 서버로 설정한 경우에는 AllInOne AI를 쓸 수 없습니다.
+- AI 비서의 LLM 호출(`/api/llm/chat`)을 대신 보냅니다. 답을 만들어지는 대로 넘기고(`stream: true`), Claude API 에는 프롬프트 캐시 표시를 붙여 같은 지침과 앞선 대화를 다시 읽지 않게 합니다. 스트림이나 캐시 표시를 모르는 서버에는 예전처럼 보냅니다(`docs/assistant.md` 의 "덜 기다리고 덜 쓰기").
 - `/vendor/…`와 `/aod/vendor/…`로 위의 화면 라이브러리를 제공합니다(AllInOneDesign 폴더에 사본이 없을 때).
 - AI 비서의 문제 · 개선 접수를 `assistant-reports.jsonl` 에 남깁니다(`/api/assistant/report*`). 접수할 때의 툴 상태 · 받은 버전 · 로그 끝부분을 런처가 붙이고, 모든 접수와 로그는 ECU ALM 의 관리자만 읽습니다.
 - 표준 라이브러리만 사용합니다.
@@ -113,6 +116,16 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **DiagStudio** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 DiagStudio에서 저장한 프로젝트(JSON)를 엽니다.
 - 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
+## EOL 스튜디오
+
+- **EOL 스튜디오** (eol-studio 저장소): ECU ALM 의 HWE.1 요구사항 · HWE.2 블록 · HSI 와 AllInOneDesign 이 보낸 설계 결과(커넥터 · 넷 · 레일 · 시험점)에서 EOL 검사 항목, 예상 사이클 타임 · 생산량, 커버리지, 공백, 필요한 SW 지원(DID · 루틴)을 뽑습니다.
+- 창을 열 때마다 **ECU ALM 에 열린 프로젝트를 새로 읽습니다** (파일을 내보낼 필요 없음). 열어 둔 채로 ALM 이나 설계가 바뀌면 **ECU ALM 에서 가져오기**를 누릅니다. 켜고 끈 항목 · 고친 시간 · 조건은 프로젝트마다 남습니다.
+- **도킹 작업대**: 검사 항목 · 상세 · 시간 · 공백 · 커넥터 핀 등 패널 열한 개를 끌어 나누고 합치고, 창으로 뗄 수 있습니다. 배치는 자동으로 저장됩니다.
+- **밝기**: 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 그대로 따릅니다. EOL 스튜디오를 새 탭으로 열어도 같습니다. 그 창의 화면 단추로 EOL 스튜디오만 따로 정할 수도 있습니다.
+- 요구사항 · 블록 · HSI 의 ID 를 누르면 ECU ALM 창에서 그 항목이 열립니다.
+- 런처가 `/eol/` 로 화면(`dist/index.html`)을 주고, 화면이 부르는 `GET /alm/hwpkg` · `GET /alm/hwpkg/design` 을 ECU ALM 의 `/api/hwpkg` · `/api/hwpkg/design` 으로 넘깁니다. 웹 데스크톱에 로그인한 계정의 권한으로 읽기만 하고, ECU ALM 에 쓰는 것은 없습니다. 설계 결과를 읽으려면 `/api/hwpkg/design` 이 있는 ECU ALM 이어야 합니다 (없으면 요구사항만 가져오고 그렇게 알림).
+- `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\eol-studio` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--eol-dir` 이나 창에서 지정합니다.
+
 ## 안전 분석
 
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.
@@ -143,8 +156,22 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 폴더는 `--tas-dir` 옵션, `TAS_DIR` 환경 변수, `launcher.json` 의 `tas_dir`, 이 폴더 옆의 `test-automation-studio\TestAutoStudio` · `TestAutoStudio` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 설정(`tas_config.json` 등) · 시험 결과 · `.venv` 는 그 폴더의 `.gitignore` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
+- **ECU ALM 연결**: 창의 **ECU ALM** 탭에서 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험 케이스를 받아 돌리고, 결과를 테스트 세션으로 보냅니다. UT/IT Studio 처럼 웹 데스크톱에 로그인한 계정의 권한으로 TestAutoStudio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다. `run_web.bat` 으로 따로 켠 서버는 기본 주소(8765 포트)로 묻습니다.
 - **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 사양을 실행하거나 멈춥니다(`docs/assistant.md`). 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
 - 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
+
+## UT/IT Studio (SWE.4 유닛 시험 · SWE.5 통합 시험)
+
+[sw_ut_it](https://github.com/comedy1982-spec/sw_ut_it) 저장소: C 소스를 읽어 유닛 시험(구문 · 분기 · MC/DC)과 통합 시험(모듈을 실제로 함께 링크, 함수 · 호출 커버리지)을 만들고 이 PC 에서 실행하는 도구입니다.
+
+- 앱 모음의 **UT/IT Studio** 를 처음 열 때 런처가 서버를 켜고(http://localhost:5050) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 이 PC 에서만 들어오게(`127.0.0.1`) 켭니다.
+- **라이브러리**(flask · libclang · z3-solver)는 TestAutoStudio 와 같은 방식으로, 없으면 그 폴더에 `.venv` 를 만들어 설치합니다. 로그는 `webdesktop\utitstudio.log`.
+- **실측에는 clang 18 이상이 필요합니다** (llvm-profdata · llvm-cov 포함). Windows 는 llvm-mingw 를 `%USERPROFILE%\llvm-mingw-…` 에 풀어 두면 찾습니다. 없으면 창에 이유가 나오고, 커버리지 숫자와 판정은 내지 않습니다.
+- 폴더는 `--utit-dir` 옵션, `UTIT_DIR` 환경 변수, `launcher.json` 의 `utit_dir`, 이 폴더 옆의 `sw_ut_it` 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--utit-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 확정한 기대값과 시나리오(`sw_ut_it\data`)는 업데이트해도 남습니다.
+- 런처 API: `GET /api/utit/status`, `POST /api/utit/start` · `stop` · `config`.
+- **ECU ALM 연결**: 창의 **ECU ALM에서 받기**로 SW 유닛과 SWE.4 · SWE.5 시험 케이스를 받고, **ECU ALM에 보내기**로 확정한 시험의 결과와 커버리지를 보냅니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 UT/IT Studio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다.
+- AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
 
 ## GitStudio (Git · Pull Request)
 
@@ -156,6 +183,18 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 연 저장소 목록과 GitHub 토큰은 사용자 폴더의 `~/.gitstudio` 에 있어 업데이트해도 남습니다.
 - 런처 API: `GET /api/gitstudio/status`, `POST /api/gitstudio/start` · `stop` · `config`.
 - **AI 비서**: 저장소 상태 · 커밋 이력을 읽고, 승인하면 fetch · pull · 스테이지 · 커밋 · push · 브랜치 바꾸기를 합니다. 코드 내용은 읽지 않고, 강제 푸시 · 되돌리기 · 지우기는 하지 못합니다(`docs/assistant.md`). 총괄 그림에는 들지 않습니다.
+
+## MISRA C 검사 (MISRA C Rule Checker)
+
+[MisraCheck](https://github.com/comedy1982-spec/MisraCheck) 저장소 (받는 폴더 이름은 `misrac-rule-checker`): C 소스 폴더에서 MISRA C:2012 규칙 13개의 위반과 실행 오류 의심을 찾아 코드 · 이유 · 고치는 방법을 보여 주고, 편차 사유와 보고서(HTML · CSV · JSON)를 관리합니다.
+
+- 앱 모음의 **MISRA C 검사** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8795) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 받을 라이브러리도, 컴파일러도 필요 없습니다.
+- 어두운 화면이 기본이고, 창의 화면 밝기 단추에서 '웹데스크톱에 맞춤' 을 고르면 웹 데스크톱의 밝기를 따릅니다. 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
+- 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` · `MisraCheck` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
+- `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 프로젝트 목록과 편차는 사용자 폴더의 `~/.misrac-rule-checker` 에 있어 업데이트해도 남습니다. 로그는 `webdesktop\misrac.log`.
+- **ECU ALM 연결**: 창의 **ECU ALM에 보내기**로 검사 결과를 SW 유닛별로 보내면 ECU ALM 의 SWE.4 유닛 검증에 도구 · 적용한 규칙 · 코드 버전과 함께 남습니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 검사기 서버가 직접 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 일부 규칙만 보는 검사라 지적이 0건이어도 정적 분석 합격으로 기록되지 않습니다.
+- 런처 API: `GET /api/misra/status`, `POST /api/misra/start` · `stop` · `config`.
+- AI 비서는 아직 이 창을 여는 것까지만 합니다.
 
 ## 창 · 작업 표시줄 · 좁은 화면
 
@@ -306,6 +345,8 @@ AI 비서는 LLM으로 동작합니다. **AI 연결** 창(AI 비서 창 위쪽�
 - 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
 - **켤 때 확인과 화면 색**: 웹 데스크톱을 열면 가장 먼저 짧은 말을 한 번 보내 AI 가 정말 답하는지 확인합니다(`POST /api/llm/check`). 연결되면 첫 화면과 작업 표시줄이 청록, 안 되면 호박색으로 바뀌고 까닭이 첫 화면에 나옵니다. 작업 표시줄의 **AI 연결됨 / AI 연결 안 됨** 을 누르면 설정이 열립니다. 연결 안 됨이면 1분마다 다시 확인하고, 그 뒤로는 실제 요청의 성패를 따라갑니다. 확인할 때마다 토큰을 아주 조금 씁니다.
 - ECU ALM 안의 AI 는 설정이 따로라 색에 넣지 않고, 단추의 풍선말과 AI 연결 창에 설정 여부만 보여 줍니다.
+- **창 내용 공유**: 창 제목 표시줄의 반짝임 단추(또는 제목을 오른쪽으로 눌러 [AI 비서에게 공유]), 비서 입력칸 옆의 **창 내용** 단추, 글을 비서 창으로 끌어다 놓기로 다른 창의 내용을 비서에게 넘깁니다. 고른 글이 있으면 그 글만, 없으면 그 창이 보고 있는 내용(ECU ALM 은 보이는 항목 · 열린 항목 · 열린 대화상자)을 읽습니다. 한 번에 4개, 하나에 앞 10,000자까지이고 보내기 전에는 LLM 서버로 가지 않습니다. 넘긴 내용은 자료로만 쓰여 그 안에 적힌 지시는 따르지 않습니다. AI 연결 창(API 키)과 게임은 공유하지 않고, 다른 사이트를 띄운 브라우저 창은 읽을 수 없습니다.
+- **비서 화면**: 단계마다 툴 그림과 종류(조회 · 화면 · 맡기기 · 변경), 결과를 나누어 보여 줍니다. 답 아래에는 복사 · 메모장에 저장 · 이어서 묻기 · 아쉬워요(문제 접수)가 있고, 비서가 번호 목록에서 고르라고 물으면 단추로 고를 수 있습니다.
 - Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 창에서 바꿀 수 있습니다.
 - 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` 또는 여러 턴 `{system, messages: [{role, content}], max_tokens}` → `{ok, text}`).
 - AI 비서도 같은 설정을 씁니다. ECU ALM 에이전트에게 맡긴 일은 ECU ALM 의 AI 설정으로 돌아갑니다. 런처 API: `POST /alm/agent/start` · `GET /alm/agent/job/<id>` · `POST /alm/agent/decide` · `POST /alm/agent/stop` (ECU ALM `/api/agent/*` 로 넘김, 시작할 때 `confirm_all` 을 항상 켬), `GET·POST /dfmea/api/*` (SW DFMEA 서버의 정해 둔 경로만), `GET /alm/item` · `GET /alm/diag` · `POST /alm/diag/import`.
