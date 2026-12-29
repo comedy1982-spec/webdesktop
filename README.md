@@ -1,6 +1,6 @@
 # Web Desktop
 
-[ECU ALM](https://github.com/comedy1982-spec/Alm)과 보조 앱(계산기·메모장·엑셀·브라우저·터미널·게임)을 브라우저 하나에서 창으로 띄워 쓰는 웹 데스크톱입니다. HTML 파일 하나로 되어 있고 설치할 것은 없습니다.
+[ECU ALM](https://github.com/comedy1982-spec/Alm)과 보조 앱(계산기·메모장·엑셀·브라우저·터미널)을 브라우저 하나에서 창으로 띄워 쓰는 웹 데스크톱입니다. HTML 파일 하나로 되어 있고 설치할 것은 없습니다.
 
 ## 실행
 
@@ -30,7 +30,7 @@
 필요한 것: Python 3.9 이상 (나머지는 처음 실행할 때 자동으로 받습니다)
 - `start_web_desktop.bat`은 `ECUALM_PYTHON` 환경 변수, `py` 런처, PATH의 `python`/`python3`, 일반 설치 폴더(`%LOCALAPPDATA%\Programs\Python\Python3*`, Program Files, Anaconda · Miniconda), Microsoft Store의 `python3.*.exe` 순서로 Python을 찾습니다. 다른 곳에 설치했으면 `setx ECUALM_PYTHON "C:\...\python.exe"`로 한 번 알려 주면 됩니다.
 - 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요). winget 원본을 `--source winget`으로 정해 두어, HTTPS를 검사하는 회사망에서 Microsoft Store 원본이 인증서 오류(0x8a15005e)로 실패해도 설치가 진행됩니다. 설치가 실패하면 그렇게 알리고 직접 설치하는 방법을 보여 줍니다.
-- 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀·게임은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
+- 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
 - `start_web_desktop.sh`는 `ECUALM_PYTHON`, `python3.14`…`python3.9`, `python3`, `python`, Homebrew·pyenv 폴더 순서로 찾습니다. 없거나 너무 오래되면 설치 방법(macOS `brew install python@3.12`, Ubuntu `sudo apt install python3 python3-venv`, Fedora `sudo dnf install python3`)을 알려 주고 `index.html`을 바로 엽니다.
 
 ### 화면 라이브러리 (vendor/)
@@ -307,9 +307,6 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 | 브라우저 | 주소창이 있는 iframe 브라우저입니다. 로컬 서버는 창 안에 열리고, 다른 페이지 안에 뜨는 걸 막아 둔 사이트(구글, 네이버 등)는 `↗ 새 탭`으로 엽니다. |
 | 메모장 | 여러 메모를 브라우저(localStorage)에 자동 저장합니다. |
 | 계산기 | 키보드 입력을 지원합니다. |
-| 별빛 방어대 | 오리지널 편대 슈팅 게임입니다. ← → 로 이동하고 Space로 발사하며, 터치로는 끌어서 이동합니다. 최고 점수가 저장됩니다. |
-| 반짝 퍼즐 | 오리지널 3매치 퍼즐입니다. 보석을 끌거나 두 번 탭해서 바꿉니다. 4개를 맞추면 줄 보석, L·T 모양은 폭탄, 5개는 프리즘이 생깁니다. 이동 횟수 안에 목표 점수를 넘기면 다음 레벨로 갑니다. |
-| 별똥별 핀볼 | 오리지널 테이블 핀볼입니다. Z/← 와 M/→ 로 플리퍼를 움직이고, Space를 꾹 눌렀다 떼서 발사합니다(오래 누를수록 세게). 터치로는 화면 왼쪽·오른쪽을 누릅니다. 위쪽 레인 3개를 모두 켜면 점수 배수가 올라갑니다(최대 x5). |
 | 터미널 | `help`, `ls`, `open <앱>`(예: `open aod`, `open aic`), `web <주소>`, `calc <수식>`, `memo <내용>`, `notes`, `alm start\|stop\|status`, `ps`, `kill <pid>`, `focus <pid>` |
 
 ## ECU ALM ↔ AllInOneDesign

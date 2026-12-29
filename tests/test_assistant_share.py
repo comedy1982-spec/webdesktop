@@ -76,8 +76,8 @@ class ScreenTest(W.Servers):
 
     def test_menu_lists_open_windows_and_sheet_values(self):
         pg = self.page()
-        pg.evaluate("WM.open('sheet'); WM.open('aiset'); WM.open('gems'); WM.open('assistant')")
-        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.win')].map(w => !!w.querySelector('.toasst'))"), [True, False, False, False])     # 키가 있는 창 · 게임은 없음
+        pg.evaluate("WM.open('sheet'); WM.open('aiset'); WM.open('assistant')")
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.win')].map(w => !!w.querySelector('.toasst'))"), [True, False, False])     # 키가 있는 창은 없음
         pg.click(".asst .plus")
         self.assertEqual(pg.locator("#ctx .mi").all_inner_texts(), ["엑셀"])
         pg.click("#ctx .mi")

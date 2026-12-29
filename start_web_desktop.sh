@@ -26,7 +26,7 @@ if [ -z "$PY" ]; then
     fi
     echo "   다른 위치에 설치돼 있으면:  export ECUALM_PYTHON=/경로/python3  후 다시 실행"
     echo ""
-    echo "   지금은 런처 없이 index.html 을 엽니다 (계산기·메모장·엑셀·게임은 되고, ECU ALM 자동 실행은 안 됨)."
+    echo "   지금은 런처 없이 index.html 을 엽니다 (계산기·메모장·엑셀은 되고, ECU ALM 자동 실행은 안 됨)."
     if command -v open >/dev/null 2>&1 && [ "$(uname)" = "Darwin" ]; then open index.html
     elif command -v xdg-open >/dev/null 2>&1; then xdg-open index.html >/dev/null 2>&1 &
     fi

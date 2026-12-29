@@ -57,7 +57,7 @@ echo  If Python is installed somewhere unusual, point to it once and run this fi
 echo      setx ECUALM_PYTHON "C:\path\to\python.exe"
 echo.
 echo  Opening Web Desktop without the launcher for now:
-echo  calculator, memo, spreadsheet and games work; ECU ALM will not start.
+echo  calculator, memo and spreadsheet work; ECU ALM will not start.
 start "" "%~dp0index.html"
 start "" "https://www.python.org/downloads/"
 pause
