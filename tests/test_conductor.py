@@ -40,6 +40,9 @@ const pick = v => ({ cards: v.cards.map(c => [c.n, c.k, c.sub]), st: v.stations.
 const plan = (...st) => ({ type: "plan", items: ["회로 읽기", "값 고치기", "보내기"].map((text, i) => ({ text, state: st[i] || "pending" })) });
 const step = (n, tool, agent, what, state, summary) => ({ type: "step", n, tool, agent, what, state, summary });
 out.idle = pick(condView(null, names, { alm: true }));
+{ const st = (doing, from, to) => condRoll({ project: "DADU", done: 2, total: 14, next: { do: doing, from, to, say: "…", why: "" }, steps: [{ name: "SYS.1 → SYS.2", state: "done", done: 4, sources: 4 }, { name: "SYS.2 → SWE.1", state: "todo", done: 1, sources: 4, todo: 3 }, { name: "x", state: "new" }] });
+  out.roll = st("derive", "SYS2", "SWE1"); out.roll_other = [st("recheck", "SYS1", "SYS2").ask, st("approve", "SYS2", "SWE1").ask, st("reply", "SYS1", "SYS2").ask, condRoll(null), condRoll({ error: "x" })];
+  out.roll_person = condRoll({ total: 1, done: 0, steps: [], next: { do: "recheck", from: "SYS1", to: "SYS2", say: "…", suggested: 0 } }).ask; }
 const a = [plan("running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "waiting"), { type: "wait", agent: "DiagStudio", what: "회로로 진단 만들기" }];
 out.wait = pick(see(a));
 const b = [...a, { type: "wait" }, step(1, "diag.load", "diag", "회로로 진단 만들기", "running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "done", "진단 13개"), plan("done", "running")];
@@ -80,6 +83,16 @@ class ConductorCore(unittest.TestCase):
             r = subprocess.run(["node", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=60)
         assert r.returncode == 0, r.stderr[-1500:]
         cls.o = json.loads(r.stdout)
+
+    def test_the_roll_out_of_the_project_and_its_next_step(self):
+        r = self.o["roll"]
+        self.assertEqual((r["done"], r["ask"], [d["state"] for d in r["dots"]]), ("2 / 14단계", "SYS.2 → SWE.1 전개해줘", ["done", "todo", "empty"]))
+        self.assertIn("남음 3", r["dots"][1]["tip"])
+        self.assertEqual(self.o["roll_other"], ["SYS.1 → SYS.2 에서 바뀐 상위 내용을 반영해줘", "", "", None, None]); self.assertEqual(self.o["roll_person"], "")      # 고객 회신 · 승인은 사람이 하는 일이라 맡기지 않음
+        body = between("function condRollMount(roll)", "function mountConductor(root")
+        for word in ("/alm/rollout/", "approve", "fetch("):                            # 읽고 비서에게 말만 넘김: 여기서 만들거나 승인하지 않음
+            self.assertNotIn(word, body)
+        self.assertIn("ASST_ASK.get(w.pid)(text)", body)
 
     def test_idle_shows_the_structure_only(self):
         o = self.o["idle"]
