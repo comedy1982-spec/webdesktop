@@ -1,0 +1,21 @@
+/* 웹 데스크톱과 그 안의 모든 툴이 함께 쓰는 글꼴: IBM Plex Sans KR 과 IBM Plex Mono (SIL Open Font License 1.1, webdesktop/fonts/LICENSE.txt).
+   원본은 webdesktop/shared/aio-fonts.css 하나. 바꿀 때는 원본을 고친 뒤 각 저장소의 사본에 그대로 복사합니다 (tests/test_fonts.py 가 비교).
+   자기 서버로 여는 툴의 사본은 "/fonts/" 만 "http://127.0.0.1:8000/fonts/" (웹 데스크톱의 런처)로 적습니다.
+   글꼴 파일은 런처에서 받고, 툴을 따로 열어 런처가 없으면 인터넷(jsDelivr)에서, 그것도 안 되면 Segoe UI 와 맑은 고딕으로 보입니다.
+   고정폭 글꼴에는 한글이 없습니다. 뒤에 한글 글꼴을 적지 않으면 Windows 에서 그 한글만 굴림체로 나옵니다.
+   …-override: 이 글꼴은 줄 높이를 정하지 않은 글(line-height: normal)을 글자 크기의 1.5배로 벌립니다. 그 높이만 Segoe UI · 맑은 고딕과 같은 1.33배로 맞춥니다 (글자의 크기와 자리는 그대로). */
+@font-face { font-family: "IBM Plex Sans KR"; font-weight: 400; font-display: swap; ascent-override: 100%; descent-override: 33%; line-gap-override: 0%; src: url("/fonts/IBMPlexSansKR-Regular.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-sans-kr@1.1.0/fonts/complete/woff2/hinted/IBMPlexSansKR-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans KR"; font-weight: 500; font-display: swap; ascent-override: 100%; descent-override: 33%; line-gap-override: 0%; src: url("/fonts/IBMPlexSansKR-Medium.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-sans-kr@1.1.0/fonts/complete/woff2/hinted/IBMPlexSansKR-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans KR"; font-weight: 600; font-display: swap; ascent-override: 100%; descent-override: 33%; line-gap-override: 0%; src: url("/fonts/IBMPlexSansKR-SemiBold.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-sans-kr@1.1.0/fonts/complete/woff2/hinted/IBMPlexSansKR-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans KR"; font-weight: 700; font-display: swap; ascent-override: 100%; descent-override: 33%; line-gap-override: 0%; src: url("/fonts/IBMPlexSansKR-Bold.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-sans-kr@1.1.0/fonts/complete/woff2/hinted/IBMPlexSansKR-Bold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-mono@2.5.0/fonts/complete/woff2/IBMPlexMono-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-mono@2.5.0/fonts/complete/woff2/IBMPlexMono-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("/fonts/IBMPlexMono-SemiBold.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-mono@2.5.0/fonts/complete/woff2/IBMPlexMono-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 700; font-display: swap; src: url("/fonts/IBMPlexMono-Bold.woff2") format("woff2"), url("https://cdn.jsdelivr.net/npm/@ibm/plex-mono@2.5.0/fonts/complete/woff2/IBMPlexMono-Bold.woff2") format("woff2"); }
+:root {
+  --aio-sans: "IBM Plex Sans KR", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --aio-mono: "IBM Plex Mono", Consolas, Menlo, "IBM Plex Sans KR", "Malgun Gothic", monospace;
+}
+/* 브라우저는 단추 · 입력 칸 · 코드에 제 글꼴을 씁니다. :where 라 각 화면이 정한 글꼴이 언제나 앞섭니다. */
+:where(button, input, select, textarea) { font-family: var(--aio-sans); }
+:where(pre, code, kbd, samp) { font-family: var(--aio-mono); }

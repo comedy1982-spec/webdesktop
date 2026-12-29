@@ -118,6 +118,17 @@ class ScreenTest(unittest.TestCase):
         pg.mouse.click(1400, 20, button="right")                        # the desktop itself
         self.assertEqual(self.items(pg)[:4], ["화면 나누기…", "창 바둑판 정렬 (x)", "창 계단식 정렬 (x)", "모든 창 최소화 (x)"])   # nothing shown to arrange
 
+    def test_the_start_menu_stays_on_the_screen(self):
+        pg = self.page(h=760)
+        pg.click("#start"); pg.wait_for_timeout(300)
+        first, last = "#menu button:first-child", "#menu button:last-child"
+        box = pg.evaluate("(() => { const m = document.getElementById('menu').getBoundingClientRect(); return [m.top, m.bottom, innerHeight]; })()")
+        self.assertTrue(0 <= box[0] and box[1] <= box[2], box)
+        shown = lambda sel: pg.evaluate("s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); }", sel)   # noqa: E731
+        self.assertTrue(shown(first))
+        pg.eval_on_selector(last, "e => e.scrollIntoView()")
+        self.assertTrue(shown(last))
+
     def test_narrow_screen(self):
         pg = self.page(w=390, h=844)
         self.assertTrue(pg.evaluate("document.body.classList.contains('narrow')"))
