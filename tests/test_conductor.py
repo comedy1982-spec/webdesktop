@@ -1,4 +1,4 @@
-"""총괄(AI 비서가 여섯 툴을 움직이는 모습)과 AI 연결 창 테스트.
+"""총괄(AI 비서와 툴이 이어진 모습)과 AI 연결 창 테스트.
 
 - index.html 의 CONDUCTOR-CORE 를 Node 로 따로 돌려, 비서가 알린 것이 그림에 그대로 옮겨지는지 확인
 - 예전 ASPICE 총괄에서 만든 내용이 보이고 내려받아지는지, 저장된 AI 연결이 그대로 이어지는지 확인
@@ -34,7 +34,7 @@ def between(a: str, b: str) -> str:
 CORE = between("/* ASSISTANT-CORE-BEGIN", "/* ASSISTANT-CORE-END */") + between("/* CONDUCTOR-CORE-BEGIN", "/* CONDUCTOR-CORE-END */")
 
 CASES = r"""
-const names = { aod: "AllInOneDesign", diag: "DiagStudio", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA", safety: "안전 분석" }, out = {};
+const names = { aod: "AllInOneDesign", diag: "DiagStudio", alm: "ECU ALM", aic: "AllInOneCode", dfmea: "SW DFMEA", safety: "안전 분석", utit: "UT/IT Studio", misra: "MISRA C 검사", tas: "TestAutoStudio", eol: "EOL 스튜디오", gitstudio: "GitStudio", meet: "회의", voice: "음성 기록" }, out = {};
 const see = (evs, open) => condView(evs.reduce(condReduce, condStart("요청")), names, open);
 const pick = v => ({ cards: v.cards.map(c => [c.n, c.k, c.sub]), st: v.stations.map(x => x[2]), flows: v.flows, tone: v.tone, status: v.status, alm: v.tools.alm.line, diag: v.tools.diag.line, now: Object.entries(v.tools).filter(([, t]) => t.now).map(([k]) => k), nums: Object.fromEntries(Object.entries(v.tools).map(([k, t]) => [k, t.nums.map(m => m.n)])) });
 const plan = (...st) => ({ type: "plan", items: ["회로 읽기", "값 고치기", "보내기"].map((text, i) => ({ text, state: st[i] || "pending" })) });
@@ -58,7 +58,16 @@ const many = [{ type: "plan", items: Array.from({ length: 9 }, (_, i) => ({ text
 const mv = see(many); out.slice = [condSlice(mv.cards).from, condSlice(mv.cards).list.length, condSlice(mv.cards.slice(0, 3)).list.length];
 // 모든 도구와 이름이 실제로 있는지
 out.unknown = COND_FLOWS.flatMap(f => f.by.filter(t => !Object.hasOwn(ASST_TOOLS, t)).concat([f.a, f.b].filter(x => !names[x])));
-out.agents = [COND_TOOLS.map(t => t.id).sort(), ASST_AGENTS.filter(x => x.id !== "desktop" && !x.aside).map(x => x.id).sort()];        // aside: 서버에 바로 묻는 앱은 그림의 여섯 툴에 들지 않음
+const by = f => ASST_AGENTS.filter(x => x.id !== "desktop" && f(x)).map(x => x.id).sort(), ids = l => l.map(t => t.id).sort();
+out.agents = [ids(COND_TOOLS), by(x => !x.aside)]; out.side = [ids(COND_SIDE.filter(t => !t.own)), by(x => x.aside)]; out.all = ids(COND_ALL);        // 비서가 쓰는 툴은 모두 그림에. own 은 비서의 도구가 없는 것
+out.own = ids(COND_SIDE.filter(t => t.own)); out.linked = ids(COND_SIDE.filter(t => t.alm));
+{ const has = (n, tool, what, state, summary, more) => ({ ...step(n, tool, ASST_TOOLS[tool].agent, what, state, summary), ...more });
+  const v = see([plan("running"), has(1, "tas.results", "마지막 실행의 결과 읽기", "done", "TC 12개 · FAIL 1"), plan("done", "running"), has(2, "gitstudio.log", "커밋 이력 읽기", "running")], { utit: true }), svg = condSvg(v, { names, kinds: { tas: "조회 4" } });
+  out.tas = [v.cards[0].sub, v.tools.tas.line, v.tools.tas.nums.length, v.tools.gitstudio.now, v.status, v.flows.filter(Boolean).length, v.tools.utit.line, v.tools.meet.line];
+  out.drawn = [COND_ALL.every(t => svg.includes(`data-app="${t.id}"`) && condList(v, { names }).includes(`data-app="${t.id}"`)), (svg.match(/비서는 창만 엽니다<\/text>/g) || []).length, /NaN|undefined/.test(svg)];
+  // 아랫줄 툴에 넘긴 값은 그림의 선이 아니라 아래 목록에
+  const m = see([has(1, "gitstudio.commit", "커밋하기", "done", "커밋함", { moves: [{ from: "alm", to: "gitstudio", what: "CR-003" }, { from: "alm", to: "dfmea", what: "SWE1-1" }] })]), g = condSvg(m, { names });
+  out.sidemove = [m.moves.length, /NaN|undefined/.test(g), g.includes("CR-003</text>"), g.includes("SWE1-1</text>"), condMore(m, { names }).includes("CR-003")]; }
 // 글은 글자로만
 const evil = "<img src=x onerror=alert(1)>\"'&", ev = see([{ type: "plan", items: [{ text: evil, state: "running" }] }, step(1, "alm.find", "alm", evil, "running"), { type: "wait", agent: evil, what: evil }]);
 out.safe = [condSvg(ev, { names }), condList(ev, { names })].map(h => /<img|onerror=alert\(1\)>/.test(h.replace(/&lt;img[^<]*/g, "")));
@@ -93,6 +102,29 @@ class ConductorCore(unittest.TestCase):
         for word in ("/alm/rollout/", "approve", "fetch("):                            # 읽고 비서에게 말만 넘김: 여기서 만들거나 승인하지 않음
             self.assertNotIn(word, body)
         self.assertIn("ASST_ASK.get(w.pid)(text)", body)
+
+    def test_how_far_every_stage_is(self):
+        a, b, c = self.o["roll"]["rows"]
+        self.assertEqual((a["name"], a["word"], a["done"], a["all"], a["pct"]), ("SYS.1 → SYS.2", "됨", 4, 4, 100))
+        self.assertEqual((b["word"], b["pct"]), ("전개할 것 있음", round(b["done"] / b["all"] * 100)))
+        self.assertIn("남음 3", b["note"])
+        self.assertEqual((c["word"], c["pct"]), ("상위가 비어 있음", 0))
+        self.assertIn("시험 결과는 세지 않습니다", between("function condRollMount(roll)", "function mountConductor(root"))
+
+    def test_every_tool_of_the_desktop_is_in_the_picture(self):
+        self.assertEqual(*self.o["side"])                                          # 비서의 도구가 있는 앱은 '창만 엽니다'라고 하지 않음
+        self.assertEqual(self.o["own"], ["eol", "misra", "utit"])
+        self.assertEqual(self.o["linked"], ["eol", "gitstudio", "misra", "tas", "utit"])
+        kinds = re.search(r"pending: \{([^}]*)\}", HTML)[1]                       # 웹 데스크톱이 말을 주고받는 툴 창
+        self.assertEqual(set(re.findall(r"(\w+): \[\]", kinds)) - {"almwin"} - set(self.o["all"]), set())
+        apps = between("const APPS = {", "\n};")
+        for t in self.o["all"]:
+            self.assertRegex(apps, rf"(?m)^\s*{t}: *\{{ name:")
+
+    def test_tools_of_the_lower_row(self):
+        self.assertEqual(self.o["tas"], ["TestAutoStudio · TC 12개 · FAIL 1", "TC 12개 · FAIL 1", 1, True, "GitStudio · 커밋 이력 읽기", 0, "창이 열려 있음", "아직 쓰지 않음"])
+        self.assertEqual(self.o["drawn"], [True, 6, False])
+        self.assertEqual(self.o["sidemove"], [2, False, False, True, True])
 
     def test_idle_shows_the_structure_only(self):
         o = self.o["idle"]
