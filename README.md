@@ -1,6 +1,6 @@
 # Web Desktop
 
-[ECU ALM](https://github.com/comedy1982-spec/Alm)과 보조 앱(계산기·메모장·엑셀·브라우저·터미널·게임)을 브라우저 하나에서 창으로 띄워 쓰는 웹 데스크톱입니다. HTML 파일 하나로 되어 있고 설치할 것은 없습니다.
+[ECU ALM](https://github.com/comedy1982-spec/Alm)과 보조 앱(계산기·메모장·엑셀·브라우저·터미널)을 브라우저 하나에서 창으로 띄워 쓰는 웹 데스크톱입니다. HTML 파일 하나로 되어 있고 설치할 것은 없습니다.
 
 ## 실행
 
@@ -30,7 +30,7 @@
 필요한 것: Python 3.9 이상 (나머지는 처음 실행할 때 자동으로 받습니다)
 - `start_web_desktop.bat`은 `ECUALM_PYTHON` 환경 변수, `py` 런처, PATH의 `python`/`python3`, 일반 설치 폴더(`%LOCALAPPDATA%\Programs\Python\Python3*`, Program Files, Anaconda · Miniconda), Microsoft Store의 `python3.*.exe` 순서로 Python을 찾습니다. 다른 곳에 설치했으면 `setx ECUALM_PYTHON "C:\...\python.exe"`로 한 번 알려 주면 됩니다.
 - 찾지 못하면 winget으로 Python 3.12를 현재 사용자 계정에 설치할지 묻습니다(관리자 권한 불필요). winget 원본을 `--source winget`으로 정해 두어, HTTPS를 검사하는 회사망에서 Microsoft Store 원본이 인증서 오류(0x8a15005e)로 실패해도 설치가 진행됩니다. 설치가 실패하면 그렇게 알리고 직접 설치하는 방법을 보여 줍니다.
-- 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀·게임은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
+- 설치하지 않으면 런처 없이 `index.html`을 바로 엽니다. 계산기·메모장·엑셀은 그대로 쓸 수 있고, ECU ALM 자동 실행만 안 됩니다.
 - `start_web_desktop.sh`는 `ECUALM_PYTHON`, `python3.14`…`python3.9`, `python3`, `python`, Homebrew·pyenv 폴더 순서로 찾습니다. 없거나 너무 오래되면 설치 방법(macOS `brew install python@3.12`, Ubuntu `sudo apt install python3 python3-venv`, Fedora `sudo dnf install python3`)을 알려 주고 `index.html`을 바로 엽니다.
 
 ### 화면 라이브러리 (vendor/)
@@ -307,9 +307,6 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 | 브라우저 | 주소창이 있는 iframe 브라우저입니다. 로컬 서버는 창 안에 열리고, 다른 페이지 안에 뜨는 걸 막아 둔 사이트(구글, 네이버 등)는 `↗ 새 탭`으로 엽니다. |
 | 메모장 | 여러 메모를 브라우저(localStorage)에 자동 저장합니다. |
 | 계산기 | 키보드 입력을 지원합니다. |
-| 별빛 방어대 | 오리지널 편대 슈팅 게임입니다. ← → 로 이동하고 Space로 발사하며, 터치로는 끌어서 이동합니다. 최고 점수가 저장됩니다. |
-| 반짝 퍼즐 | 오리지널 3매치 퍼즐입니다. 보석을 끌거나 두 번 탭해서 바꿉니다. 4개를 맞추면 줄 보석, L·T 모양은 폭탄, 5개는 프리즘이 생깁니다. 이동 횟수 안에 목표 점수를 넘기면 다음 레벨로 갑니다. |
-| 별똥별 핀볼 | 오리지널 테이블 핀볼입니다. Z/← 와 M/→ 로 플리퍼를 움직이고, Space를 꾹 눌렀다 떼서 발사합니다(오래 누를수록 세게). 터치로는 화면 왼쪽·오른쪽을 누릅니다. 위쪽 레인 3개를 모두 켜면 점수 배수가 올라갑니다(최대 x5). |
 | 터미널 | `help`, `ls`, `open <앱>`(예: `open aod`, `open aic`), `web <주소>`, `calc <수식>`, `memo <내용>`, `notes`, `alm start\|stop\|status`, `ps`, `kill <pid>`, `focus <pid>` |
 
 ## ECU ALM ↔ AllInOneDesign
@@ -354,7 +351,7 @@ AI 비서는 LLM으로 동작합니다. **AI 연결** 창(AI 비서 창 위쪽�
 - 키는 환경 변수 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`로 줄 수도 있습니다.
 - **켤 때 확인과 화면 색**: 웹 데스크톱을 열면 가장 먼저 짧은 말을 한 번 보내 AI 가 정말 답하는지 확인합니다(`POST /api/llm/check`). 연결되면 첫 화면과 작업 표시줄이 청록, 안 되면 호박색으로 바뀌고 까닭이 첫 화면에 나옵니다. 작업 표시줄의 **AI 연결됨 / AI 연결 안 됨** 을 누르면 설정이 열립니다. 연결 안 됨이면 1분마다 다시 확인하고, 그 뒤로는 실제 요청의 성패를 따라갑니다. 확인할 때마다 토큰을 아주 조금 씁니다.
 - ECU ALM 안의 AI 는 설정이 따로라 색에 넣지 않고, 단추의 풍선말과 AI 연결 창에 설정 여부만 보여 줍니다.
-- **창 내용 공유**: 창 제목 표시줄의 반짝임 단추(또는 제목을 오른쪽으로 눌러 [AI 비서에게 공유]), 비서 입력칸 옆의 **창 내용** 단추, 글을 비서 창으로 끌어다 놓기로 다른 창의 내용을 비서에게 넘깁니다. 고른 글이 있으면 그 글만, 없으면 그 창이 보고 있는 내용(ECU ALM 은 보이는 항목 · 열린 항목 · 열린 대화상자)을 읽습니다. 한 번에 4개, 하나에 앞 10,000자까지이고 보내기 전에는 LLM 서버로 가지 않습니다. 넘긴 내용은 자료로만 쓰여 그 안에 적힌 지시는 따르지 않습니다. AI 연결 창(API 키)과 게임은 공유하지 않고, 다른 사이트를 띄운 브라우저 창은 읽을 수 없습니다.
+- **창 내용 공유**: 창 제목 표시줄의 반짝임 단추(또는 제목을 오른쪽으로 눌러 [AI 비서에게 공유]), 비서 입력칸 옆의 **창 내용** 단추, 글을 비서 창으로 끌어다 놓기로 다른 창의 내용을 비서에게 넘깁니다. 고른 글이 있으면 그 글만, 없으면 그 창이 보고 있는 내용(ECU ALM 은 보이는 항목 · 열린 항목 · 열린 대화상자)을 읽습니다. 한 번에 4개, 하나에 앞 10,000자까지이고 보내기 전에는 LLM 서버로 가지 않습니다. 넘긴 내용은 자료로만 쓰여 그 안에 적힌 지시는 따르지 않습니다. AI 연결 창(API 키)은 공유하지 않고, 다른 사이트를 띄운 브라우저 창은 읽을 수 없습니다.
 - **비서 화면**: 단계마다 툴 그림과 종류(조회 · 화면 · 맡기기 · 변경), 결과를 나누어 보여 줍니다. 답 아래에는 복사 · 메모장에 저장 · 이어서 묻기 · 아쉬워요(문제 접수)가 있고, 비서가 번호 목록에서 고르라고 물으면 단추로 고를 수 있습니다.
 - Claude API 기본 모델은 `claude-sonnet-5-5`, API 버전은 `2026-10-21`입니다. 모델은 AI 연결 창에서 바꿀 수 있습니다.
 - 런처 API: `GET /api/llm/status`, `POST /api/llm/config`, `POST /api/llm/chat` (`{system, prompt, max_tokens}` 또는 여러 턴 `{system, messages: [{role, content}], max_tokens}` → `{ok, text}`).
