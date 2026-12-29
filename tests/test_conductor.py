@@ -62,12 +62,17 @@ const by = f => ASST_AGENTS.filter(x => x.id !== "desktop" && f(x)).map(x => x.i
 out.agents = [ids(COND_TOOLS), by(x => !x.aside)]; out.side = [ids(COND_SIDE.filter(t => !t.own)), by(x => x.aside)]; out.all = ids(COND_ALL);        // 비서가 쓰는 툴은 모두 그림에. own 은 비서의 도구가 없는 것
 out.own = ids(COND_SIDE.filter(t => t.own)); out.linked = ids(COND_SIDE.filter(t => t.alm));
 { const has = (n, tool, what, state, summary, more) => ({ ...step(n, tool, ASST_TOOLS[tool].agent, what, state, summary), ...more });
-  const v = see([plan("running"), has(1, "tas.results", "마지막 실행의 결과 읽기", "done", "TC 12개 · FAIL 1"), plan("done", "running"), has(2, "gitstudio.log", "커밋 이력 읽기", "running")], { utit: true }), svg = condSvg(v, { names, kinds: { tas: "조회 4" } });
-  out.tas = [v.cards[0].sub, v.tools.tas.line, v.tools.tas.nums.length, v.tools.gitstudio.now, v.status, v.flows.filter(Boolean).length, v.tools.utit.line, v.tools.meet.line];
+  const v = see([plan("running"), has(1, "tas.results", "마지막 실행의 결과 읽기", "done", "TC 12개 · FAIL 1"), plan("done", "running"), has(2, "gitstudio.log", "커밋 이력 읽기", "running")], { misra: true }), svg = condSvg(v, { names, kinds: { tas: "조회 4" } });
+  out.tas = [v.cards[0].sub, v.tools.tas.line, v.tools.tas.nums.length, v.tools.gitstudio.now, v.status, v.flows.filter(Boolean).length, v.tools.misra.line, v.tools.utit.line];
   out.drawn = [COND_ALL.every(t => svg.includes(`data-app="${t.id}"`) && condList(v, { names }).includes(`data-app="${t.id}"`)), (svg.match(/비서는 창만 엽니다<\/text>/g) || []).length, /NaN|undefined/.test(svg)];
   // 아랫줄 툴에 넘긴 값은 그림의 선이 아니라 아래 목록에
   const m = see([has(1, "gitstudio.commit", "커밋하기", "done", "커밋함", { moves: [{ from: "alm", to: "gitstudio", what: "CR-003" }, { from: "alm", to: "dfmea", what: "SWE1-1" }] })]), g = condSvg(m, { names });
   out.sidemove = [m.moves.length, /NaN|undefined/.test(g), g.includes("CR-003</text>"), g.includes("SWE1-1</text>"), condMore(m, { names }).includes("CR-003")]; }
+// 시험 툴: 비서가 결과를 보내면 ECU ALM 까지 색이 들어오고, 읽기만 하면 들어오지 않음. 되돌리면 되돌림으로
+{ const v = (...l) => see(l.map(([t, state], i) => step(i + 1, t, ASST_TOOLS[t].agent, asstDescribe(t, {}), state, "합격 3 · 불합격 1"))), side = (...l) => { const x = v(...l).side; return [x.utit, x.tas]; };
+  out.tests = [side(["utit.state", "done"], ["tas.runs", "done"]), side(["utit.run", "running"]), side(["utit.send", "done"], ["tas.send", "error"]), side(["tas.send", "done"])];
+  const g = condSvg(v(["utit.send", "done"]), { names }); out.captions = [["비서가 돌리고 ECU ALM에 보내는 시험", "자기 화면에서 ECU ALM과 주고받는 툴", "연결 없이 비서가 쓰는 앱"].map(t => g.split(t).length - 1), /NaN|undefined/.test(g)];
+  out.byknown = COND_SIDE.flatMap(t => (t.by || []).filter(x => !Object.hasOwn(ASST_TOOLS, x) || ASST_TOOLS[x].agent !== t.id)); }
 // 글은 글자로만
 const evil = "<img src=x onerror=alert(1)>\"'&", ev = see([{ type: "plan", items: [{ text: evil, state: "running" }] }, step(1, "alm.find", "alm", evil, "running"), { type: "wait", agent: evil, what: evil }]);
 out.safe = [condSvg(ev, { names }), condList(ev, { names })].map(h => /<img|onerror=alert\(1\)>/.test(h.replace(/&lt;img[^<]*/g, "")));
@@ -113,7 +118,7 @@ class ConductorCore(unittest.TestCase):
 
     def test_every_tool_of_the_desktop_is_in_the_picture(self):
         self.assertEqual(*self.o["side"])                                          # 비서의 도구가 있는 앱은 '창만 엽니다'라고 하지 않음
-        self.assertEqual(self.o["own"], ["eol", "misra", "utit"])
+        self.assertEqual(self.o["own"], ["eol", "misra"])
         self.assertEqual(self.o["linked"], ["eol", "gitstudio", "misra", "tas", "utit"])
         kinds = re.search(r"pending: \{([^}]*)\}", HTML)[1]                       # 웹 데스크톱이 말을 주고받는 툴 창
         self.assertEqual(set(re.findall(r"(\w+): \[\]", kinds)) - {"almwin"} - set(self.o["all"]), set())
@@ -125,6 +130,10 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual(self.o["tas"], ["TestAutoStudio · TC 12개 · FAIL 1", "TC 12개 · FAIL 1", 1, True, "GitStudio · 커밋 이력 읽기", 0, "창이 열려 있음", "아직 쓰지 않음"])
         self.assertEqual(self.o["drawn"], [True, 6, False])
         self.assertEqual(self.o["sidemove"], [2, False, False, True, True])
+
+    def test_the_test_tools_reach_ecu_alm(self):
+        self.assertEqual(self.o["tests"], [["", ""], ["now", ""], ["done", ""], ["", "done"]])      # 읽기 · 실패한 보내기는 오간 것이 아님
+        self.assertEqual(self.o["captions"], [[1, 1, 1], False]); self.assertEqual(self.o["byknown"], [])
 
     def test_idle_shows_the_structure_only(self):
         o = self.o["idle"]

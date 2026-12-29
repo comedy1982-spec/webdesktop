@@ -317,7 +317,7 @@ const APPS = ["alm", "aod", "aic", "diag", "dfmea", "safety", "tas", "gitstudio"
   const need = (t, convo, open) => asstNeeds(t, convo, open).join(",");
   eq("needs", {
     alm: need("과전류 보호 요구사항 찾아줘"), aod: need("U3 가 PCB 어디에 있는지 보여줘"), aic: need("SWE3-0001 코드 창 열어줘"), diag: need("vbat.uv 임계값이 얼마야"),
-    two: need("DFMEA-OPU-014 의 FTTI 를 진단 임계에 넣어줘"), safety: need("SG-01 의 ASIL 알려줘"), tas: need("어제 시험 실행 결과 알려줘"), git: need("방금 바꾼 것 커밋해줘"),
+    two: need("DFMEA-OPU-014 의 FTTI 를 진단 임계에 넣어줘"), safety: need("SG-01 의 ASIL 알려줘"), tas: need("TRACE32 실행 결과 알려줘"), utit: need("커버리지 알려줘"), tests: need("시험 결과 ALM에 보내줘"), git: need("방금 바꾼 것 커밋해줘"),
     meet: need("오늘 회의 정리해줘"), voice: need("받아쓴 것 요약해줘"), name: need("AllInOneDesign 에서 지금 뭐 하고 있어?"), tool: need("aic.summary 불러줘"),
     open: need("이거 뭐야", [], app => app === "safety"), throws: need("이거 뭐야", [], () => { throw new Error("x"); }),
     used: need("그 값 5로 바꿔줘", [{ role: "user", kind: "tool", agent: "diag", content: "[도구 결과] {}" }, { role: "user", kind: "tool", agent: "alm", content: "[도구 결과] {}" }]),
@@ -433,6 +433,7 @@ class PageSideTest(unittest.TestCase):
     def test_which_tools_a_request_needs(self):
         n = self.o["needs"]
         self.assertEqual((n["alm"], n["aod"], n["aic"], n["diag"], n["safety"], n["tas"], n["git"], n["meet"], n["voice"]), ("", "aod", "aic", "diag", "safety", "tas", "gitstudio", "meet", "voice"))
+        self.assertEqual((n["utit"], n["tests"]), ("utit", "utit,tas"))                            # 어느 시험인지 말하지 않으면 두 시험 툴을 모두 알려 줌
         self.assertEqual(set(n["two"].split(",")), {"diag", "dfmea", "safety"})                   # FTTI 는 세 툴의 말
         self.assertEqual((n["name"], n["tool"], n["open"], n["throws"], n["used"]), ("aod", "aic", "safety", "", "diag"))
         self.assertEqual(self.o["taught"], ["desktop", "alm", "aod", "diag"])

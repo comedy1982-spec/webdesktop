@@ -115,7 +115,7 @@ const P = (...l) => l.map(([d, after, change]) => ({ do: d, ...(after ? { after 
   out.subs = [s1.subs.map(x => [x.k, x.summary]), s1.tools.alm.inner, s2.subs[0].k, /안에서: 요구사항 찾기 2/.test(condSvg(s1, { names })), /요구사항 찾기 1/.test(condMore(s1, { names }))];
   const snd = st(1, "diag.to_alm", "diag", "done"), un = st(2, "desktop.undo", "alm", "done", { back: { a: "diag", b: "alm" } }), fl = l => see(l).flows[4];
   out.back = [fl([snd]), fl([snd, un]), fl([snd, un, st(3, "diag.to_alm", "diag", "done")]), see([st(1, "desktop.undo", "alm", "done", { back: { a: "safety", b: "alm" } })]).flows[0], see([st(1, "desktop.undo", "diag", "done", { back: { a: "diag", b: "diag" } })]).flows.join("")];
-  out.sends = Object.values(ASST_SENT).filter(x => !COND_FLOWS.some(f => [f.a, f.b].includes(x) && [f.a, f.b].includes("alm")));
+  out.sends = Object.values(ASST_SENT).filter(x => !COND_FLOWS.some(f => [f.a, f.b].includes(x) && [f.a, f.b].includes("alm")) && !COND_SIDE.some(t => t.id === x && t.alm && t.by));
   const evil = "<img src=x onerror=alert(1)>", ev = see([st(1, "alm.ask", "alm", "done", { moves: [{ from: "diag", to: "alm", what: evil }] }), { ...sub("1", "done", evil), who: evil, what: evil }, { type: "final", missed: [{ n: 1, text: evil, why: evil }] }]);
   out.safe = [condSvg(ev, { names }), condMore(ev, { names })].map(h => /<img/.test(h));
   out.review = (x => [x.tone, x.stations[0][2], x.review])(see([{ type: "plan", items: [{ text: "a", state: "pending" }] }, { type: "review", on: true }]));
