@@ -320,7 +320,7 @@
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .game .mute { position: absolute; right: 8px; top: 8px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; padding: 4px 8px; cursor: pointer; }
 
-  /* ---------- 총괄: AI 비서가 여섯 툴을 움직이는 모습 (지휘도). 색은 [화면] 밝기를 따름 ---------- */
+  /* ---------- 총괄: AI 비서와 툴이 이어진 모습 (지휘도). 색은 [화면] 밝기를 따름 ---------- */
   .cond, .aiset, .rpt { --c-bg: var(--home-bg); --c-card: var(--wd-win); --c-line: var(--wd-line); --c-line2: var(--wd-line-a); --c-fg: var(--wd-fg); --c-sub: var(--wd-sub); --c-mute: var(--wd-mute);
     --c-acc: var(--wd-acc); --c-warn: var(--wd-warn); --c-warn-bg: color-mix(in srgb, var(--wd-warn) 14%, var(--wd-win)); --c-ok: #2f7d4f; --c-ok-bg: color-mix(in srgb, var(--c-ok) 14%, var(--wd-win));
     --c-err: var(--wd-danger); --c-err-bg: color-mix(in srgb, var(--wd-danger) 12%, var(--wd-win)); --c-ai1: #c42d69; --c-ai2: #7b3fc6; --c-ai-bg: color-mix(in srgb, #a63796 9%, var(--wd-win)); }
@@ -344,6 +344,9 @@
   .cond .croll { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 20px 6px; padding: 8px 12px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card); font-size: 13px; }
   .cond .croll .ct { display: flex; flex-direction: column; gap: 4px; } .cond .croll .cn { flex: 1 1 280px; min-width: 0; word-break: break-word; } .cond .croll small { display: block; color: var(--c-mute); font-size: 12px; } .cond .croll .cb { display: flex; gap: 6px; }
   .cond .croll .dots { display: flex; gap: 3px; } .cond .croll .dots i { width: 9px; height: 9px; border-radius: 3px; background: var(--c-line); } .cond .croll .dots i.done { background: var(--c-ok); } .cond .croll .dots i.todo { background: var(--c-acc); } .cond .croll .dots i:is(.recheck, .wait) { background: var(--c-warn); }
+  .cond .croll .crows { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 28px; max-height: 300px; overflow: auto; border-top: 1px solid var(--c-line); padding-top: 6px; } .cond .croll .crows section { flex: 1 1 340px; min-width: 0; } .cond .croll .crows h4 { margin: 4px 0; font-size: 12.5px; color: var(--c-sub); } .cond .croll .crows p { flex: 1 1 100%; margin: 2px 0; color: var(--c-mute); font-size: 12px; }
+  .cond .croll .rr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 4px 0; font-size: 12.5px; } .cond .croll .rr b { flex: 0 0 112px; font-weight: 600; } .cond .croll .rr small { flex: 1 1 100%; } .cond .croll .rr .n { font-variant-numeric: tabular-nums; }
+  .cond .croll .rr .bar { flex: 1 1 60px; height: 6px; border-radius: 3px; background: var(--c-line); overflow: hidden; } .cond .croll .rr .bar i { display: block; height: 100%; background: var(--c-acc); } .cond .croll .rr.done .bar i { background: var(--c-ok); } .cond .croll .rr.recheck .bar i { background: var(--c-warn); }
   .cond .cstage { flex: 1; min-height: 0; overflow: auto; }
   .cond .cstage svg { display: block; width: 100%; min-width: 720px; max-width: 1500px; height: auto; margin: 0 auto; font-family: inherit; }
   .cond .tool { cursor: pointer; outline: none; } .cond .tool:hover .box { stroke: var(--c-acc); }
@@ -1200,7 +1203,7 @@ const APPS = {
   // icon: 첫 화면 바로가기 · 앱 모음 · 시작 메뉴에 쓰는 그림 (icons/). 없으면 glyph 를 씀
   assistant: { name: "AI 비서", color: "#7c3aed", w: 560, h: 680, mount: mountAssistant, icon: "icons/assistant.svg",
                glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l1.3 3.4 3.4 1.3-3.4 1.3L8 11.2 6.7 7.8 3.3 6.5l3.4-1.3z" fill="#fde047" stroke="#fde047"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="#fff"/><path d="M3 11.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z" fill="#fff"/></svg>` },
-  // 총괄: AI 비서가 여섯 툴을 움직이는 모습 (앱 ID 는 예전 'ASPICE 총괄' 그대로라 바로가기와 작업 표시줄 고정이 이어짐)
+  // 총괄: AI 비서와 툴이 이어진 모습 (앱 ID 는 예전 'ASPICE 총괄' 그대로라 바로가기와 작업 표시줄 고정이 이어짐)
   aspice:   { name: "총괄", color: "#4f46e5", w: 1260, h: 830, mount: mountConductor, icon: "icons/aspice.png",
               glyph: `<svg width="66%" height="66%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5L8 12.5l5.5-9"/><circle cx="2.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="13.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="8" cy="12.5" r="1.3" fill="#fde047" stroke="#fde047"/><path d="M5.6 8h4.8" stroke-dasharray="1.2 1.6"/></svg>` },
   // AI 연결: AI 비서와 툴이 쓸 LLM 설정
@@ -4722,9 +4725,10 @@ const AiState = {
 };
 
 /* =========================================================
-   앱: 총괄 — AI 비서가 여섯 툴을 움직이는 모습 (지휘도)
+   앱: 총괄 — AI 비서와 툴이 이어진 모습 (지휘도)
    - 위: 비서가 하는 일(계획 → 맡기기 → 승인 → 답)과 이번 요청에서 어느 툴에 몇 번째로 맡겼는지
-   - 아래: 툴끼리 오가는 데이터. 구조는 늘 같고, 이번 요청에서 실제로 오간 것만 색이 들어옴
+   - 가운데: 툴끼리 오가는 데이터. 구조는 늘 같고, 이번 요청에서 실제로 오간 것만 색이 들어옴
+   - 아래: 비서를 거치지 않고 자기 화면에서 ECU ALM 과 주고받는 툴, 그리고 연결 없이 비서가 쓰는 앱
    - 상태는 AI 비서가 실행하며 알리는 것(asstRun 의 on, 승인 카드)과 열린 창만 씀. 지어낸 진행은 없고, 예시는 '예시'라고 적음
    - 예전의 ASPICE 총괄(단계별 작성 · 추적성 · 승인)은 ECU ALM 이 맡음. 그때 만든 내용은 지우지 않고 [예전 총괄 내용]에서 보고 내려받음
    ========================================================= */
@@ -4742,6 +4746,14 @@ const COND_FLOWS = [
   { a: "diag", b: "alm", da: 18, db: -66, label: "임계값 · DTC", by: ["diag.to_alm"] },
   { a: "alm", b: "aic", two: true, da: 66, db: 0, label: "SW 설계 ↔ 코드", by: ["aic.open", "aic.summary", "aic.send"] },
 ];
+// 아래 줄: ECU ALM 과는 자기 화면의 단추로만 주고받는 툴 (alm: 오가는 것, two: 양쪽으로) 과 연결이 없는 앱 (alm 없음).
+// own: 비서가 할 수 있는 것은 창 열기뿐. 나머지는 비서가 쓰는 도구(ASST_AGENTS)가 있음
+const COND_SIDE = [
+  { id: "utit", does: "유닛 · 통합 시험", alm: "유닛 · 시험 ↔ 결과", two: true, own: true }, { id: "misra", does: "C 코딩 규칙 검사", alm: "유닛 ↔ 지적 · 편차", two: true, own: true },
+  { id: "tas", does: "SW · 시스템 시험", alm: "시험 · 명령 ↔ 결과", two: true }, { id: "eol", does: "양산 검사 항목", alm: "HW 요구 · 설계 결과", own: true },
+  { id: "gitstudio", does: "커밋 · Pull Request", alm: "CR · 문제 ↔ PR 링크", two: true }, { id: "meet", does: "회의 · 회의록" }, { id: "voice", does: "받아쓴 대화" },
+];
+const COND_ALL = [...COND_TOOLS, ...COND_SIDE];
 const condStart = text => ({ request: String(text), busy: true, plan: null, steps: [], asked: 0, wait: null, review: false, halt: "", missed: [], final: false });
 // 비서가 알린 것을 상태에 더함 (새 상태를 돌려줌)
 function condReduce(s, ev) {
@@ -4809,12 +4821,12 @@ function condView(s, names = {}, open = {}) {
     return { n: i + 1, text, k, agents, sub };
   };
   if (s) v.cards = s.plan ? s.plan.map((p, i) => cardOf(p.text, p.state, p.agents, p.out, i, p.why)) : s.steps.map((x, i) => cardOf(x.what, x.state, x.agent ? [x.agent] : [], x.summary, i));
-  for (const t of COND_TOOLS) {
+  for (const t of COND_ALL) {
     const mine = s ? s.steps.filter(x => x.agent === t.id || (x.back && (x.back.a === t.id || x.back.b === t.id))) : [], x = mine[mine.length - 1], now = !!(live && live.agent === t.id);
     const k = !x ? "todo" : now && waiting ? "wait" : COND_NORM[x.state];
     const own = w => { const n = names[t.id] || ""; return n && w.startsWith(n) ? w.slice(n.length).replace(/^ ?(에서|에|의|가)? /, "") || w : w; };       // 카드에 툴 이름이 이미 있으니 되풀이하지 않음
     const say = { wait: "승인: ", run: "지금: ", err: "실패: ", off: "실행하지 않음: " }[k];
-    const line = !s ? (open[t.id] ? "창이 열려 있음" : "창이 닫혀 있음") : !x ? (s.busy ? "아직 쓰지 않음" : "이번 요청에는 쓰지 않음") : say ? say + own(k === "wait" && s.wait ? s.wait.what : x.what) : x.summary || own(x.what);
+    const line = !s || (t.own && !x) ? (open[t.id] ? "창이 열려 있음" : "창이 닫혀 있음") : !x ? (s.busy ? "아직 쓰지 않음" : "이번 요청에는 쓰지 않음") : say ? say + own(k === "wait" && s.wait ? s.wait.what : x.what) : x.summary || own(x.what);
     const subs = mine.flatMap(y => y.subs || []), sub = subs.filter(y => y.state === "running" || y.state === "waiting").pop();
     v.tools[t.id] = { k, now, line, open: !!open[t.id], used: !!x, nums: v.cards.filter(c => c.agents.includes(t.id)).map(c => ({ n: c.n, k: c.k })), inner: subs.length ? { n: subs.length, now: sub ? sub.what : "" } : null };
   }
@@ -4866,8 +4878,9 @@ function condSlice(cards, max = 5) {
 }
 // art: {툴 ID: (x, y, 크기) => SVG}, kinds: {툴 ID: "조회 2 · …"}
 function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
-  const N = COND_TOOLS.length, lanes = Math.min(2, v.moves.length), W = 1280, cw = 186, gap = (W - 56 - cw * N) / (N - 1), X = i => 28 + i * (cw + gap), C = i => X(i) + cw / 2, by = 12, bh = 74, ty = 170 + (lanes ? 8 + 28 * lanes : 0), th = 132, base = ty + th, H = base + 306;
-  const V = k => `var(--c-${k})`, KC = { done: "ok", wait: "warn", run: "acc", err: "err", off: "mute", todo: "line2" }, idx = Object.fromEntries(COND_TOOLS.map((t, i) => [t.id, i]));
+  const idx = Object.fromEntries(COND_TOOLS.map((t, i) => [t.id, i])), up = v.moves.filter(m => m.from in idx && m.to in idx);        // 위쪽 줄의 툴 사이로 넘긴 값만 그림에
+  const N = COND_TOOLS.length, lanes = Math.min(2, up.length), W = 1280, cw = 186, gap = (W - 56 - cw * N) / (N - 1), X = i => 28 + i * (cw + gap), C = i => X(i) + cw / 2, by = 12, bh = 74, ty = 170 + (lanes ? 8 + 28 * lanes : 0), th = 132, base = ty + th, bus = base + 172, sy = bus + 40, sh = 86, H = sy + sh + 130;
+  const V = k => `var(--c-${k})`, KC = { done: "ok", wait: "warn", run: "acc", err: "err", off: "mute", todo: "line2" };
   const T = (x, y, s, { z = 13, w = 400, f = "fg", a = "start" } = {}) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:${z}px;font-weight:${w};fill:${V(f)}">${condEsc(s)}</text>`;
   const L = (d, col, w = 1.5, more = "") => `<path d="${d}" style="fill:none;stroke:${V(col)};stroke-width:${w};stroke-linecap:round;stroke-linejoin:round" ${more}/>`;
   const tip = (x, y, dir, col, w = 1.5) => { const a = w > 2 ? 6 : 5; return L({ down: `M${x - a} ${y - a}L${x} ${y}L${x + a} ${y - a}`, up: `M${x - a} ${y + a}L${x} ${y}L${x + a} ${y + a}`, right: `M${x - a} ${y - a}L${x} ${y}L${x - a} ${y + a}` }[dir], col, w); };
@@ -4902,16 +4915,28 @@ function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
       + L(`M${x + 14} ${ty + 62}h${cw - 28}`, "line") + T(x + 14, ty + 84, condFit(q.line, cw - 26, 12.5), { z: 12.5, w: q.used ? 600 : 400, f }) + (q.inner ? T(x + 14, ty + 110, condFit(q.inner.now ? `안에서: ${q.inner.now}` : `안에서 한 일 ${q.inner.n}가지`, cw - 26, 11.5), { z: 11.5, w: 600, f: q.inner.now ? "acc" : "sub" }) : T(x + 14, ty + 110, condFit(kinds[t.id] || "", cw - 22, 11), { z: 11, f: "mute" })) + "</g>";
   });
   // 읽은 값을 다른 툴에 넣은 것 (끝난 것만). 둘까지 그리고 나머지는 아래 목록에
-  v.moves.slice(-lanes).forEach((m, i) => {
+  up.slice(-lanes).forEach((m, i) => {
     const right = idx[m.to] > idx[m.from], x1 = C(idx[m.from]) + (right ? 26 : -26) + i * 14, x2 = C(idx[m.to]) + (right ? -26 : 26) - i * 14, y = 168 + i * 28, r = 10, d = right ? 1 : -1, t = condFit(m.what, Math.abs(x2 - x1) - 44, 12), lw = condW(t, 12) + 20, mx = (x1 + x2) / 2;
     s += `<g><title>${condEsc(`${names[m.from] || m.from}에서 읽은 ${m.what} → ${names[m.to] || m.to}`)}</title>` + L(`M${x1} ${ty - 3}V${y + r}Q${x1} ${y} ${x1 + d * r} ${y}H${x2 - d * r}Q${x2} ${y} ${x2} ${y + r}V${ty - 7}`, "ok", 2) + tip(x2, ty - 6, "down", "ok", 2) + dot(x1, ty - 3, 3, "ok")
       + `<rect x="${mx - lw / 2}" y="${y - 11}" width="${lw}" height="22" rx="8" style="fill:${V("bg")};stroke:${V("ok")}"/>` + T(mx, y + 4.2, t, { z: 12, w: 600, f: "ok", a: "middle" }) + "</g>";
   });
   // 툴 ↔ 툴
   COND_FLOWS.forEach((f, i) => {
-    const st = v.flows[i], back = st === "back", label = back ? "되돌림: " + f.label : f.label, col = st === "now" ? "acc" : st === "done" ? "ok" : back ? "sub" : "line2", w = st ? 2.5 : 1.5, x1 = C(idx[f.a]) + f.da, x2 = C(idx[f.b]) + f.db, y = base + 10, yy = y + 44 + 48 * (f.deep || 0), m = (x1 + x2) / 2, r = 16, lw = condW(label, 12.5) + 22;
+    const st = v.flows[i], back = st === "back", label = back ? "되돌림: " + f.label : f.label, col = st === "now" ? "acc" : st === "done" ? "ok" : back ? "sub" : "line2", w = st ? 2.5 : 1.5, x1 = C(idx[f.a]) + f.da, x2 = C(idx[f.b]) + f.db, y = base + 10, yy = y + 36 + 42 * (f.deep || 0), m = (x1 + x2) / 2, r = 16, lw = condW(label, 12.5) + 22;
     s += L(`M${x1} ${y}V${yy - r}Q${x1} ${yy} ${x1 + r} ${yy}H${x2 - r}Q${x2} ${yy} ${x2} ${yy - r}V${y}`, col, w, st === "now" ? 'class="flow-now"' : back ? 'stroke-dasharray="3 6"' : "") + tip(x2, y, "up", col, w) + (f.two ? tip(x1, y, "up", col, w) : "")
       + `<rect x="${m - lw / 2}" y="${yy - 14}" width="${lw}" height="28" rx="9" style="fill:${V("bg")};stroke:${st ? V(col) : "none"}"/>` + T(m, yy + 4.5, label, { z: 12.5, w: st ? 600 : 400, f: st ? col : "sub", a: "middle" });
+  });
+  // 아래 줄: 자기 화면에서 ECU ALM 과 주고받는 툴. 비서가 옮기는 것이 아니라서 요청에 따라 색이 들어오지 않음
+  const linked = COND_SIDE.filter(t => t.alm).length, sg = 12, split = 26, sw = (W - 56 - sg * (COND_SIDE.length - 1) - split) / COND_SIDE.length, SX = i => 28 + i * (sw + sg) + (i >= linked ? split : 0), SC = i => SX(i) + sw / 2, tx = C(idx.alm) + 14;
+  s += T(28, bus - 14, "자기 화면에서 ECU ALM과 주고받는 툴", { z: 13, w: 600, f: "sub" }) + T(SX(linked), bus - 14, "연결 없이 비서가 쓰는 앱", { z: 13, w: 600, f: "sub" })
+    + L(`M${tx} ${base + 10}V${bus}M${Math.min(tx, SC(0))} ${bus}H${Math.max(tx, SC(linked - 1))}`, "line2") + tip(tx, base + 10, "up", "line2");
+  COND_SIDE.forEach((t, i) => {
+    const q = v.tools[t.id], x = SX(i), nm = names[t.id] || t.id, last = q.nums[q.nums.length - 1], hands = kinds[t.id] ? `비서: ${kinds[t.id]}` : "비서는 창만 엽니다", f = q.now || q.k === "err" ? KC[q.k] : q.k === "done" ? "ok" : (v.idle || t.own) && q.open ? "sub" : "mute";
+    if (t.alm) { const lw = condW(t.alm, 11.5) + 12; s += L(`M${SC(i)} ${bus}V${sy - 3}`, "line2") + tip(SC(i), sy - 3, "down", "line2") + `<rect x="${SC(i) - lw / 2}" y="${bus + 7}" width="${lw}" height="20" style="fill:${V("bg")}"/>` + T(SC(i), bus + 21, t.alm, { z: 11.5, f: "sub", a: "middle" }); }
+    s += `<g class="tool" role="button" tabindex="0" data-app="${t.id}" aria-label="${condEsc(`${nm} 열기. ${q.line}`)}"><title>${condEsc(`${nm}: ${q.line}${t.alm ? `. ECU ALM ${t.two ? "과" : "에서"} ${t.alm} (${nm} 창에서)` : ""}. ${hands}`)}</title>` + box(x, sy, sw, sh, 12, "card", q.now ? KC[q.k] : "line", q.now ? 2 : 1, "box")
+      + (art[t.id] ? art[t.id](x + 10, sy + 11, 24) : "") + T(x + 41, sy + 22, condFit(nm, sw - 48, 13), { z: 13, w: 700 }) + T(x + 41, sy + 37, condFit(t.does, sw - 48, 11.5), { z: 11.5, f: "mute" }) + (q.open && !last ? dot(x + sw - 11, sy + 11, 3.5, "ok") : "")
+      + (last ? dot(x + sw - 9, sy + 1, 11, last.k === "wait" || last.k === "run" ? KC[last.k] : last.k === "done" ? "ok-bg" : last.k === "err" ? "err-bg" : "bg", KC[last.k]) + T(x + sw - 9, sy + 5.2, last.n, { z: 12, w: 700, a: "middle", f: last.k === "wait" || last.k === "run" ? "card" : last.k === "off" || last.k === "todo" ? "mute" : KC[last.k] }) : "")
+      + T(x + 12, sy + 58, condFit(q.line, sw - 22, 12), { z: 12, w: q.used ? 600 : 400, f }) + T(x + 12, sy + 76, condFit(hands, sw - 20, 11), { z: 11, f: "mute" }) + "</g>";
   });
   // 이번 요청의 단계
   const y = H - 90, { from, list } = condSlice(v.cards), w = (W - 56 - 40) / 5;
@@ -4922,7 +4947,7 @@ function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
     s += `<g><title>${condEsc(`${c.n}. ${c.text} — ${c.sub}`)}</title>` + box(x, y, w, 64, 12, c.k === "wait" ? "warn-bg" : "card", col, hot || c.k === "run" ? 1.5 : 1) + mark(c.k, x + 22, y + 24)
       + T(x + 40, y + 28.5, condFit(`${c.n}. ${c.text}`, w - 50, 13), { z: 13, w: 600, f: c.k === "todo" || c.k === "off" ? "mute" : "fg" }) + T(x + 40, y + 48, condFit(c.sub, w - 50, 12), { z: 12, w: hot ? 600 : 400, f: hot ? KC[c.k] : "mute" }) + "</g>";
   });
-  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="AI 비서와 여섯 툴의 구조">${s}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="AI 비서와 툴의 구조">${s}</svg>`;
 }
 // 그림에 다 들어가지 않는 것: 하지 못한 일 · 툴 사이로 넘긴 값 · 툴의 에이전트가 안에서 한 일
 function condMore(v, { names = {} } = {}) {
@@ -4935,9 +4960,12 @@ function condMore(v, { names = {} } = {}) {
 // 좁은 창: 같은 내용을 세로 목록으로
 function condList(v, { names = {} } = {}) {
   const I = { done: "✓", wait: "?", run: "…", err: "✕", off: "–", todo: "○" }, h = condEsc;
+  const row = (t, more) => { const q = v.tools[t.id]; return `<button type="button" class="r tool ${q.now ? q.k : ""}" data-app="${t.id}"><span class="i">${q.nums.length ? q.nums[q.nums.length - 1].n : "·"}</span><span><b>${h(names[t.id] || t.id)}</b><small>${h([t.does, q.line, ...more].join(" · "))}</small></span></button>`; };
   return `<div class="clist"><h4>요청의 단계</h4>${v.cards.length ? v.cards.map(c => `<div class="r ${c.k}"><span class="i">${I[c.k]}</span><span><b>${c.n}. ${h(c.text)}</b><small>${h(c.sub)}</small></span></div>`).join("") : `<div class="r"><span>${v.idle ? "요청하면 단계가 여기에 차례로 나옵니다" : "맡긴 일이 없습니다"}</span></div>`}
-    <h4>툴</h4>${COND_TOOLS.map(t => { const q = v.tools[t.id]; return `<button type="button" class="r tool ${q.now ? q.k : ""}" data-app="${t.id}"><span class="i">${q.nums.length ? q.nums[q.nums.length - 1].n : "·"}</span><span><b>${h(names[t.id] || t.id)}</b><small>${h(t.does)} · ${h(q.line)}</small></span></button>`; }).join("")}
-    <h4>툴끼리 오가는 데이터</h4>${COND_FLOWS.map((f, i) => `<div class="r ${{ now: "run", done: "done" }[v.flows[i]] || ""}"><span class="i">${{ now: "…", done: "✓", back: "↩" }[v.flows[i]] || "·"}</span><span><b>${h(names[f.a] || f.a)} ${f.two ? "↔" : "→"} ${h(names[f.b] || f.b)}</b><small>${v.flows[i] === "back" ? "되돌림: " : ""}${h(f.label)}</small></span></div>`).join("")}</div>`;
+    <h4>툴</h4>${COND_TOOLS.map(t => row(t, [])).join("")}
+    <h4>툴끼리 오가는 데이터</h4>${COND_FLOWS.map((f, i) => `<div class="r ${{ now: "run", done: "done" }[v.flows[i]] || ""}"><span class="i">${{ now: "…", done: "✓", back: "↩" }[v.flows[i]] || "·"}</span><span><b>${h(names[f.a] || f.a)} ${f.two ? "↔" : "→"} ${h(names[f.b] || f.b)}</b><small>${v.flows[i] === "back" ? "되돌림: " : ""}${h(f.label)}</small></span></div>`).join("")}
+    <h4>자기 화면에서 ECU ALM과 주고받는 툴</h4>${COND_SIDE.filter(t => t.alm).map(t => row(t, [t.alm, ...(t.own ? ["비서는 창만 엽니다"] : [])])).join("")}
+    <h4>연결 없이 비서가 쓰는 앱</h4>${COND_SIDE.filter(t => !t.alm).map(t => row(t, [])).join("")}</div>`;
 }
 // 예시: 비서가 알리는 것과 같은 꼴로 만들어, 실제 화면과 같은 길로 그림
 function condSample() {
@@ -4971,11 +4999,15 @@ function aspOldCsv(o) {
   return "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
 }
 // ECU ALM 의 전개 진행(/alm/rollout)을 한 줄로: 어디까지 왔는지, 다음에 할 일, 비서에게 맡길 말(사람이 할 일이면 없음)
+const COND_ROLL_ST = { done: "됨", recheck: "바뀐 항목 검토", todo: "전개할 것 있음", wait: "회신 대기", empty: "상위가 비어 있음" };      // ECU ALM 의 전개 지휘 화면과 같은 말
 function condRoll(s) {
   if (!s || !Array.isArray(s.steps) || !s.next) return null;
   const n = s.next, on = x => String(x || "").replace(/^([A-Z]{3})(\d)$/, "$1.$2"), pair = `${on(n.from)} → ${on(n.to)}`;
   return { done: `${s.done} / ${s.total}단계`, project: String(s.project || ""), say: String(n.say || ""), why: String(n.why || ""),
            ask: n.do === "derive" ? `${pair} 전개해줘` : n.do === "recheck" && n.suggested !== 0 ? `${pair} 에서 바뀐 상위 내용을 반영해줘` : "",
+           rows: s.steps.map(x => { const n = v => Number(v) || 0, all = n(x.sources), up = x.upper || {}, st = COND_ROLL_ST[x.state] ? x.state : "empty";
+             return { name: String(x.name), test: !!x.verify, state: st, word: COND_ROLL_ST[st], done: n(x.done), all, pct: all ? Math.round(n(x.done) / all * 100) : 0,
+                      note: [n(x.todo) ? `남음 ${n(x.todo)}` : "", n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
            dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · 남음 ${x.todo}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
 }
 /* CONDUCTOR-CORE-END */
@@ -5007,18 +5039,21 @@ const COND_ART = {
 // 총괄 위쪽의 전개 진행 한 줄. 읽기만 하고, 맡기는 것은 비서 창으로 보내 거기서 승인을 받음
 function condRollMount(roll) {
   // 단계 전개가 어디까지 왔는지: ECU ALM 에서 읽음 (비서가 읽는 프로젝트). 꺼져 있거나 예전 버전이면 보이지 않음
-  let rolling = false, rollKey = "";
+  let rolling = false, rollKey = "", all = false;            // all: 단계마다의 진행을 펼쳐 둠
   const readRoll = async () => {
     if (rolling || document.hidden) return; rolling = true;
     try {
       const pj = await asstAlm(), s = await asstJSON("/alm/rollout" + asstQ({ project: pj })), v = condRoll(s), e = condEsc, key = JSON.stringify([pj, v]);
       if (key === rollKey) return; rollKey = key; roll.hidden = !v;
+      const rows = (t, l) => `<section><h4>${t}</h4>${l.map(r => `<div class="rr ${r.state}"><b>${e(r.name)}</b><span class="bar" aria-hidden="true"><i style="width:${r.pct}%"></i></span><span class="n">${r.done}/${r.all}</span><small>${e([r.word, r.note].filter(Boolean).join(" · "))}</small></div>`).join("")}</section>`;
       if (v) roll.innerHTML = `<div class="ct"><b>${e(pj)} 단계 전개 ${e(v.done)}</b><span class="dots" role="img" aria-label="${e(v.dots.map(d => d.tip).join(", "))}">${v.dots.map(d => `<i class="${d.state}" title="${e(d.tip)}"></i>`).join("")}</span></div>
         <div class="cn"><span>다음: ${e(v.say)}</span>${v.why ? `<small>${e(v.why)}</small>` : ""}</div>
-        <div class="cb">${v.ask ? `<button type="button" data-roll="${e(v.ask)}">비서에게 맡기기</button>` : ""}<button type="button" data-roll="">전개 지휘 열기</button></div>`;
+        <div class="cb">${v.ask ? `<button type="button" data-roll="${e(v.ask)}">비서에게 맡기기</button>` : ""}<button type="button" data-rows aria-expanded="${all}">${all ? "단계 접기" : "단계별 보기"}</button><button type="button" data-roll="">전개 지휘 열기</button></div>
+        <div class="crows"${all ? "" : " hidden"}>${rows("요구 · 설계", v.rows.filter(r => !r.test))}${rows("시험 초안", v.rows.filter(r => r.test))}<p>ECU ALM의 ${e(pj)} 프로젝트에서 지금 읽은 것입니다. 숫자는 전개한 상위 항목 / 전체이고, 시험은 초안을 만든 것까지입니다. 시험 결과는 세지 않습니다.</p></div>`;
     } catch (e) { roll.hidden = true; rollKey = ""; } finally { rolling = false; }
   };
   roll.addEventListener("click", e => {
+    const x = e.target.closest("[data-rows]"); if (x) { all = !all; x.setAttribute("aria-expanded", String(all)); x.textContent = all ? "단계 접기" : "단계별 보기"; roll.querySelector(".crows").hidden = !all; return; }
     const b = e.target.closest("[data-roll]"); if (!b) return; const text = b.dataset.roll;
     if (!text) return void Bridge.send("alm", { type: "alm.view", kind: "roll" });
     const w = [...WM.wins.values()].filter(x => x.app === "assistant").pop();        // 바꾸기 전에는 비서가 승인 카드로 물음
@@ -5034,12 +5069,12 @@ function mountConductor(root, opts = {}) {
         <div class="cbtn"><button type="button" class="go" data-act="asst" hidden>승인하러 가기</button><button type="button" data-act="asst" class="toasst">AI 비서</button><button type="button" data-act="now" hidden>지금 요청으로</button><button type="button" data-act="past">지난 요청</button><button type="button" data-act="sample" aria-pressed="false">예시 보기</button><button type="button" data-act="old" hidden>예전 총괄 내용</button></div></div>
       <div class="croll" hidden></div>
       <div class="cstage"></div>
-      <div class="cfoot">번호는 요청의 단계입니다. 그 요청에서 실제로 오간 선만 색이 들어오고, 되돌린 것은 점선입니다. 툴 위의 초록 선은 한 툴에서 읽은 값을 다른 툴에 넣은 것입니다. 툴을 누르면 그 창이 열립니다.</div>
+      <div class="cfoot">번호는 요청의 단계입니다. 그 요청에서 실제로 오간 선만 색이 들어오고, 되돌린 것은 점선입니다. 툴 위의 초록 선은 한 툴에서 읽은 값을 다른 툴에 넣은 것입니다. 아랫줄의 툴은 그 창에서 직접 ECU ALM과 주고받고, 비서가 대신 보내지는 못합니다. 툴을 누르면 그 창이 열립니다.</div>
       <div class="cold" hidden></div>
       <div class="cold cpast" hidden></div>
     </div>`;
   const $ = s => root.querySelector(s), stage = $(".cstage"), old = $(".cold"), past = $(".cpast");
-  const names = Object.fromEntries(COND_TOOLS.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(COND_TOOLS.map(t => { const a = APPS[t.id]; return [t.id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
+  const names = Object.fromEntries(COND_ALL.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(COND_ALL.map(t => { const a = APPS[t.id]; return [t.id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
   const K = [["read", "조회"], ["view", "화면"], ["delegate", "맡기기"], ["change", "변경"]];
   const kinds = Object.fromEntries(ASST_AGENTS.map(a => [a.id, K.map(([k, n]) => [n, a.tools.filter(t => t.kind === k).length]).filter(([, c]) => c).map(([n, c]) => `${n} ${c}`)]).map(([id, l]) => [id, l.join(l.length > 3 ? "·" : " · ")]));
   let sample = false, last = "", pick = "", seen = COND.now()?.id || "";        // pick: 지난 요청에서 고른 것
@@ -5047,13 +5082,13 @@ function mountConductor(root, opts = {}) {
   const paint = () => {
     const now = COND.now(), list = sample || (now && !pick) ? [] : COND.list(), r = pick && now && now.id === pick ? now : pick ? list.find(x => x.id === pick) : null;
     if (pick && !r && !sample) pick = "";
-    const mine = r || now || list[list.length - 1], s = sample ? condSample() : !mine ? null : mine === now ? now : condOpen(mine), open = Object.fromEntries(COND_TOOLS.map(t => [t.id, Bridge.isOpen(t.id)])), v = condView(s, names, open), narrow = stage.clientWidth > 0 && stage.clientWidth < 700;
+    const mine = r || now || list[list.length - 1], s = sample ? condSample() : !mine ? null : mine === now ? now : condOpen(mine), open = Object.fromEntries(COND_ALL.map(t => [t.id, Bridge.isOpen(t.id)])), v = condView(s, names, open), narrow = stage.clientWidth > 0 && stage.clientWidth < 700;
     const html = (narrow ? condList(v, { names }) : condSvg(v, { names, art, kinds, uid: "cond" + (opts.pid ?? "") })) + condMore(v, { names }), at0 = !sample && s && !s.busy && s.at ? when(s.at) : "";
     const key = JSON.stringify([html, v.status, v.request, sample, v.busy, at0, pick, now && now.busy]);
     if (key === last) return;
     last = key;
     const badge = $(".badge"); badge.textContent = sample ? "예시" : v.idle ? "대기" : v.busy ? "지금" : "지난 요청" + (at0 ? ` · ${at0}` : ""); badge.className = "badge" + (!sample && v.busy ? " live" : "");
-    $(".creq").textContent = $(".creq").title = v.idle ? "AI 비서가 여섯 툴을 움직이는 방법" : v.request;
+    $(".creq").textContent = $(".creq").title = v.idle ? "AI 비서와 툴이 이어진 모습" : v.request;
     const st = $(".cst"); st.className = "cst " + (sample ? "" : v.tone); st.textContent = sample ? "보여 드리기 위한 예시입니다. 실제로 한 일이 아닙니다." : v.status;
     $(".go").hidden = sample || v.tone !== "wait"; $(".go").textContent = v.review ? "계획 확인하러 가기" : "승인하러 가기"; $(".toasst").hidden = !$(".go").hidden;
     $('[data-act="now"]').hidden = sample || !(now && now.busy && s !== now);
@@ -5082,7 +5117,7 @@ function mountConductor(root, opts = {}) {
     const e = condEsc, l = [...COND.list()].reverse(), now = COND.now();
     past.innerHTML = `<div class="oh"><b>지난 요청</b>${l.length ? `<button type="button" data-act="forget">기록 지우기</button>` : ""}<button type="button" data-act="pastclose">닫기</button></div>
       <p>최근 ${COND_KEEP}개까지, 지금 로그인한 사람의 것만 이 브라우저에 남습니다. 남는 것은 요청한 말, 계획, 단계마다 한 일과 짧은 결과입니다. 비서의 답과 툴에서 읽은 내용은 남기지 않습니다.</p>
-      ${l.length ? l.map(r => { const v = condView(now && now.id === r.id ? now : condOpen(r), names), n = v.cards.length, d = v.cards.filter(c => c.k === "done").length, used = COND_TOOLS.filter(t => v.tools[t.id].used).map(t => names[t.id]);
+      ${l.length ? l.map(r => { const v = condView(now && now.id === r.id ? now : condOpen(r), names), n = v.cards.length, d = v.cards.filter(c => c.k === "done").length, used = COND_ALL.filter(t => v.tools[t.id].used).map(t => names[t.id]);
         return `<button type="button" class="it pr ${v.halt || v.missed.length ? "err" : ""}" data-past="${e(r.id)}"><small>${e(when(r.at))}${v.busy ? " · 하는 중" : ""}</small><b>${e(r.request)}</b><small>${e([n ? `${n}단계 가운데 ${d}단계를 함` : "툴을 쓰지 않음", v.halt ? "중간에 멈춤" : v.missed.length ? `끝내지 못한 일 ${v.missed.length}` : "", used.join(", ")].filter(Boolean).join(" · "))}</small></button>`; }).join("") : `<p>아직 남은 요청이 없습니다.</p>`}`;
   };
   const act = a => {
@@ -5399,7 +5434,7 @@ const ASST_AGENTS = [
       desc: "값 하나를 고침. 위험원(HZ)은 s(0~3) · e(0~4) · c(0~3), 안전 목표(SG)는 ftti · fdti(검출) · frti(차단) · comm(통신 · 기구) · margin(여유), 모두 ms. ASIL 은 S · E · C 로 정해지므로 직접 고치지 못함. 계산된 값으로 되돌리려면 \"auto\"" },
     { name: "safety.to_alm", kind: "change", args: { project: "id?" }, desc: "안전 목표(SG)와 고장 분석(SA) 기록을 ECU ALM 프로젝트의 지원(SUP) > 기능 안전에 넣음. 화면에서 바꾼 값도 함께 감. 요구사항의 내용과 ASIL 은 바뀌지 않고, 승인된 기록은 그대로 둠" },
   ] },
-  // 아래 넷은 서버나 브라우저 저장소에 바로 묻는 앱 (aside: 총괄 그림의 여섯 툴에는 들지 않음). 창이 꺼져 있으면 먼저 열어야 함
+  // 아래 넷은 서버나 브라우저 저장소에 바로 묻는 앱 (aside: 총괄 그림에서는 아랫줄 COND_SIDE 에 나옴). 창이 꺼져 있으면 먼저 열어야 함
   { id: "tas", name: "TestAutoStudio", aside: true, about: "TRACE32 · CANoe · CANape 와 전원 · 릴레이로 SW 시험 사양(SwTS)을 자동 실행하는 도구. TestAutoStudio 창을 열어야 서버가 켜짐 (꺼져 있으면 desktop.open 으로 tas 를 먼저 엶)", tools: [
     { name: "tas.status", kind: "read", args: {}, desc: "장비 연결 상태(Trace32 · CANape · 전원 · 릴레이 · CANoe), 시험이 실행 중인지, 불러온 사양, 마지막 실행" },
     { name: "tas.specs", kind: "read", args: {}, desc: "시험 사양(SwTS 엑셀) 파일 목록. 파일 이름을 tas.run 의 spec 에 씀" },
@@ -8144,7 +8179,7 @@ function mountAssistant(root, opts = {}) {
     <div class="asst">
       <div class="ahead"><b>AI 비서</b><span class="llmw"><button class="llm" type="button" data-aiset title="AI 연결 설정 열기">AI 연결 확인 중…</button></span>
         <label class="proj" hidden title="AI 비서가 읽는 ECU ALM 프로젝트. '자동'은 ECU ALM 창의 현재 프로젝트를 따르고, 그 프로젝트가 비어 있으면 마지막으로 읽은 프로젝트를 읽습니다. 고르면 이 브라우저에 기억합니다."><span>ECU ALM 프로젝트</span><select class="projsel" aria-label="AI 비서가 읽는 ECU ALM 프로젝트"></select></label>
-        <button class="cond-open" type="button" title="비서가 여섯 툴을 어떻게 움직이는지 한눈에 보기">총괄</button>
+        <button class="cond-open" type="button" title="비서와 툴이 어떻게 이어졌는지, 지금 무엇을 하는지 한눈에 보기">총괄</button>
         <button class="cmds" type="button" title="툴마다 시킬 수 있는 일">할 수 있는 일</button>
         <button class="hist" type="button" title="승인한 변경을 보고 되돌리기">변경 기록</button>
         <button class="rep-open" type="button" title="안 되거나 고쳤으면 하는 것을 관리자에게 알리기">문제 접수</button>
