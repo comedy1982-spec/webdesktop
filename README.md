@@ -114,6 +114,16 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **진단 임계** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 진단 임계 툴에서 저장한 프로젝트(JSON)를 엽니다.
 - 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
+## EOL 스튜디오
+
+- **EOL 스튜디오** (eol-studio 저장소): ECU ALM 의 HWE.1 요구사항 · HWE.2 블록 · HSI 와 AllInOneDesign 이 보낸 설계 결과(커넥터 · 넷 · 레일 · 시험점)에서 EOL 검사 항목, 예상 사이클 타임 · 생산량, 커버리지, 공백, 필요한 SW 지원(DID · 루틴)을 뽑습니다.
+- 창을 열 때마다 **ECU ALM 에 열린 프로젝트를 새로 읽습니다** (파일을 내보낼 필요 없음). 열어 둔 채로 ALM 이나 설계가 바뀌면 **ECU ALM 에서 가져오기**를 누릅니다. 켜고 끈 항목 · 고친 시간 · 조건은 프로젝트마다 남습니다.
+- **도킹 작업대**: 검사 항목 · 상세 · 시간 · 공백 · 커넥터 핀 등 패널 열한 개를 끌어 나누고 합치고, 창으로 뗄 수 있습니다. 배치는 자동으로 저장됩니다.
+- **밝기**: 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 그대로 따릅니다. EOL 스튜디오를 새 탭으로 열어도 같습니다. 그 창의 화면 단추로 EOL 스튜디오만 따로 정할 수도 있습니다.
+- 요구사항 · 블록 · HSI 의 ID 를 누르면 ECU ALM 창에서 그 항목이 열립니다.
+- 런처가 `/eol/` 로 화면(`dist/index.html`)을 주고, 화면이 부르는 `GET /alm/hwpkg` · `GET /alm/hwpkg/design` 을 ECU ALM 의 `/api/hwpkg` · `/api/hwpkg/design` 으로 넘깁니다. 웹 데스크톱에 로그인한 계정의 권한으로 읽기만 하고, ECU ALM 에 쓰는 것은 없습니다. 설계 결과를 읽으려면 `/api/hwpkg/design` 이 있는 ECU ALM 이어야 합니다 (없으면 요구사항만 가져오고 그렇게 알림).
+- `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\eol-studio` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--eol-dir` 이나 창에서 지정합니다.
+
 ## 안전 분석
 
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.

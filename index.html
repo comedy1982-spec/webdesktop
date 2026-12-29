@@ -1226,6 +1226,9 @@ const APPS = {
   // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
   diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
+  // EOL 스튜디오 (eol-studio 저장소, 런처의 /eol/): ECU ALM 의 요구사항과 받아 둔 설계 결과에서 EOL 검사 항목 · 예상 시간 · 공백을 뽑음
+  eol: { name: "EOL 스튜디오", color: "#a21caf", w: 1180, h: 780, mount: mountEol,
+         glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l1.3 1.3L5.6 3M2 9l1.3 1.3L5.6 8M8 4.2h6M8 9.2h2.5"/><circle cx="12" cy="11.5" r="2.6"/><path d="M12 10.3v1.3l.9.6"/></svg>` },
   // TestAutoStudio (test-automation-studio 저장소의 TestAutoStudio 폴더): TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 웹 대시보드. 런처가 Flask 서버를 켬
   tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas,
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
@@ -1933,6 +1936,7 @@ function mountAlm(root, opts) {
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
    - UT/IT Studio 창(TestAutoStudio 는 tas.ready · tas.pushed): hello 에 utit.ready 로 답함 · utit.pushed (시험 결과를 보낸 뒤 ECU ALM 새로 고침). 받기 · 보내기는 그 서버가 브라우저의 ECU ALM 로그인으로 직접 함
    - MISRA C 검사 창: hello 에 misra.ready 로 답하고 밝기(wd.theme)를 따름
+   - EOL 스튜디오 창: hello 에 eol.ready 로 답하고 밝기(wd.theme)를 따름 · eol.open-alm {id} (ECU ALM 에서 그 항목). 패널 배치와 도킹은 그 화면이 스스로 함
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 // ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
@@ -1984,7 +1988,7 @@ const Theme = {
 };
 const Bridge = {
   frames: new Map(),            // pid -> { pid, kind, frame, origin, ready }
-  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], safety: [], dfmea: [], misra: [], utit: [], tas: [] }, // 대상 창이 준비되기 전에 보낼 메시지
+  pending: { alm: [], almwin: [], aod: [], aic: [], diag: [], eol: [], safety: [], dfmea: [], misra: [], utit: [], tas: [] }, // 대상 창이 준비되기 전에 보낼 메시지
   asks: new Map(),              // rid -> AI 비서가 툴 창에 묻고 기다리는 답 { pid, done }
   waiting: new Set(),           // 창이 준비되기를 기다리는 것 { pid, done }
   aiReady: null,
@@ -2111,6 +2115,11 @@ const Bridge = {
         return target ? this.send("aod", { type: "aod.goto", target }) : undefined;
       }
       if (d.type === "safety.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });
+      return;
+    }
+    if (st.kind === "eol") {                           // EOL 스튜디오: 요구사항 · 블록 · HSI 의 ID 를 누르면 ECU ALM 에서 엶
+      if (d.type === "eol.ready") return this.ready(st, d.ask);
+      if (d.type === "eol.open-alm" && id(d.id)) return this.send("alm", { type: "alm.open", id: d.id });
       return;
     }
     if (st.kind === "misra" && d.type === "misra.pushed") return this.send("alm", { type: "alm.refresh" }, { open: false });      // 검사 결과를 보낸 뒤 열린 ECU ALM 창을 새로 고침
@@ -2445,6 +2454,45 @@ function mountDiag(root, opts = {}) {
     try {
       const r = await fetch("/api/diag/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
         body: JSON.stringify({ diag_dir: dir.value }) }).then(r => r.json());
+      if (!r.ok) { st.textContent = r.error; return; }
+      show(r.url);
+    } catch { st.textContent = "런처에 연결할 수 없음"; }
+  };
+  return () => { alive = false; Bridge.detach(opts.pid); };
+}
+
+// EOL 스튜디오: 런처가 /eol/ 로 주는 화면을 창 안에. 화면이 /alm/hwpkg · /alm/hwpkg/design 으로 ECU ALM 의 현재 프로젝트를 직접 읽음.
+// 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
+function mountEol(root, opts = {}) {
+  let alive = true;
+  const app = APPS.eol, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  root.innerHTML = `
+    <div class="alm almwait">
+      <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
+      <div class="cfg" hidden>
+        <label class="hint">eol-studio 저장소 폴더 (Update.bat 으로 받으면 자동으로 찾습니다)</label>
+        <input class="addr dir" placeholder="C:\\Users\\이름\\ECU-ALM-Suite\\eol-studio" spellcheck="false" autocomplete="off">
+        <button class="go save" type="button">저장하고 열기</button>
+      </div>
+    </div>`;
+  const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
+  const show = url => {
+    root.innerHTML = `<iframe class="eolframe" src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+    Bridge.attach(opts.pid, "eol", root.querySelector("iframe"), location.origin);
+  };
+  (async () => {
+    let s = null;
+    try { const r = await fetch("/api/eol/status", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch {}
+    if (!alive) return;
+    if (!s) { st.textContent = "런처 없이 열었거나 예전 런처입니다. Update.bat 으로 받은 뒤 start_web_desktop 으로 다시 여세요."; return; }
+    if (s.found) return show(s.url);
+    st.textContent = "EOL 스튜디오 폴더를 찾지 못했습니다";
+    cfg.hidden = false;
+  })();
+  root.querySelector(".save").onclick = async () => {
+    try {
+      const r = await fetch("/api/eol/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Web-Desktop": "1" },
+        body: JSON.stringify({ eol_dir: dir.value }) }).then(r => r.json());
       if (!r.ok) { st.textContent = r.error; return; }
       show(r.url);
     } catch { st.textContent = "런처에 연결할 수 없음"; }
@@ -6271,7 +6319,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], utit: ["UT/IT Studio", "UT IT Studio", "Unit Test Studio", "Integration Test Studio", "유닛 테스트", "유닛 시험", "단위 시험", "통합 테스트", "통합 시험"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], misra: ["MISRA C 검사", "MISRA", "미스라"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], utit: ["UT/IT Studio", "UT IT Studio", "Unit Test Studio", "Integration Test Studio", "유닛 테스트", "유닛 시험", "단위 시험", "통합 테스트", "통합 시험"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], misra: ["MISRA C 검사", "MISRA", "미스라"], eol: ["EOL 스튜디오", "EOL Studio", "EOL"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
