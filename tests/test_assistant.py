@@ -60,9 +60,9 @@ eq("described", ASST_AGENTS.flatMap(a => a.tools).filter(t => asstDescribe(t.nam
 
 // AI 없이 되는 말: 창을 열어 달라는 말뿐일 때만
 {
-  const names = { alm: "ECU ALM", aod: "AllInOneDesign", aic: "AllInOneCode", diag: "진단 임계", dfmea: "SW DFMEA", aspice: "ASPICE 총괄", sheet: "엑셀", memo: "메모장" };
+  const names = { alm: "ECU ALM", aod: "AllInOneDesign", aic: "AllInOneCode", diag: "DiagStudio", dfmea: "SW DFMEA", aspice: "ASPICE 총괄", sheet: "엑셀", memo: "메모장" };
   const O = t => asstOpenAsk(t, names).join();
-  eq("open_yes", Object.fromEntries(["ECU ALM을 실행해", "ECU ALM 실행해줘.", "ecu-alm 열어 주세요", "ALM 창 좀 띄워줘", "진단 임계 툴 켜줘!", "AllInOneCode 보여줘", "SWDFMEA 열기", "엑셀 실행", "DFMEA를 앞으로 가져와 줘",
+  eq("open_yes", Object.fromEntries(["ECU ALM을 실행해", "ECU ALM 실행해줘.", "ecu-alm 열어 주세요", "ALM 창 좀 띄워줘", "진단 임계 툴 켜줘!", "DiagStudio 열어줘", "진단 스튜디오 실행해 주세요", "AllInOneCode 보여줘", "SWDFMEA 열기", "엑셀 실행", "DFMEA를 앞으로 가져와 줘",
     "ECU ALM이랑 AllInOneDesign 같이 열어줘", "ECU ALM, 진단 임계, SW DFMEA 모두 열어 줄 수 있어?", "ALM 과 ECU ALM 열어줘", "올인원코드 여세요", "총괄 말고 ASPICE 총괄 열어줘"].map(t => [t, O(t)])));
   eq("open_no", ["ECU ALM 열지 마", "ECU ALM 닫아줘", "ECU ALM 꺼줘", "ECU ALM 다시 실행해줘", "ECU ALM 에서 SYS2-0001 열어줘", "ECU ALM 열고 요구사항 지워줘", "ECU ALM 실행해서 승인해줘", "진단 임계를 새로 계산해줘", "진단 실행해줘",
     "SW DFMEA 를 고쳐줘", "ECU ALM", "열어줘", "비밀앱 열어줘", "ECU ALM 실행 시간 알려줘", "DADU 회로 열어줘", "ECU ALM 을 열어줘 그리고 모두 승인해", ""].map(O).filter(Boolean));
@@ -300,7 +300,7 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
   // ---- 답 그리기
   eq("md_date", asstMd("12. 16. 에 보낸 것\n1. 가\n2. 1.5 V"));
   eq("md", { table: asstMd("결과\n\n| ID | 값 |\n|---|--:|\n| SWE3-0001 | <b>5</b> |\n| a\\|b |\n\n끝"), list: asstMd("- **가**: `x`\n  이어짐\n- 나\n\n2. 둘\n3. 셋"), code: asstMd("```\n<x> SWE3-0001\n```"), evil: asstMd('<img src=x onerror=1> SWE3-"onclick=1 "vbat.uv"', ["vbat.uv"]), plain: asstMd("한 줄\n둘째 줄"), pipe: asstMd("a | b 는 둘 중 하나"),
-    links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }]) });
+    links: asstMd("vbat.uv 와 vbat.uv2, DFMEA-OPU-014. 그리고 `SWE1-3`", ["vbat.uv"]), diag: asstDiagIds([{ kind: "tool", source: "진단 임계 창", content: '{"id":"vbat.uv"}' }, { kind: "tool", source: "SW DFMEA", content: '{"id":"a.b"}' }, { kind: "tool", source: "DiagStudio 창 · DADU", content: '{"id":"cur.oc"}' }, { kind: "tool", agent: "diag", source: "", content: '{"id":"ntc.open"}' }]) });
   // 어느 ECU ALM 프로젝트를 읽는가
   { const S = (current, ...ps) => ({ current, projects: ps.map(([id, items]) => ({ id, name: id, items })) }), pick = (...a) => { try { const r = asstProjectPick(...a); return [r.id, r.by]; } catch (e) { return e.message; } };
     eq("project", { asked: pick("DADU", S("default", ["default", 0], ["DADU", 9])), unknown: pick("NOPE", S("default", ["default", 0], ["DADU", 9])),
@@ -582,7 +582,7 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertNotIn("<img", m["evil"]); self.assertNotIn('"onclick', m["evil"])
         self.assertEqual((m["plain"], m["pipe"]), ("<p>한 줄<br>둘째 줄</p>", "<p>a | b 는 둘 중 하나</p>"))
         self.assertEqual([m["links"].count(f'data-to="{t}"') for t in ("diag", "dfmea", "alm")], [1, 1, 1]); self.assertIn('data-item="DFMEA-OPU-014"', m["links"])
-        self.assertEqual(m["diag"], ["vbat.uv"])
+        self.assertEqual(m["diag"], ["vbat.uv", "cur.oc", "ntc.open"])     # 예전 이름(진단 임계 창)의 출처도, 새 이름도, 에이전트로도
 
     def test_long_runs_fit_the_llm(self):
         w = self.o["wire"]
@@ -636,7 +636,7 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(y.pop("ECU ALM, 진단 임계, SW DFMEA 모두 열어 줄 수 있어?"), "alm,diag,dfmea")
         self.assertEqual(y.pop("ALM 과 ECU ALM 열어줘"), "alm")
         self.assertEqual(y.pop("총괄 말고 ASPICE 총괄 열어줘"), "")        # 뜻을 다 알아듣지 못한 말은 열지 않음
-        self.assertEqual(list(y.values()), ["alm", "alm", "alm", "alm", "diag", "aic", "dfmea", "sheet", "dfmea", "aic"])
+        self.assertEqual(list(y.values()), ["alm", "alm", "alm", "alm", "diag", "diag", "diag", "aic", "dfmea", "sheet", "dfmea", "aic"])    # 예전 이름(진단 임계)으로 불러도 DiagStudio 를 엶
         self.assertEqual(self.o["open_no"], [])            # 닫기 · 다시 실행 · 바꾸기가 섞인 말은 AI 가 있어야 함
         self.assertEqual((self.o["open_hidden"], self.o["open_none"]), ([], []))
         # AI 없이 부르는 것은 창 열기 하나뿐

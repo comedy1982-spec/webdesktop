@@ -1223,8 +1223,8 @@ const APPS = {
   // AllInOneDesign (pcb-viewer): 회로·PCB 설계. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aod: { name: "AllInOneDesign", color: "#b45309", w: 1180, h: 760, mount: mountAod, icon: "icons/aod.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 4V2M8 4V2M10 4V2M6 14v-2M8 14v-2M10 14v-2M4 6H2M4 8H2M4 10H2M14 6h-2M14 8h-2M14 10h-2"/></svg>` },
-  // 진단 임계 툴 (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
-  diag: { name: "진단 임계", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
+  // DiagStudio (diaginfo 저장소, 런처의 /diag/): 회로 공차로 SW 진단 임계값 · 디바운스를 계산해 C 헤더로
+  diag: { name: "DiagStudio", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
   // EOL 스튜디오 (eol-studio 저장소, 런처의 /eol/): ECU ALM 의 요구사항과 받아 둔 설계 결과에서 EOL 검사 항목 · 예상 시간 · 공백을 뽑음
   eol: { name: "EOL 스튜디오", color: "#a21caf", w: 1180, h: 780, mount: mountEol,
@@ -1929,7 +1929,7 @@ function mountAlm(root, opts) {
        hello {theme} 로 처음 알리고, 바꾸면 준비된 모든 툴 창에 wd.theme {theme}. 툴은 <html data-theme> 를 정하고,
        "system" 이면 지워서 컴퓨터 설정을 따름
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
-       op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · 진단 임계 web/diagops.js · 안전 분석 web/template.html 의 OPS).
+       op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · DiagStudio web/diagops.js · 안전 분석 web/template.html 의 OPS).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
    - 창 내용 공유: ECU ALM 창(과 그 창들)은 alm.ready {ask: 1} 이면 op "share" 에만 답함 → {what, project, stage, selection, items, text}
    - 안전 분석 창: safety.ready · safety.open-alm {project, id} (ECU ALM 의 그 프로젝트에서 그 항목) · safety.open-design {target} (AllInOneDesign 의 그 부품, aod.goto 와 같은 형식) · safety.pushed (ECU ALM 새로 고침)
@@ -2023,7 +2023,7 @@ const Bridge = {
     this.frames.forEach(st => { if (st.ready) this.post(st, { type: "wd.theme", theme }); });
     this.diagFrames.forEach(f => f.isConnected ? this.diagTheme(f) : this.diagFrames.delete(f));
   },
-  // 예전 진단 임계 툴은 hello 에 답하지 않아(ready 가 없어) 밝기를 따로 알려 줌
+  // 예전 DiagStudio는 hello 에 답하지 않아(ready 가 없어) 밝기를 따로 알려 줌
   diagFrames: new Set(),
   diagTheme(f) { this.diagFrames.add(f); try { f.contentWindow.postMessage({ wd: 1, type: "wd.theme", theme: Theme.get() }, location.origin); } catch {} },
   post(st, msg) {
@@ -2171,7 +2171,7 @@ const Bridge = {
     }
   },
 };
-// 진단 임계 창 ↔ AllInOneDesign 의 열린 설계: 진단 창에서 고친 값을 그 회로가 온 설계에 바로 저장함 (설계 안의 진단 임계 툴에서 고친 것과 같음).
+// DiagStudio 창 ↔ AllInOneDesign 의 열린 설계: 진단 창에서 고친 값을 그 회로가 온 설계에 바로 저장함 (설계 안의 DiagStudio에서 고친 것과 같음).
 // 그래서 나중에 설계를 ECU ALM 에 보내도 고친 값이 그대로 감. 설계 창을 새로 열지는 않고, 다른 설계가 열려 있거나 그쪽 진단이 따로 바뀌었으면 저장하지 않고 이유를 알림
 const DiagLink = {
   last: Promise.resolve(null),                    // 마지막 저장 {ok, why}. AI 비서가 다음 단계로 가기 전에 기다림
@@ -2423,7 +2423,7 @@ const PEERS = {
   aic: { sub: "SW 코드 생성", api: "aic", key: "aic_dir",
          dirLabel: "AllInOneCode 폴더 경로 (allinonecode 저장소: web 과 src 폴더가 있는 폴더)", ph: "예: C:\\work\\allinonecode" },
 };
-// 진단 임계 툴: 런처가 /diag/ 로 주는 화면을 창 안에. 밝기는 처음과 바뀔 때 알려 줌. 런처가 폴더를 못 찾았으면 경로를 받음
+// DiagStudio: 런처가 /diag/ 로 주는 화면을 창 안에. 밝기는 처음과 바뀔 때 알려 줌. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountDiag(root, opts = {}) {
   let alive = true;
   const app = APPS.diag, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
@@ -2447,7 +2447,7 @@ function mountDiag(root, opts = {}) {
     if (!alive) return;
     if (!s) { st.textContent = "런처 없이 열었습니다. start_web_desktop 으로 다시 여세요."; return; }
     if (s.found) return show(s.url);
-    st.textContent = "진단 임계 툴 폴더를 찾지 못했습니다";
+    st.textContent = "DiagStudio 폴더를 찾지 못했습니다";
     cfg.hidden = false;
   })();
   root.querySelector(".save").onclick = async () => {
@@ -4932,7 +4932,7 @@ function condSample() {
   return [at("running"), step(1, "safety.state", "안전 목표 · ASIL 읽기", "done", "SG-01 ASIL C"),
     at("done", "running"), step(2, "diag.load", "AllInOneDesign 의 열린 회로로 진단 만들기", "waiting"), step(2, "diag.load", "AllInOneDesign 의 열린 회로로 진단 만들기", "done", "진단 13개"),
     at("done", "done", "running"), step(3, "diag.edit", "CAN 진단의 FTTI 고치기", "waiting"), step(3, "diag.edit", "CAN 진단의 FTTI 고치기", "done", "FTTI 고침", { moves: [{ from: "safety", to: "diag", what: "FTTI" }] }),
-    at("done", "done", "done", "running"), step(4, "diag.to_alm", "계산 결과를 ECU ALM 에 보내기", "waiting"), { type: "wait", agent: "진단 임계", what: "계산 결과를 ECU ALM 에 보내기" },
+    at("done", "done", "done", "running"), step(4, "diag.to_alm", "계산 결과를 ECU ALM 에 보내기", "waiting"), { type: "wait", agent: "DiagStudio", what: "계산 결과를 ECU ALM 에 보내기" },
   ].reduce(condReduce, condStart("SG-01의 FTTI를 CAN 타임아웃 진단에 넣고, 결과를 ECU ALM에 보낸 다음 영향받는 DFMEA 행을 보여줘"));
 }
 
@@ -5234,7 +5234,7 @@ function mountBrowser(root, opts) {
        ECU ALM       : 상태 · 현황 · 항목 찾기와 읽기 · 진단 결과 · ECU ALM 자체 AI 에이전트에 위임(그 에이전트가 ECU ALM 의 도구 수십 개를 씀)
        AllInOneDesign: 상태 · 설계 열기 · 자리 보기 · 콘솔의 읽기 명령과 바꾸는 명령 · ECU ALM 에 보내기
        AllInOneCode  : 요약 · 상태 · 유닛 정보 · 열기 · 내려받기 · ECU ALM 에 반영
-       진단 임계     : 목록 · 근거 · 회로 받기 · 값과 억제 조건 고치기 · 파일 저장 · ECU ALM 에 보내기
+       DiagStudio     : 목록 · 근거 · 회로 받기 · 값과 억제 조건 고치기 · 파일 저장 · ECU ALM 에 보내기
        SW DFMEA      : 현황 · 행 · 영향 분석 · 행 고치기 · 연결 확인 · 검증 사양과 ECU ALM 초안 만들기
      창 안의 툴에는 Bridge.ask (wd.ask), SW DFMEA 와 ECU ALM 에는 런처의 /dfmea/* · /alm/* 로 닿음
    - 여러 툴에 걸친 일은 계획(plan)을 먼저 내고 순서대로. 단계가 실패하거나 거절되면 거기서 끊고 뒤 단계는 하지 않음 (asstRun)
@@ -5265,7 +5265,7 @@ const ASST_AGENTS = [
     { name: "alm.overview", kind: "read", args: { project: "id?" }, desc: "단계별 항목 수 · 승인 수 · 확인이 필요한(suspect) 연결 수, 내 알림, 일정" },
     { name: "alm.find", kind: "read", args: { query: "text", project: "id?" }, desc: "항목을 ID · 제목 · 본문 · 속성(부품 번호, 신호 이름 …)의 낱말로 찾음 (잘 맞는 것부터 30개, 맞은 자리 where 와 함께). 문장이 아니라 핵심 낱말 한두 개를 넣음. ID 를 모를 때 먼저 부름" },
     { name: "alm.item", kind: "read", args: { id: "id", project: "id?" }, desc: "항목 하나의 제목 · 본문 · 상태 · 속성 · 위아래 추적 연결" },
-    { name: "alm.diag", kind: "read", args: { project: "id?" }, desc: "ECU ALM 에 들어와 있는 진단 임계 결과와 DTC · 요구사항 연결 상태 (SYS.3 > 진단)" },
+    { name: "alm.diag", kind: "read", args: { project: "id?" }, desc: "ECU ALM 에 들어와 있는 DiagStudio 결과와 DTC · 요구사항 연결 상태 (SYS.3 > 진단)" },
     { name: "alm.schedule", kind: "read", args: { only: "one:open|late|milestones|all?", project: "id?" }, desc: "일정(MAN.3): 지표(진척 · SPI · 늦은 일 수 · 다음 마일스톤)와 일 목록. only: open(끝나지 않은 일, 기본) · late(늦은 일) · milestones · all. 60개까지, 넘으면 more 에 남은 수" },
     { name: "alm.trace", kind: "read", args: { stage: "one:SYS1|SYS2|SYS3|SYS4|SYS5|HWE1|HWE2|HWE3|HWE4|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6?", rule: "one:no_upstream|unallocated|unverified?", project: "id?" },
       desc: "추적성: 전체 커버리지, 단계마다 빠진 연결 수(no_upstream 상위 근거 없음 · unallocated 하위 전개 없음 · unverified 검증 연결 없음), 확인이 필요한(suspect) 연결 수, 빠진 항목 목록(60개까지). stage · rule 로 좁힘" },
@@ -5294,7 +5294,7 @@ const ASST_AGENTS = [
       desc: "콘솔의 바꾸는 명령 하나 (되돌리기 가능). 예 — schematic: value R5 10k · add … · connect U3.4 GND · apply / pcb: place · route · board layers 4 / system: impl … · generate. 문법은 aod.query 의 help 로 먼저 확인" },
     { name: "aod.ask", kind: "delegate", args: { console: "one:system|schematic|pcb|cad", request: "text" },
       desc: "AllInOneDesign 의 설계 AI 에게 일을 맡김: 블록 구성(system) · 회로 고치기와 부품 추가(schematic) · 배치와 배선(pcb) · 하우징(cad)처럼 설계 판단과 명령 여러 개가 필요한 일. 명령 하나로 되는 일은 aod.run 으로 함. request 는 사용자가 말한 요구와 값을 그대로 담은 요청. 바꾸는 명령은 사용자 승인 뒤에만 실행됨" },
-    { name: "aod.send", kind: "change", args: { reason: "one:auto|customer|problem|internal|safety|security|regulation?", overwrite: "one:yes|no?" }, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. 진단 임계 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감. reason: 이미 설계한 블록이 바뀌어 ECU ALM 이 변경 요청(CR)을 열 때 적을 변경 사유 — customer 고객 요구 변경 · problem 문제 조치(SUP.9) · internal 내부 개선 · safety 안전 · security 보안 · regulation 법규·인증. 사용자가 사유를 말했을 때만 넣고, 말하지 않았으면 빼서 auto(ASIL 항목이 걸리면 안전, 아니면 내부 개선)로 둠. 마지막으로 승인한 리비전만 가고, 승인 뒤 고친 것이 있으면 보내지 않고 그 이유를 돌려줌(그 수정을 승인하거나 되돌리는 것은 사용자가 정함). overwrite: 마지막 설계 뒤 ECU ALM 에서 고친 부품 번호(결과의 part_conflicts)를 설계 값으로 덮어쓸지 — 사용자가 덮어쓰라고 했을 때만 yes, 아니면 빼서 ECU ALM 값을 두고 충돌로 남김" },
+    { name: "aod.send", kind: "change", args: { reason: "one:auto|customer|problem|internal|safety|security|regulation?", overwrite: "one:yes|no?" }, desc: "열린 설계 결과(부품 · 넷 · 해석 · 파일 · 이 설계의 진단)를 그 설계의 ECU ALM 프로젝트로 보냄. ECU ALM 의 진단은 이 설계의 진단으로 바뀜. DiagStudio 창에서 고친 값도 설계에 저장돼 있으면(diag.edit 결과의 design) 함께 감. reason: 이미 설계한 블록이 바뀌어 ECU ALM 이 변경 요청(CR)을 열 때 적을 변경 사유 — customer 고객 요구 변경 · problem 문제 조치(SUP.9) · internal 내부 개선 · safety 안전 · security 보안 · regulation 법규·인증. 사용자가 사유를 말했을 때만 넣고, 말하지 않았으면 빼서 auto(ASIL 항목이 걸리면 안전, 아니면 내부 개선)로 둠. 마지막으로 승인한 리비전만 가고, 승인 뒤 고친 것이 있으면 보내지 않고 그 이유를 돌려줌(그 수정을 승인하거나 되돌리는 것은 사용자가 정함). overwrite: 마지막 설계 뒤 ECU ALM 에서 고친 부품 번호(결과의 part_conflicts)를 설계 값으로 덮어쓸지 — 사용자가 덮어쓰라고 했을 때만 yes, 아니면 빼서 ECU ALM 값을 두고 충돌로 남김" },
   ] },
   { id: "aic", name: "AllInOneCode", about: "ECU ALM 의 SWE.1~3·HSI 로 C 코드와 유닛 테스트를 만드는 도구", tools: [
     { name: "aic.summary", kind: "read", args: { project: "id?" },
@@ -5308,11 +5308,11 @@ const ASST_AGENTS = [
     { name: "aic.save", kind: "view", args: { what: "one:zip|back|bodies" }, desc: "파일로 내려받음: zip(코드 전체) · back(ECU ALM 용 결과) · bodies(손으로 쓴 본문)" },
     { name: "aic.send", kind: "change", args: {}, desc: "열린 코드의 결과(함수 위치, 테스트·검사 결과)를 그 ECU ALM 프로젝트에 반영" },
   ] },
-  { id: "diag", name: "진단 임계", about: "회로의 부품 공차 · RC 필터 · FTTI 로 진단마다 SW 임계값 · 디바운스 횟수를 계산하고, 원인 · Freeze Frame · 억제 조건을 정하는 도구", tools: [
+  { id: "diag", name: "DiagStudio", about: "회로의 부품 공차 · RC 필터 · FTTI 로 진단마다 SW 임계값 · 디바운스 횟수를 계산하고, 원인 · Freeze Frame · 억제 조건을 정하는 도구", tools: [
     { name: "diag.state", kind: "read", args: {}, desc: "열린 프로젝트의 진단 목록: 계산된 임계값 · 횟수 · 상태(확정 / 가정값 포함 / 점검 필요)와 문제" },
     { name: "diag.detail", kind: "read", args: { id: "id" }, desc: "진단 하나의 근거: 고칠 수 있는 값(field)과 출처, 회로 공차, 원인, 억제 조건. id 는 diag.state 의 id (예: vbat.uv)" },
     { name: "diag.conditions", kind: "read", args: {}, desc: "억제 조건 매트릭스의 조건 목록과 확인할 점" },
-    { name: "diag.show", kind: "view", args: { id: "id?", tab: "one:thr|ff|inh?", view: "one:list|inhibit|export?" }, desc: "진단 임계 창에서 그 진단(tab: 임계값 · 원인 · 억제)이나 화면을 보여 줌" },
+    { name: "diag.show", kind: "view", args: { id: "id?", tab: "one:thr|ff|inh?", view: "one:list|inhibit|export?" }, desc: "DiagStudio 창에서 그 진단(tab: 임계값 · 원인 · 억제)이나 화면을 보여 줌" },
     { name: "diag.load", kind: "change", args: {}, desc: "AllInOneDesign 에 지금 열린 회로를 읽어 진단 프로젝트로 엶 (같은 보드면 넣어 둔 값은 유지). 그 뒤로 고친 값은 그 설계에도 저장됨" },
     { name: "diag.edit", kind: "change", batch: true, args: { id: "id", field: "line", value: "value" },
       desc: "진단의 값 하나를 고침. field: normal · limit · thr · pos · ts · glitch · ftti · react · n · heal · gto · guard 또는 p.<부품>.lo|nom|hi. 진단마다 고칠 수 있는 field 가 다르니 diag.detail 의 values 를 따름. value 는 숫자, 자동 계산으로 되돌리려면 \"auto\"" },
@@ -5495,11 +5495,11 @@ function asstDescribe(tool, a = {}) {
     "diag.state": () => "진단 목록 읽기",
     "diag.detail": () => `진단 ${a.id} 의 근거 읽기`,
     "diag.conditions": () => "억제 조건 읽기",
-    "diag.show": () => `진단 임계에서 ${a.id || { inhibit: "억제 매트릭스", export: "SW 내보내기" }[a.view] || "진단 목록"} 보기`,
+    "diag.show": () => `DiagStudio에서 ${a.id || { inhibit: "억제 매트릭스", export: "SW 내보내기" }[a.view] || "진단 목록"} 보기`,
     "diag.load": () => "AllInOneDesign 의 열린 회로로 진단 만들기",
     "diag.edit": () => `진단 ${a.id} 의 값 고치기: ${a.field} → ${a.value === "auto" ? "자동 계산" : a.value}`,
     "diag.inhibit": () => `진단 ${a.id} 의 억제 조건 고치기: ${a.cond} → ${{ stop: "판정 금지", store: "저장 금지", none: "영향 없음" }[a.mode]}`,
-    "diag.save": () => `진단 임계 파일 내려받기 (${a.what})`,
+    "diag.save": () => `DiagStudio 파일 내려받기 (${a.what})`,
     "diag.to_alm": () => `진단 결과를 ECU ALM 에 보내기${pj}`,
     "dfmea.status": () => `SW DFMEA 현황 읽기${pj}`,
     "dfmea.list": () => `SW DFMEA 행 고르기${[a.ap && ` · AP ${a.ap}`, a.coverage && ` · ${a.coverage}`, a.linked && ` · ${a.linked} 연결`].filter(Boolean).join("")}${pj}`,
@@ -5601,7 +5601,7 @@ function asstNeeds(text, convo = [], isOpen = () => false) {
 function asstSystemPrompt(apps = [], { full = false } = {}) {
   const agents = ASST_AGENTS.map(a => (full || ASST_ALWAYS.includes(a.id) ? asstAgentText(a, apps) : asstAgentBrief(a))).join("\n\n");
   return `당신은 웹 데스크톱의 AI 비서입니다. 사용자는 자동차 ECU 개발자이고, 웹 데스크톱 안에서 ECU ALM(ASPICE 산출물 관리),
-AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), 진단 임계(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 쓰고, TestAutoStudio(SW 시험 자동 실행), GitStudio(Git), 회의, 음성 기록도 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
+AllInOneDesign(회로·PCB 설계), AllInOneCode(코드 생성), DiagStudio(진단 임계값 계산), SW DFMEA, 안전 분석(안전 목표·ASIL·FTTI)을 쓰고, TestAutoStudio(SW 시험 자동 실행), GitStudio(Git), 회의, 음성 기록도 씁니다. 당신은 사용자의 요청을 듣고, 툴별 에이전트의 도구를 불러 일을 끝냅니다.
 
 # 툴별 에이전트와 도구
 [read] 는 읽기만, [view] 는 화면을 열거나 내려받기, [delegate] 는 그 툴의 에이전트에게 맡기기, [change] 는 바꾸기(사용자가 승인해야 실행)입니다. ? 가 붙은 인자는 없어도 됩니다.
@@ -5625,12 +5625,12 @@ ${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 �
 - ECU ALM 의 항목 하나나 현황은 alm.find · alm.item · alm.overview 로 읽습니다. 여러 항목을 분석하거나 ECU ALM 을 바꾸는 일은 alm.ask 로 ECU ALM 에이전트에게 맡깁니다. 직접 추측하지 않습니다.
 - 툴의 에이전트(alm.ask · aod.ask)에게는 사용자가 이 창에서 한 말과 전에 맡긴 일이 함께 넘어갑니다. 다른 툴에서 읽은 값이 필요하면 request 에 적습니다.
 - 사용자가 "되돌려줘"라고 하면 desktop.changes 로 그 변경을 찾아 desktop.undo 로 되돌립니다. "전부"나 여럿이면 batch 하나에 모아 카드 하나로 묻습니다 (나중에 바꾼 것부터). 되돌릴 수 없는 것은 까닭을 알립니다.
-- 사용자가 보고 싶어 하면 view 도구로 창을 열어 줍니다. 여러 툴이 얽힌 일은 순서대로 하고, 앞 도구의 결과에 나온 ID 와 값을 다음 도구에 넘깁니다 (예: SW DFMEA 행의 FTTI 읽기 → 진단 임계의 ftti 고치기 → ECU ALM 에 보내기).
+- 사용자가 보고 싶어 하면 view 도구로 창을 열어 줍니다. 여러 툴이 얽힌 일은 순서대로 하고, 앞 도구의 결과에 나온 ID 와 값을 다음 도구에 넘깁니다 (예: SW DFMEA 행의 FTTI 읽기 → DiagStudio의 ftti 고치기 → ECU ALM 에 보내기).
 - project 를 비우면 비서 창 위쪽에 보이는 프로젝트(alm.status 의 reading)를 읽습니다. 사용자가 다른 프로젝트를 말했을 때만 project 를 적습니다. 프로젝트를 정해 달라는 오류가 오면 사용자에게 어느 프로젝트인지 묻습니다. 바꾸기 전에는 그 대상을 먼저 읽습니다.
 - alm.find 가 아무것도 찾지 못하면 다른 낱말(같은 뜻의 다른 말, 영어 ↔ 한글, 더 짧은 낱말)로 한 번 더 찾아본 뒤에 없다고 말합니다. part 가 붙은 항목은 찾는 말의 일부만 맞은 것입니다.
 - alm.ask 의 답에 unverified 가 있으면 ECU ALM 에 AI 가 연결되지 않아 정해진 규칙으로 만든 답입니다. 그 글을 질문의 답으로 옮기지 말고 alm.find · alm.item · alm.overview 로 직접 읽어 답하고, ECU ALM 의 AI 가 있어야 하는 일(전개 · 여러 항목 고치기)이면 연결하는 방법을 알립니다.
 - **ID · 임계값 · 시간 · 등급(S/O/D · AP · ASIL)을 지어내지 않습니다.** 사용자가 말했거나 도구 결과에 나온 것만 쓰고, S · O · D 와 새 ID 는 사용자가 말한 것만 씁니다. 모르면 도구로 찾고, 그래도 없으면 final 로 사용자에게 묻습니다.
-- **안전 분석**: 안전 목표 · ASIL · FTTI 는 safety.state · safety.detail 로 읽습니다. S · E · C 는 사용자가 말한 등급만 넣고, ASIL 을 올리거나 내려 달라고 하면 S · E · C 가운데 무엇을 어떻게 볼지 묻습니다. 여기의 값은 모두 후보라, 확정된 값처럼 말하지 않습니다. SW DFMEA 나 진단 임계에 안전 목표의 FTTI 를 넣을 때는 어느 안전 목표(SG)의 값인지 답에 적습니다.
+- **안전 분석**: 안전 목표 · ASIL · FTTI 는 safety.state · safety.detail 로 읽습니다. S · E · C 는 사용자가 말한 등급만 넣고, ASIL 을 올리거나 내려 달라고 하면 S · E · C 가운데 무엇을 어떻게 볼지 묻습니다. 여기의 값은 모두 후보라, 확정된 값처럼 말하지 않습니다. SW DFMEA 나 DiagStudio에 안전 목표의 FTTI 를 넣을 때는 어느 안전 목표(SG)의 값인지 답에 적습니다.
 - 사용자가 다른 단위로 말한 값은 그 항목의 단위로 환산해 넣습니다 (0.08초 → ftti 80). "10% 올려줘", "절반으로", "5 ms 줄여줘"처럼 얼마나 바꿀지 말했으면 먼저 지금 값을 읽고 계산한 값을 넣습니다. 화면이 같은 계산으로 다시 확인합니다. "적당히", "좀 더"처럼 얼마인지 없는 말은 값을 묻습니다. 그 밖의 방법으로 계산한 값도 먼저 묻습니다. 지금 값이 자동 계산이어도 화면에 나온 계산 값에서 더하고 뺍니다 (임계 104.3 °C 를 "5도 낮춰줘" → 99.3).
 - 앞선 대화의 도구 결과는 그때 읽은 것이라 지금과 다를 수 있습니다. 바꾸기 전에는 다시 읽습니다.
 - 데이터를 바꾸는 단계는 사용자가 이 창에서 승인해야 실행됩니다. 승인되지 않았거나 도구 결과에 바뀌었다고 나오지 않은 일은 했다고 말하지 않습니다.
@@ -6319,7 +6319,7 @@ async function asstDesign({ ask, brief, talk, user, check, read, change, run = {
    names: { 앱 ID: 화면에 보이는 이름 } */
 const ASST_ALIAS = {
   alm: ["ECU ALM", "ALM"], aod: ["AllInOneDesign", "AllInOneTool", "올인원디자인", "올인원툴"], aic: ["AllInOneCode", "올인원코드"],
-  diag: ["진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], utit: ["UT/IT Studio", "UT IT Studio", "Unit Test Studio", "Integration Test Studio", "유닛 테스트", "유닛 시험", "단위 시험", "통합 테스트", "통합 시험"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], misra: ["MISRA C 검사", "MISRA", "미스라"], eol: ["EOL 스튜디오", "EOL Studio", "EOL"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
+  diag: ["DiagStudio", "Diag Studio", "진단 스튜디오", "다이아그 스튜디오", "진단 임계값", "진단 임계"], tas: ["Test Auto Studio", "Test Automation Studio", "테스트 자동화", "시험 자동화", "SwTS", "TAS"], utit: ["UT/IT Studio", "UT IT Studio", "Unit Test Studio", "Integration Test Studio", "유닛 테스트", "유닛 시험", "단위 시험", "통합 테스트", "통합 시험"], safety: ["안전 분석", "안전 목표", "Safety Analysis"], dfmea: ["SW DFMEA", "DFMEA"], misra: ["MISRA C 검사", "MISRA", "미스라"], eol: ["EOL 스튜디오", "EOL Studio", "EOL"], gitstudio: ["GitStudio", "Git Studio", "깃 스튜디오"], aspice: ["ASPICE 총괄", "총괄", "ASPICE"], aiset: ["AI 연결", "AI 설정", "LLM 설정"],
 };
 const asstFlat = s => String(s).toLowerCase().replace(/[\s"'`“”‘’()[\]_.!?~-]+/g, "");
 function asstOpenAsk(text, names) {
@@ -6334,16 +6334,16 @@ function asstOpenAsk(text, names) {
   return [...new Set([...m[1].matchAll(new RegExp(any, "g"))].map(x => ids.get(x[0])))];
 }
 
-// 진단 임계의 도구 결과에 나온 진단 ID (예: vbat.uv)
+// DiagStudio의 도구 결과에 나온 진단 ID (예: vbat.uv). 이름을 바꾸기 전의 툴은 출처를 "진단 임계 창"으로 적음
 function asstDiagIds(convo, had = []) {
   const out = new Set(had);
-  for (const m of convo) if (m.kind === "tool" && /진단/.test(m.source || "")) for (const x of m.content.matchAll(/"id":"([a-z][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]{1,60})"/g)) out.add(x[1]);
+  for (const m of convo) if (m.kind === "tool" && (m.agent === "diag" || /진단|DiagStudio/.test(m.source || ""))) for (const x of m.content.matchAll(/"id":"([a-z][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]{1,60})"/g)) out.add(x[1]);
   return [...out].slice(-300);
 }
 /* ---- 답 그리기: 마크다운 일부(제목 · 굵게 · 코드 · 목록 · 표)와 누르면 열리는 ID ----
    글자를 먼저 모두 바꿔 적은(escape) 뒤 정해 둔 태그만 넣음. diag: 도구 결과에 나온 진단 ID 목록 */
 const asstEscape = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const asstLinkBtn = (id, to) => `<button type="button" class="idl" data-item="${id}" data-to="${to}" title="${{ alm: "ECU ALM", dfmea: "SW DFMEA", diag: "진단 임계", safety: "안전 분석" }[to]}에서 열기">${id}</button>`;
+const asstLinkBtn = (id, to) => `<button type="button" class="idl" data-item="${id}" data-to="${to}" title="${{ alm: "ECU ALM", dfmea: "SW DFMEA", diag: "DiagStudio", safety: "안전 분석" }[to]}에서 열기">${id}</button>`;
 function asstLinks(html, diag = []) {               // html: 이미 escape 한 글
   html = html.replace(ASST_IDS, m => { const id = m.replace(/[._-]+$/, ""); return (ASST_ID.test(id) && !/^(?:SC|SS|AoU|SA)-/.test(id) ? asstLinkBtn(id, /^(?:DFMEA|SWQT)/.test(id) ? "dfmea" : /^(?:HZ|FSR|TSR|FD|SM|F|SG)-\d\d$|^TC-SAFE-/.test(id) ? "safety" : "alm") : id) + m.slice(id.length); });
   const own = diag.filter(d => /^[a-z][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]{1,60}$/.test(d)).sort((a, b) => b.length - a.length);
@@ -7265,7 +7265,7 @@ const ASST_EXEC = {
   },
   "diag.restore": async a => {
     const r = await Bridge.ask("diag", "restore", { undo: a.undo }, { approved: true, front: true }), k = await asstDiagKept(r.linked);
-    return { ...r, ...k, _summary: `되돌림${asstKeptLine(k)}`, _changed: `진단 임계 되돌림: ${r.after.slice(0, 3).join(" / ")}${asstKeptLine(k)}` };
+    return { ...r, ...k, _summary: `되돌림${asstKeptLine(k)}`, _changed: `DiagStudio 되돌림: ${r.after.slice(0, 3).join(" / ")}${asstKeptLine(k)}` };
   },
   "aod.run": async a => {
     const r = await Bridge.ask("aod", "run", a, { approved: true, front: true, timeout: 900000 });
@@ -7312,22 +7312,22 @@ const ASST_EXEC = {
     asstAlmRefresh();
     return { ...r, _undo: await asstSent(pj, had), _summary: String(r.alm_says).split("\n").slice(-1)[0].slice(0, 120), _changed: `ECU ALM ${r.to || "현재 프로젝트"}: 코드 결과 ${r.rev}` };
   },
-  // ---- 진단 임계
+  // ---- DiagStudio
   "diag.state": async () => { const r = await Bridge.ask("diag", "state"); return { ...r, _summary: `${r.project} · 진단 ${r.count} · 점검 필요 ${r.점검필요}` }; },
   "diag.detail": async a => { const r = await Bridge.ask("diag", "detail", a); return { ...r, _summary: asstDiagLine(r) }; },
   "diag.conditions": async () => { const r = await Bridge.ask("diag", "conditions"); return { ...r, _summary: `조건 ${r.conditions.length} · 확인할 점 ${r.warnings.length}` }; },
   "diag.show": async a => { const r = await Bridge.ask("diag", "show", a, { front: true }); return { ...r, _summary: r.shown }; },
   "diag.load": async (a, run, ctx) => {
     const r = await Bridge.ask("diag", "load", { project: ctx.project, link: ctx.link }, { approved: true, front: true }), k = await asstDiagKept(r.linked);
-    return { ...r, ...k, _summary: `${r.project} · 진단 ${r.count}개`, _changed: `진단 임계: ${r.project} 회로로 진단 ${r.count}개` };
+    return { ...r, ...k, _summary: `${r.project} · 진단 ${r.count}개`, _changed: `DiagStudio: ${r.project} 회로로 진단 ${r.count}개` };
   },
   "diag.edit": async (a, run, ctx) => {
     const r = await Bridge.ask("diag", "edit", { id: a.id, field: a.field, value: a.value === "auto" ? null : a.value, expect: ctx.was }, { approved: true, front: true }), k = await asstDiagKept(r.linked);
-    return { ...r, undo: undefined, ...k, _undo: r.undo ? { tool: "diag.restore", args: { undo: r.undo } } : null, _summary: `${asstVal(r.was)} → ${asstVal(r.now)} · 임계 ${asstDiagLine(r.after)}${asstKeptLine(k)}`, _changed: `진단 임계 ${r.name}: ${r.label} ${asstVal(r.was)} → ${asstVal(r.now)} (임계 ${r.before.threshold} → ${r.after.threshold})${asstKeptLine(k)}` };
+    return { ...r, undo: undefined, ...k, _undo: r.undo ? { tool: "diag.restore", args: { undo: r.undo } } : null, _summary: `${asstVal(r.was)} → ${asstVal(r.now)} · 임계 ${asstDiagLine(r.after)}${asstKeptLine(k)}`, _changed: `DiagStudio ${r.name}: ${r.label} ${asstVal(r.was)} → ${asstVal(r.now)} (임계 ${r.before.threshold} → ${r.after.threshold})${asstKeptLine(k)}` };
   },
   "diag.inhibit": async (a, run, ctx) => {
     const r = await Bridge.ask("diag", "inhibit", { ...a, expect: ctx.was }, { approved: true, front: true }), k = await asstDiagKept(r.linked);
-    return { ...r, undo: undefined, ...k, _undo: r.undo ? { tool: "diag.restore", args: { undo: r.undo } } : null, _summary: `${r.was} → ${r.now}${asstKeptLine(k)}`, _changed: `진단 임계 ${r.name} · ${r.condition}: ${r.was} → ${r.now}${asstKeptLine(k)}` };
+    return { ...r, undo: undefined, ...k, _undo: r.undo ? { tool: "diag.restore", args: { undo: r.undo } } : null, _summary: `${r.was} → ${r.now}${asstKeptLine(k)}`, _changed: `DiagStudio ${r.name} · ${r.condition}: ${r.was} → ${r.now}${asstKeptLine(k)}` };
   },
   "diag.save": async a => { const r = await Bridge.ask("diag", "save", a); return { ...r, _summary: r.file + (r.left_out.length ? ` · 빠진 진단 ${r.left_out.length}` : "") }; },
   "diag.to_alm": async (a, run, ctx) => {
@@ -7987,7 +7987,7 @@ const Share = {
   },
 };
 const ASST_EXAMPLES = [
-  "DADU 회로로 진단 임계를 새로 계산하고, 점검이 필요한 진단을 알려줘",
+  "DADU 회로로 진단 임계값을 새로 계산하고, 점검이 필요한 진단을 알려줘",
   "SW DFMEA 에서 AP 가 H 인 행을 보고, 연결된 유닛이 코드로 만들어지는지 확인해줘",
   "ECU ALM 이 바뀐 것을 SW DFMEA 에 반영하고, 다시 볼 행을 알려줘",
   "SWE.3 유닛 중 코드로 못 만드는 것 찾아서 AllInOneCode 로 열어줘",
@@ -8003,7 +8003,7 @@ function mountAssistant(root, opts = {}) {
         <button class="rep-open" type="button" title="안 되거나 고쳤으면 하는 것을 관리자에게 알리기">문제 접수</button>
         <button class="clear" type="button" title="대화를 비우고 새로 시작">새 대화</button></div>
       <div class="log" aria-live="polite">
-        <div class="hello">무엇을 도와드릴까요? ECU ALM · AllInOneDesign · AllInOneCode · 진단 임계 · SW DFMEA · 안전 분석을 대신 움직여 드립니다.
+        <div class="hello">무엇을 도와드릴까요? ECU ALM · AllInOneDesign · AllInOneCode · DiagStudio · SW DFMEA · 안전 분석을 대신 움직여 드립니다.
           <div class="ex">${ASST_EXAMPLES.map(t => `<button type="button">${t}</button>`).join("")}</div>
         </div>
       </div>

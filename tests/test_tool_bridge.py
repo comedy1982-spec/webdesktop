@@ -26,7 +26,7 @@ const vm = require('node:vm'), src = require('node:fs').readFileSync(0, 'utf8');
 const wins = new Map(), sent = [], opened = []; let pid = 0;
 const frame = p => ({ contentWindow: { postMessage: (m, o) => sent.push([p, m, o]) }, on: {}, addEventListener(t, f) { this.on[t] = f; }, isConnected: true });
 const ctx = vm.createContext({ console, setTimeout: (f, ms) => setTimeout(f, ms > 1000 ? 60 : ms), clearTimeout, Math, URL, fetch: async () => ({ ok: false }), location: { origin: 'http://localhost:8000' },
-  APPS: { aod: { name: 'AllInOneDesign' }, diag: { name: '진단 임계' }, dfmea: { name: 'SW DFMEA' }, aic: { name: 'AllInOneCode' }, alm: { name: 'ECU ALM' } }, Theme: { get: () => 'dark' }, window: { addEventListener() {} },
+  APPS: { aod: { name: 'AllInOneDesign' }, diag: { name: 'DiagStudio' }, dfmea: { name: 'SW DFMEA' }, aic: { name: 'AllInOneCode' }, alm: { name: 'ECU ALM' } }, Theme: { get: () => 'dark' }, window: { addEventListener() {} },
   WM: { wins, open(app) { const p = ++pid; wins.set(p, { pid: p, app }); opened.push(app); const f = frame(p); wins.get(p).f = f; ctx.Bridge.attach(p, app, f, 'http://localhost:8000'); return p; }, focus() {}, setTitle() {} } });
 vm.runInContext(src + ';globalThis.Bridge = Bridge; globalThis.DiagLink = DiagLink;', ctx);
 const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => setTimeout(r, ms)), out = {}, no = p => p.then(() => 'ok', e => e.message);
@@ -46,7 +46,7 @@ const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => s
   B.handle(st(2), { wd: 1, type: 'aic.ready' }); await wait(5); out.old = await no(B.ask('aic', 'state'));
   out.never_ready = await no(B.ask('aod', 'state'));
   out.left = [B.asks.size, B.waiting.size];
-  // 진단 임계 창 ↔ 열린 설계: 고친 값은 그 회로가 온 설계로
+  // DiagStudio 창 ↔ 열린 설계: 고친 값은 그 회로가 온 설계로
   {
     wins.clear(); sent.length = 0; const L = ctx.DiagLink, d = ctx.WM.open('diag'), S = st(d); B.handle(S, { wd: 1, type: 'diag.ready', ask: 1 });
     const keep = { edits: { a: 1 }, custom: [], ctx: {} }, said = t => sent.filter(x => x[1].type === t).map(x => x[1]), push = (n, rev, more) => B.handle(S, { wd: 1, type: 'diag.changed', n, key: 'K', rev, keep, ...more });

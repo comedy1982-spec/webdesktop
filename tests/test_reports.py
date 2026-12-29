@@ -39,7 +39,7 @@ def core_js() -> str:
 
 NODE_CASES = r"""
 const out = {};
-const names = { diag: "진단 임계", alm: "ECU ALM" };
+const names = { diag: "DiagStudio", alm: "ECU ALM" };
 const clock = () => { let t = 0; return () => (t += 1000); };
 // 한 요청: 계획 → 읽기 실패 → 승인 → 비서가 스스로 멈춤
 const tr = asstTrace(50, clock());
@@ -47,7 +47,7 @@ tr.ask("진단 값 고쳐줘 api_key=abcd1234", 2);
 tr.event({ type: "plan", items: [{ text: "읽기", state: "running" }, { text: "고치기", state: "pending" }] });
 tr.event({ type: "plan", items: [{ text: "읽기", state: "running" }, { text: "고치기", state: "pending" }] });       // 바뀐 것이 없으면 적지 않음
 tr.event({ type: "step", n: 1, tool: "diag.state", agent: "diag", what: "진단 목록 읽기", state: "running" });
-tr.event({ type: "step", n: 1, tool: "diag.state", agent: "diag", what: "진단 목록 읽기", state: "error", summary: "진단 임계 창이 답하지 않습니다 token: abcdefgh" });
+tr.event({ type: "step", n: 1, tool: "diag.state", agent: "diag", what: "진단 목록 읽기", state: "error", summary: "DiagStudio 창이 답하지 않습니다 token: abcdefgh" });
 tr.event({ type: "plan", items: [{ text: "읽기", state: "error", why: "창이 답하지 않음" }, { text: "고치기", state: "skipped", why: "1번에서 멈춰서" }] });
 tr.add("card", { what: "한계 24 → 25", answer: "승인" });
 tr.note("llm", "서버가 바빠 3초 뒤 다시 보냄 (1/3)");
@@ -130,8 +130,8 @@ class ReportCoreTest(unittest.TestCase):
         self.assertEqual(o["trace"], [
             "요청: 진단 값 고쳐줘 api_key=*** (그림 2장)",
             "할 일 1 … 읽기", "할 일 2 ○ 고치기",
-            "… 진단 임계 · 진단 목록 읽기 (diag.state)",
-            "✕ 진단 임계 · 진단 목록 읽기 — 진단 임계 창이 답하지 않습니다 token: *** (diag.state)",
+            "… DiagStudio · 진단 목록 읽기 (diag.state)",
+            "✕ DiagStudio · 진단 목록 읽기 — DiagStudio 창이 답하지 않습니다 token: *** (diag.state)",
             "할 일 1 ✕ 읽기 — 창이 답하지 않음", "할 일 2 – 고치기 — 1번에서 멈춰서",
             "승인 카드: 한계 24 → 25 → 승인",
             "AI 서버: 서버가 바빠 3초 뒤 다시 보냄 (1/3)",
@@ -143,7 +143,7 @@ class ReportCoreTest(unittest.TestCase):
 
     def test_troubles_are_failures_not_refusals(self):
         o = self.o
-        self.assertEqual(o["troubles"], ["진단 목록 읽기: 진단 임계 창이 답하지 않습니다 token: ***"])
+        self.assertEqual(o["troubles"], ["진단 목록 읽기: DiagStudio 창이 답하지 않습니다 token: ***"])
         self.assertEqual(o["calm"], [])                                   # 사용자가 거절 · 중지한 것
         self.assertEqual(o["stuck"], ["같은 단계가 거듭 막혀 멈췄습니다. 필요한 ID 나 값을 알려 주시면 이어서 하겠습니다.", "요청을 끝내지 못했습니다: 런처에 연결할 수 없습니다"])
         self.assertEqual(o["fresh"], [])
@@ -181,7 +181,7 @@ class ReportCoreTest(unittest.TestCase):
                      "## 사용자가 적은 내용\n\n내용", "## 잘못된 것\n\n- 진단 목록 읽기", "## 한 일의 흐름\n\n- ", "## 끝내지 못한 일\n\n- 2. 고치기 — 1번에서 멈춰서",
                      "## 도구 결과에서 찾지 못한 값\n\n- SWE3-9", "**도구 결과 · ECU ALM DADU · 상태**", "## 화면에서 난 오류", "TypeError: x (index.html:1)", "- 주소: http://localhost:8000/",
                      "## 런처와 툴 (접수할 때)", "- 웹 데스크톱: abc123 · Python 3.13.1 · Windows 11 · C:/suite/webdesktop", "- AI 연결: openai · m · http://llm",
-                     "- ECU ALM: running · 123abc · C:/suite/Alm", "- 진단 임계: 찾지 못함 · 버전 모름", "### alm.log (끝부분)\n\n```\nline1\n` ` `x\n```"):
+                     "- ECU ALM: running · 123abc · C:/suite/Alm", "- DiagStudio: 찾지 못함 · 버전 모름", "### alm.log (끝부분)\n\n```\nline1\n` ` `x\n```"):
             self.assertIn(part, t, part)
         self.assertNotIn("meeting.log", t)                               # 빈 로그는 적지 않음
         self.assertNotIn("런처와 툴", self.o["text_user"])                # 런처 쪽 정보는 관리자가 받은 것에만

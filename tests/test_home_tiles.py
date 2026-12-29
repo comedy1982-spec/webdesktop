@@ -1,5 +1,5 @@
 """첫 화면의 바로가기 (index.html 'Home').
-- 그림 아이콘: SW DFMEA · 진단 임계 · 안전 분석 · 회의 · 음성 기록 · 브라우저도 ECU ALM 처럼 그림(icons/<앱>.png, 원본은 icons/src/<앱>.svg)
+- 그림 아이콘: SW DFMEA · DiagStudio · 안전 분석 · 회의 · 음성 기록 · 브라우저도 ECU ALM 처럼 그림(icons/<앱>.png, 원본은 icons/src/<앱>.svg)
 - 바로가기는 16개까지: 여덟 개까지 한 줄, 더 많으면 두 줄로 고르게. 16개면 [바로가기 추가]가 없어짐
 브라우저(Playwright · Chromium)가 있을 때만 화면으로 확인하고, 없으면 코드와 파일만 확인합니다.
 python -m unittest discover -s tests
