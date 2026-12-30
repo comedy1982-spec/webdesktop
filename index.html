@@ -376,6 +376,12 @@
   .cond .cinfo .iys { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin: 6px 0 2px; } .cond .cinfo .iy { margin: 0; } .cond .cinfo .iy b { display: block; font-size: 13.5px; } .cond .cinfo .iy div { font-size: 13px; } .cond .cinfo .ic { margin-bottom: 8px; } .cond .cinfo .ib { display: flex; flex-wrap: wrap; gap: 6px; }
   .cond .cinfo .fc .fw { margin-top: 4px; } .cond .cinfo .fn { border: 0; padding: 0; margin: 0 0 6px; }
   .cond .clist .rr { display: flex; gap: 6px; align-items: stretch; } .cond .clist .rr .r { flex: 1; min-width: 0; } .cond .clist .ri { flex: none; font-size: 12.5px; }
+  /* 단계별 조력의 V 그림과 고른 걸음의 상세 */
+  .cond .cflow .vv { overflow-x: auto; margin: 2px 0 8px; } .cond .cflow .vv svg { display: block; width: 100%; min-width: 940px; height: auto; font-family: inherit; }
+  .cond .cflow .vn { cursor: pointer; outline: none; } .cond .cflow .vn:is(:hover, :focus-visible) .box { stroke: var(--c-acc) !important; } .cond .cflow .vn:focus-visible .box { stroke-width: 2 !important; }
+  .cond .cflow .vd { border: 1.5px solid var(--c-acc); background: var(--c-card); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; line-height: 1.5; } .cond .cflow p.vh { margin: 0 0 14px; color: var(--c-mute); }
+  .cond .cflow .vg { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 24px; margin-top: 8px; } .cond .cflow .vg > div { min-width: 0; } .cond .cflow .vg h5 { margin: 0 0 2px; font-size: 12.5px; color: var(--c-sub); }
+  .cond .cflow .vr { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid var(--c-line); font-size: 12.5px; } .cond .cflow .vr > div { flex: 1; min-width: 0; } .cond .cflow .vk { flex: 0 0 66px; white-space: nowrap; color: var(--c-mute); font-size: 11.5px; padding-top: 1px; }
   /* ASPICE 전체 흐름 (걸음마다 툴이 ECU ALM 과 주고받는 것) */
   .cond .cflow .oh .fg { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--c-sub); } .cond .cflow .fg input { margin: 0; }
   .cond .cflow .fl { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: start; }
@@ -3969,12 +3975,13 @@ function condRoll(s) {
 const COND_FLOW_ST = { have: "이어짐", part: "일부", none: "아직 없음" }, COND_FLOW_DIR = { in: "ECU ALM 으로", out: "ECU ALM 에서", both: "ECU ALM 과 주고받음" };
 function condFlow(h, names) {
   if (!h || !Array.isArray(h.steps) || !h.steps.length) return null;
-  const st = v => (COND_FLOW_ST[v] ? v : "none"), tn = Object.fromEntries((h.tools || []).map(t => [t.id, t]));
+  const st = v => (COND_FLOW_ST[v] ? v : "none"), tn = Object.fromEntries((h.tools || []).map(t => [t.id, t])), kw = h.kinds || {};
   const one = s => {
     const hs = Array.isArray(s.helpers) ? s.helpers : [], inner = hs.filter(x => !x.tool), ext = hs.filter(x => x.tool);
     return { id: String(s.id), aspice: String(s.aspice || ""), name: String(s.name || ""), product: String(s.product || ""),
              way: (s.way || []).map(w => ({ name: String(w.name), state: COND_ROLL_ST[w.state] ? w.state : "empty", text: `${w.name} ${Number(w.done) || 0}/${Number(w.sources) || 0}` + (Number(w.todo) ? ` · 남음 ${Number(w.todo)}` : "") })),
-             alm: { all: inner.length, missing: inner.filter(x => st(x.state) !== "have").map(x => ({ name: String(x.name), state: st(x.state), note: String(x.note || "") })) },
+             alm: { all: inner.length, missing: inner.filter(x => st(x.state) !== "have").map(x => ({ name: String(x.name), state: st(x.state), note: String(x.note || "") })),
+                    rows: inner.map(x => ({ kind: String(x.kind || ""), kindWord: String(kw[x.kind] || ""), name: String(x.name), state: st(x.state), word: COND_FLOW_ST[st(x.state)], takes: String(x.takes || ""), gives: String(x.gives || ""), note: String(x.note || "") })) },
              tools: ext.map(x => ({ app: String(x.tool), open: Object.hasOwn(names, x.tool), name: names[x.tool] || tn[x.tool]?.name || String(x.tool), what: String(x.name), takes: String(x.takes || ""), gives: String(x.gives || ""),
                                     state: st(x.state), word: COND_FLOW_ST[st(x.state)], dir: COND_FLOW_DIR[x.dir] || "", how: String(x.how || ""), note: String(x.note || "") })) };
   };
@@ -3983,6 +3990,43 @@ function condFlow(h, names) {
   return { groups, project: !!h.project, count: { steps: all.length, tools: new Set(rows.map(r => r.app)).size, have: rows.filter(r => r.state === "have").length, part: rows.filter(r => r.state === "part").length, none: rows.filter(r => r.state === "none").length,
                                                   alm: all.reduce((n, s) => n + s.alm.all, 0), missing: all.reduce((n, s) => n + s.alm.missing.length, 0) },
            unlinked: (h.tools || []).filter(t => !t.linked).map(t => names[t.id] || String(t.name)) };
+}
+// 단계별 조력의 V 그림: 왼쪽은 요구 · 설계가 내려가고(spec), 오른쪽은 그 짝의 검증이 올라오고(verify), 아래 줄은 걸음 전체에 걸친 지원(그 밖의 묶음).
+// 걸음마다: ECU ALM 이 해 주는 것(does), 같이 쓰는 툴(tools), 덜 된 것(gaps), 이어짐 · 일부 · 아직 없음의 수. v: condFlow 의 결과
+const COND_V_PAIR = { V1: "S8", V2: "S7", V3: "S6", V4: "S5", V5: "S3" };        // 검증 걸음이 마주 보는 왼쪽 걸음. 모르는 걸음은 아래부터 차례로
+function condV(v) {
+  if (!v) return null;
+  const of = id => (v.groups.find(g => g.id === id) || { steps: [] }).steps, L = of("spec"), R = of("verify"), X = v.groups.filter(g => g.id !== "spec" && g.id !== "verify").flatMap(g => g.steps);
+  const node = s => { const rows = [...s.alm.rows.map(r => ({ name: r.name, state: r.state })), ...s.tools.map(t => ({ name: `${t.name}: ${t.what}`, state: t.state }))], c = k => rows.filter(r => r.state === k).length;
+    return { id: s.id, aspice: s.aspice, name: s.name, product: s.product, have: c("have"), part: c("part"), none: c("none"), does: s.alm.rows.map(r => r.name), tools: [...new Set(s.tools.map(t => t.name))], gaps: rows.filter(r => r.state !== "have") }; };
+  const left = L.map((s, i) => ({ ...node(s), side: "left", row: i })), used = new Set();
+  const right = R.map((s, k) => { let row = left.findIndex(x => x.id === COND_V_PAIR[s.id]); if (row < 0) row = Math.max(0, left.length - 1 - k);
+    while (used.has(row) && row > 0) row--; while (used.has(row)) row++; used.add(row);
+    return { ...node(s), side: "right", row, pair: left[row] ? left[row].id : "" }; });
+  return { left, right, support: X.map((s, i) => ({ ...node(s), side: "support", row: i })), rows: Math.max(left.length, ...right.map(r => r.row + 1), 1) };
+}
+function condVSvg(g, { pick = "" } = {}) {
+  const W = 1280, nw = 430, nh = 62, rh = 70, dx = 20, y0 = 44, V = k => `var(--c-${k})`;
+  const T = (x, y, t, { z = 12, w = 400, f = "fg", a = "start" } = {}) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:${z}px;font-weight:${w};fill:${V(f)}">${condEsc(t)}</text>`;
+  const bar = (x, y, w, n) => { const all = n.have + n.part + n.none || 1, a = w * n.have / all, b = w * n.part / all; return `<rect x="${x}" y="${y}" width="${w}" height="7" rx="3.5" style="fill:${V("line")}"/>`
+      + (n.have ? `<rect x="${x}" y="${y}" width="${a}" height="7" rx="3.5" style="fill:${V("ok")}"/>` : "") + (n.part ? `<rect x="${x + a}" y="${y}" width="${b}" height="7" style="fill:${V("warn")}"/>` : "") + (n.none ? `<rect x="${x + a + b}" y="${y}" width="${w - a - b}" height="7" rx="3.5" style="fill:${V("err")}"/>` : ""); };
+  const left = n => [16 + n.row * dx, y0 + n.row * rh], right = n => [W - 16 - nw - n.row * dx, y0 + n.row * rh];
+  const gapText = n => [n.none ? `아직 없음 ${n.none}` : "", n.part ? `일부 ${n.part}` : ""].filter(Boolean).join(" · ") || "모두 이어짐";
+  const node = (n, x, y, w) => { const say = `${n.id} ${n.aspice} ${n.name}: 이어짐 ${n.have}, 일부 ${n.part}, 아직 없음 ${n.none}. 누르면 자세히`, on = n.id === pick, bw = w > 300 ? 84 : 56, ax = x + 12 + condW(n.id, 11.5) + 8, room = w - 24 - bw - 10 - (ax - x - 12);
+    const asp = condFit(n.aspice, Math.min(room, w > 300 ? 170 : 110), 13.5), nx = ax + condW(asp, 13.5) + 8, rest = x + w - 12 - bw - 10 - nx, gt = gapText(n), gf = n.none ? "err" : n.part ? "warn" : "ok";
+    return `<g class="vn${on ? " on" : ""}" role="button" tabindex="0" data-step="${condEsc(n.id)}" aria-label="${condEsc(say)}"><title>${condEsc(say)}</title><rect class="box" x="${x}" y="${y}" width="${w}" height="${nh}" rx="10" style="fill:${V("card")};stroke:${on ? V("acc") : V("line")};stroke-width:${on ? 2 : 1}"/>`
+      + T(x + 12, y + 20, n.id, { z: 11.5, w: 700, f: "acc" }) + T(ax, y + 20, asp, { z: 13.5, w: 700 }) + (w > 300 && rest > 40 ? T(nx, y + 20, condFit(n.name, rest, 11.5), { z: 11.5, f: "sub" }) : "") + bar(x + w - 12 - bw, y + 13, bw, n)
+      + (w > 300 ? T(x + 12, y + 38, condFit("ECU ALM: " + (n.does.join(", ") || "없음"), w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit("툴: " + (n.tools.join(", ") || "없음"), w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: n.tools.length ? "sub" : "mute" })
+                 : T(x + 12, y + 38, condFit(n.name, w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit(n.tools.length ? "툴 " + n.tools.length : "툴 없음", w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: "mute" }))
+      + T(x + w - 12, y + 54, gt, { z: 11.5, w: 600, f: gf, a: "end" }) + "</g>"; };
+  const yX = y0 + g.rows * rh + 34, sw = g.support.length ? (W - 32 - 10 * (g.support.length - 1)) / g.support.length : 0, H = yX + (g.support.length ? nh + 16 : 0);
+  let s = T(16, 18, "요구사항 · 설계 (내려가며 전개)", { z: 12.5, w: 700, f: "sub" }) + T(W - 16, 18, "검증 (올라오며 확인)", { z: 12.5, w: 700, f: "sub", a: "end" })
+    + `<g aria-hidden="true">` + [["ok", "이어짐"], ["warn", "일부"], ["err", "아직 없음"]].map(([c, w], i) => `<rect x="${W / 2 - 132 + i * 92}" y="10" width="14" height="7" rx="3.5" style="fill:${V(c)}"/>` + T(W / 2 - 113 + i * 92, 18, w, { z: 11.5, f: "sub" })).join("") + "</g>";
+  for (const r of g.right) { const l = g.left[r.row]; if (!l || r.pair !== l.id) continue; const [lx, ly] = left(l), [rx] = right(r), y = ly + nh / 2, m = (lx + nw + rx) / 2, lab = "시험으로 확인", lw = condW(lab, 11) + 16;
+    s += `<path d="M${lx + nw + 4} ${y}H${rx - 4}" style="fill:none;stroke:${V("line2")};stroke-width:1.3;stroke-dasharray:5 5"/>` + (rx - lx - nw > lw + 30 ? `<rect x="${m - lw / 2}" y="${y - 10}" width="${lw}" height="20" rx="7" style="fill:${V("bg")}"/>` + T(m, y + 4, lab, { z: 11, f: "mute", a: "middle" }) : ""); }
+  s += g.left.map(n => node(n, ...left(n), nw)).join("") + g.right.map(n => node(n, ...right(n), nw)).join("");
+  if (g.support.length) s += T(16, yX - 10, "걸음 전체에 걸친 지원", { z: 12.5, w: 700, f: "sub" }) + g.support.map((n, i) => node(n, 16 + i * (sw + 10), yX, sw)).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="ASPICE 단계별 조력: 걸음마다 ECU ALM 이 해 주는 것, 같이 쓰는 툴, 아직 없는 것">${s}</svg>`;
 }
 // 선 하나하나: 윗줄의 선(flow:번호)과 아랫줄 툴이 ECU ALM 과 잇는 선(side:툴). ways: 어느 쪽에서 어느 쪽으로 무엇이 가는지
 // sent: asst = 비서가 대신 보낼 수 있음 (승인 뒤) · own = 그 툴의 창에서만
@@ -4067,7 +4111,7 @@ function condRollMount(roll) {
 }
 // 총괄의 ASPICE 전체 흐름: 고객 요구사항에서 시험 · 지원까지, 걸음마다 ECU ALM 과 어느 툴이 무엇을 주고받는지. ECU ALM 의 조력자 지도에서 읽기만 함
 function condFlowMount(flow) {
-  let gapOnly = false, flowData = null, flowErr = "";
+  let gapOnly = false, flowData = null, flowErr = "", picked = "";        // picked: 단계별 조력 그림에서 고른 걸음
   const drawFlow = () => {
     const e = condEsc, v = condFlow(flowData, Object.fromEntries(Object.entries(APPS).filter(([, a]) => !a.hidden).map(([id, a]) => [id, a.name]))), head = `<div class="oh"><b>ASPICE 전체 흐름</b>${v ? `<label class="fg"><input type="checkbox" data-gap ${gapOnly ? "checked" : ""}> 아직 없거나 일부인 것만</label><button type="button" data-act="flowalm">ECU ALM 의 조력자 지도</button>` : ""}<button type="button" data-act="flowclose">닫기</button></div>`;
     if (!v) { flow.innerHTML = head + `<p>${e(flowErr || "ECU ALM 에서 읽는 중…")}</p>`; return; }
@@ -4077,9 +4121,16 @@ function condFlowMount(flow) {
       return `<div class="fc"><div class="fh"><code>${e(s.id)}</code><b>${e(s.aspice)}</b><span>${e(s.name)}</span></div><small>산출물: ${e(s.product)}</small>${s.way.length ? `<div class="fy">${s.way.map(w => `<span class="${e(w.state)}">${e(w.text)}</span>`).join("")}</div>` : ""}
         <div class="fi">ECU ALM 안의 조력자 ${s.alm.all}${miss.length ? ` · 덜 된 것: ${miss.map(m => `<span class="fs ${m.state}" title="${e(m.note)}">${e(m.name)}</span>`).join(" ")}` : ""}</div>
         ${tools.length ? tools.map(tool).join("") : gapOnly ? "" : `<div class="fn">이 걸음에서 주고받는 툴이 없습니다</div>`}</div>`; };
-    flow.innerHTML = head + `<p>고객 요구사항에서 시험과 지원까지, 걸음마다 어느 툴이 ECU ALM 과 무엇을 주고받는지입니다. ECU ALM 의 조력자 지도에서 지금 읽었습니다.${v.project ? " 걸음의 숫자는 비서가 읽는 프로젝트의 전개된 상위 / 전체입니다." : ""}
+    // 단계별 조력: V 그림과, 고른 걸음의 상세 (ECU ALM 이 해 주는 것 · 같이 쓰는 툴 · 덜 된 것)
+    const G = condV(v), st = v.groups.flatMap(g => g.steps).find(x => x.id === picked), fn = `<div class="fn">없습니다</div>`;
+    const detail = st ? `<div class="vd"><div class="fh"><code>${e(st.id)}</code><b>${e(st.aspice)}</b><span>${e(st.name)}</span></div><small>산출물: ${e(st.product)}</small>${st.way.length ? `<div class="fy">${st.way.map(w => `<span class="${e(w.state)}">${e(w.text)}</span>`).join("")}</div>` : ""}
+        <div class="vg"><div><h5>ECU ALM 이 해 주는 것 ${st.alm.rows.length}</h5>${st.alm.rows.map(r => `<div class="vr"><span class="vk">${e(r.kindWord || r.kind)}</span><div><b>${e(r.name)}</b>${r.state !== "have" ? `<span class="fs ${r.state}">${e(r.word)}</span>` : ""}<div>${e(r.gives)}</div>${r.note ? `<small>${e(r.note)}</small>` : ""}</div></div>`).join("") || fn}</div>
+        <div><h5>같이 쓰는 툴 ${st.tools.length}</h5>${st.tools.map(tool).join("") || fn}</div></div></div>`
+      : `<p class="vh">걸음을 누르면 그 걸음에서 ECU ALM 이 해 주는 것, 같이 쓰는 툴, 아직 없는 것이 여기에 나옵니다.</p>`;
+    const vee = `<h4>단계별 조력</h4><div class="vv">${condVSvg(G, { pick: st ? st.id : "" })}</div>${detail}<h4 class="vt">걸음마다 툴과 주고받는 것</h4>`;
+    flow.innerHTML = head + `<p>고객 요구사항에서 시험과 지원까지, 걸음마다 ECU ALM 이 무엇을 해 주고 어느 툴이 ECU ALM 과 무엇을 주고받는지입니다. ECU ALM 의 조력자 지도에서 지금 읽었습니다.${v.project ? " 걸음의 숫자는 비서가 읽는 프로젝트의 전개된 상위 / 전체입니다." : ""}
 걸음 ${c.steps} · 툴 ${c.tools} · 툴과 오가는 것 ${c.have + c.part + c.none}가지 (이어짐 ${c.have} · 일부 ${c.part} · 아직 없음 ${c.none}) · ECU ALM 안의 조력자 ${c.alm} (덜 된 것 ${c.missing})${v.unlinked.length ? `\nECU ALM 과 이어지지 않은 툴: ${e(v.unlinked.join(", "))}` : ""}</p>`
-      + (v.groups.map(g => { const l = g.steps.map(step).join(""); return l ? `<h4>${e(g.name)}</h4><div class="fl">${l}</div>` : ""; }).join("") || `<p>아직 없거나 일부인 것이 없습니다.</p>`);
+      + vee + (v.groups.map(g => { const l = g.steps.map(step).join(""); return l ? `<h4>${e(g.name)}</h4><div class="fl">${l}</div>` : ""; }).join("") || `<p>아직 없거나 일부인 것이 없습니다.</p>`);
   };
   const readFlow = async () => {
     try { const pj = await asstAlm(); flowData = await asstJSON("/alm/helpers" + asstQ({ project: pj })); flowErr = ""; }
@@ -4087,7 +4138,9 @@ function condFlowMount(flow) {
     if (!flow.hidden) { const mine = flow.contains(document.activeElement) || document.activeElement === document.body; drawFlow(); if (mine) flow.querySelector("[data-act=flowclose]")?.focus(); }      // 다시 그려도 Esc 가 듣게
   };
   flow.addEventListener("change", e => { if (e.target.matches("[data-gap]")) { gapOnly = e.target.checked; const y = flow.scrollTop; drawFlow(); flow.scrollTop = y; flow.querySelector("[data-gap]")?.focus(); } });
-  flow.addEventListener("click", e => { if (e.target.closest('[data-act="flowalm"]')) Bridge.send("alm", { type: "alm.view", kind: "roll" }); });
+  const pickStep = id => { picked = picked === id ? "" : id; const y = flow.scrollTop; drawFlow(); flow.scrollTop = y; flow.querySelector(`[data-step="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); flow.querySelector(".vd")?.scrollIntoView({ block: "nearest" }); };
+  flow.addEventListener("click", e => { const n = e.target.closest("[data-step]"); if (n) return pickStep(n.dataset.step); if (e.target.closest('[data-act="flowalm"]')) Bridge.send("alm", { type: "alm.view", kind: "roll" }); });
+  flow.addEventListener("keydown", e => { const n = e.target.closest && e.target.closest("g[data-step]"); if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickStep(n.dataset.step); } });
   return { open() { drawFlow(); flow.hidden = false; flow.scrollTop = 0; flow.querySelector("[data-act=flowclose]").focus(); readFlow(); }, close() { flow.hidden = true; } };
 }
 // 설명 창: 툴 하나(하는 일 · 받는 것 · 내는 것 · ASPICE 걸음별로 ECU ALM 과 주고받는 것) 또는 선 하나(어느 쪽으로 무엇이, 누가 보내는지, 걸음별 상세).
