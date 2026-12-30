@@ -93,6 +93,28 @@ out.kept = [aspOld({ sample: true, need: "내가 쓴 요구", data: {} })?.need,
   const v = condFlow(H, names), s = v.groups[0].steps[0];
   out.flow = { groups: v.groups.map(g => [g.id, g.steps.map(x => x.id)]), count: v.count, unlinked: v.unlinked, project: v.project, way: s.way, alm: s.alm,
                tools: s.tools.map(t => [t.app, t.open, t.name, t.state, t.word, t.dir, t.how]), none: [condFlow(null, names), condFlow({ steps: [] }, names), condFlow({ error: "x" }, names)] }; }
+// 툴과 선의 설명: 그림의 선에서 받는 것 · 내는 것을 뽑고, 걸음별 내용은 ECU ALM 의 조력자 지도에서
+{ const L = condLinks(), keys = L.map(l => l.key), v0 = condView(null, names, { aod: true }), svg = condSvg(v0, { names }), list = condList(v0, { names });
+  out.links = { keys, ways: Object.fromEntries(L.map(l => [l.key, l.ways.map(w => `${w.from}>${w.to}:${w.what}`)])), own: L.filter(l => l.sent === "own").map(l => l.key), unknown: L.flatMap(l => [l.a, l.b]).filter(x => !names[x]) };
+  const io = id => { const r = condIo(id); return [r.ins.map(x => `${x.from}:${x.what}`), r.outs.map(x => `${x.to}:${x.what}`)]; };
+  out.io = { aod: io("aod"), diag: io("diag"), meet: io("meet"), alm: [condIo("alm").ins.length, condIo("alm").outs.length], line: [condIoLine(condIo("aod").outs), condIoLine([])] };
+  out.info_drawn = [COND_ALL.every(t => svg.includes(`data-info="tool:${t.id}"`) && list.includes(`data-info="tool:${t.id}"`)), keys.every(k => svg.includes(`data-info="${k}"`)), COND_FLOWS.every((f, i) => list.includes(`data-info="flow:${i}"`)),
+                    /NaN|undefined/.test(svg + list), COND_ALL.every(t => typeof t.about === "string" && t.about.length > 20), svg.includes("받음: 요구사항 · 블록 · 핀</text>") && svg.includes("받음: 없음</text>"),
+                    COND_ALL.every(t => svg.includes(`data-app="${t.id}"`))];
+  const H = { project: true, groups: { spec: "요구 · 설계" }, tools: [{ id: "aod", name: "AllInOneDesign", linked: true, last: "2026-12-28 01:04" }, { id: "meet", name: "회의", linked: false }],
+    steps: [{ id: "S5", group: "spec", name: "HWE.1 → HWE.2", aspice: "HWE.2", product: "HwDS", way: [], helpers: [{ kind: "judge", name: "블록 할당", state: "have" },
+              { kind: "tool", name: "설계로 보내기", tool: "aod", state: "have", dir: "out", how: "비서 · 화면", takes: "HWE.1 · <b>HSI</b>", gives: "설계의 입력" }, { kind: "tool", name: "설계 받기", tool: "aod", state: "part", dir: "in", how: "화면", takes: "회로", gives: "부품", note: "일부만" },
+              { kind: "tool", name: "부품값 · 공차 → 진단", tool: "diag", state: "have", dir: "in", how: "비서", takes: "부품값", gives: "임계값" }, { kind: "tool", name: "진단 · DTC", tool: "diag", state: "have", dir: "in", takes: "진단", gives: "DTC 제안" }] },
+            { id: "S0", group: "spec", name: "문서 받기", aspice: "SYS.1", product: "목록", way: [], helpers: [{ kind: "tool", name: "협의 기록", tool: "meet", state: "none", takes: "회의", gives: "답", note: "없음" }] }] };
+  const t = condInfo("tool:aod", v0, H, names), bare = condInfo("tool:aod", v0, null, names), hub = condInfo("tool:alm", v0, H, names), m = condInfo("tool:meet", v0, H, names), l = condInfo("flow:1", v0, H, names);
+  const ran = see([step(1, "aod.send", "aod", "설계 결과를 ECU ALM 에", "done", "보냄")], {});
+  out.info = { tool: [t.kind, t.name, t.does, t.open, t.line, t.last, t.read, t.alone, t.hub], ins: t.ins.map(x => [x.key, x.app, x.who, x.what]), outs: t.outs.map(x => [x.key, x.app, x.who, x.what]),
+               rows: t.rows.map(r => [r.step, r.aspice, r.at, r.what, r.state, r.word, r.dir, r.how, r.takes, r.note]), bare: [bare.rows, bare.read, bare.ins.length, bare.outs.length, bare.about === t.about],
+               hub: [hub.hub, hub.rows, hub.ins.length, hub.outs.length], meet: [m.alone, m.ins.length + m.outs.length, m.rows.map(r => [r.what, r.state])],
+               link: [l.kind, l.title, l.label, l.ways, l.sent, l.state, l.idle, l.rows.map(r => r.what)], part: [condInfo("flow:3", v0, H, names).rows.map(r => r.what), condInfo("flow:4", v0, H, names).rows.map(r => r.what)],
+               side: [condInfo("side:misra", v0, H, names).sent, condInfo("side:misra", v0, H, names).title, condInfo("side:utit", v0, null, names).rows, condInfo("side:eol", v0, H, names).ways.length],
+               ran: [condInfo("flow:1", ran, null, names).state, condInfo("flow:1", ran, null, names).idle, condInfo("flow:5", ran, null, names).state],
+               bad: [condInfo("tool:nope", v0, H, names), condInfo("flow:99", v0, H, names), condInfo("side:meet", v0, H, names), condInfo("", v0, H, names), condInfo("tool:aod", null, null).name] }; }
 console.log(JSON.stringify(out));
 """
 
@@ -143,6 +165,37 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual((s["helpers"][1]["state"], len(s["helpers"])), ("none", 2))
         self.assertEqual((d["tools"], d["project"], set(d)), ([{"id": "aod", "name": "AllInOneDesign", "does": "회로", "last": "2026-12-28 01:04", "linked": True}], True, {"steps", "groups", "kinds", "tools", "project"}))
         self.assertEqual(launcher.alm_helpers_digest({})["steps"], [])
+
+    def test_what_a_tool_does_and_what_it_takes_and_gives(self):
+        """툴마다 하는 일 한 줄과 받는 것 · 내는 것이 그림에 있고, ⓘ 와 선의 글이 설명을 엶. 설명의 걸음별 내용은 ECU ALM 의 조력자 지도에서 옴."""
+        o = self.o
+        L = o["links"]
+        self.assertEqual(L["keys"], ["flow:0", "flow:1", "flow:2", "flow:3", "flow:4", "flow:5", "side:utit", "side:tas", "side:misra", "side:eol", "side:gitstudio"])
+        self.assertEqual(L["ways"]["flow:1"], ["aod>alm:설계 결과 · 회로 진단", "alm>aod:요구사항 · 블록 · 핀"])          # ↔ 의 앞은 a → b, 뒤는 b → a
+        self.assertEqual([L["ways"]["flow:3"], L["ways"]["side:utit"], L["ways"]["side:eol"]], [["aod>diag:부품값 · 공차"], ["alm>utit:유닛 · 시험", "utit>alm:결과"], ["alm>eol:HW 요구 · 설계 결과"]])
+        self.assertEqual([L["own"], L["unknown"]], [["side:misra", "side:eol", "side:gitstudio"], []])                       # 비서가 대신 보내지 못하는 선
+        self.assertEqual(o["io"]["aod"], [["alm:요구사항 · 블록 · 핀"], ["alm:설계 결과 · 회로 진단", "diag:부품값 · 공차"]])
+        self.assertEqual(o["io"]["diag"], [["aod:부품값 · 공차"], ["alm:임계값 · DTC"]])
+        self.assertEqual([o["io"]["meet"], o["io"]["alm"], o["io"]["line"]], [[[], []], [9, 8], ["설계 결과 · 회로 진단, 부품값 · 공차", "없음"]])
+        self.assertEqual(o["info_drawn"], [True, True, True, False, True, True, True])                                     # 설명을 여는 것이 툴 13개와 선 11개 모두에, 툴 상자는 전처럼 창을 엶
+        i = o["info"]
+        self.assertEqual(i["tool"], ["tool", "AllInOneDesign", "회로 · PCB 설계", True, "창이 열려 있음", "2026-12-28 01:04", True, False, False])
+        self.assertEqual([i["ins"], i["outs"]], [[["flow:1", "alm", "ECU ALM", "요구사항 · 블록 · 핀"]], [["flow:1", "alm", "ECU ALM", "설계 결과 · 회로 진단"], ["flow:3", "diag", "DiagStudio", "부품값 · 공차"]]])
+        self.assertEqual(i["rows"], [["S5", "HWE.2", "HWE.1 → HWE.2", "설계로 보내기", "have", "이어짐", "ECU ALM 에서", "비서 · 화면", "HWE.1 · <b>HSI</b>", ""],
+                                     ["S5", "HWE.2", "HWE.1 → HWE.2", "설계 받기", "part", "일부", "ECU ALM 으로", "화면", "회로", "일부만"]])
+        self.assertEqual(i["bare"], [None, False, 1, 2, True])                           # ECU ALM 에서 읽지 못해도 그림에 있는 것은 보임
+        self.assertEqual([i["hub"], i["meet"]], [[True, None, 9, 8], [True, 0, [["협의 기록", "none"]]]])
+        self.assertEqual(i["link"], ["link", "AllInOneDesign ↔ ECU ALM", "설계 결과 · 회로 진단 ↔ 요구사항 · 블록 · 핀",
+                                     [{"from": "AllInOneDesign", "to": "ECU ALM", "what": "설계 결과 · 회로 진단"}, {"from": "ECU ALM", "to": "AllInOneDesign", "what": "요구사항 · 블록 · 핀"}], "asst", "", True, ["설계로 보내기", "설계 받기"]])
+        self.assertEqual(i["part"], [["부품값 · 공차 → 진단"], ["진단 · DTC"]])                # DiagStudio 의 줄은 선에 맞게 나뉨
+        self.assertEqual(i["side"], ["own", "ECU ALM ↔ MISRA C 검사", None, 1])
+        self.assertEqual(i["ran"], ["done", False, ""])                                 # 이번 요청에서 오간 선만 '오갔다'
+        self.assertEqual(i["bad"], [None, None, None, None, "aod"])
+        m = between("function mountConductor(", "/* =========================================================\n   앱: AI 연결")
+        for word in ('class="cold cflow cinfo"', "condInfoMount(", '"infoclose"', 'closest("[data-info]")'):
+            self.assertIn(word, m)
+        self.assertIn("ⓘ 나 선의 글을 누르면", m)
+        self.assertIn('data-act="infoclose"', between("function condInfoMount(", "function mountConductor("))
 
     def test_how_far_every_stage_is(self):
         a, b, c = self.o["roll"]["rows"]
