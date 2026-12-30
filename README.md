@@ -123,6 +123,7 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 전 이름은 "진단 임계"입니다. 비서에게는 예전 이름으로 말해도 엽니다.
 
 - **DiagStudio** (diaginfo 저장소): 회로의 부품 공차 · RC 필터 · FTTI 로 진단 항목마다 SW 임계값과 디바운스 횟수를 계산해 C 헤더로 저장합니다. AllInOneDesign 의 DiagStudio에서 저장한 프로젝트(JSON)를 엽니다.
+- 화면 위의 **ECU ALM 입력 받기**는 ECU ALM 이 내려보내는 것을 읽습니다: 진단마다의 시간(그 진단의 요구사항이 구현하는 안전 목표의 FTTI 와 ECU 몫), DTC 표, 진단 요구사항. FTTI 가 다른 진단은 적용했을 때의 확정 횟수와 상태가 함께 나오고, 눌러야 바뀝니다. 런처는 `GET /alm/handdown/diag` 를 ECU ALM 의 `/api/handdown/diag` 로 넘기고, 받았다는 것은 `POST /alm/handdown/taken` 으로 알립니다 (ECU ALM 이 그 뒤에 바뀐 것을 할 일 목록에 올림).
 - 런처가 `/diag/` 로 화면(`dist/index.html`)을 줍니다. 서버나 Node.js 가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\diaginfo` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--diag-dir` 이나 창에서 지정합니다.
 
 ## EOL 스튜디오
@@ -140,6 +141,7 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **안전 분석** (safety-analysis 저장소, 비공개): 차량 환경 시뮬레이션 결과로 안전 목표 · ASIL · FTTI 후보와 안전 요구사항을 보여 주는 워크시트입니다. **차량 3D** 화면이 함께 있습니다.
 - 차량 3D 의 DADU 상세보기에서 부품을 고르면 AllInOneDesign 의 PCB · 회로도와 ECU ALM 의 그 블록으로 이동합니다.
 - 요구사항 ID 를 누르면 ECU ALM 창에서 그 항목이 열립니다. **ALM 내보내기**에서 바뀔 내용을 먼저 보고, 로그인한 계정으로 안전 목표(SG)와 고장 분석(SA) 기록을 ECU ALM 에 넣습니다. 승인된 기록과 요구사항은 바꾸지 않습니다.
+- **ALM 내보내기** 탭의 **ECU ALM 입력 확인**은 반대 방향입니다. 이 분석이 참조하는 요구사항이 ECU ALM 에서 바뀌었는지(문장 · ASIL · 미확정 값 · 없어짐)와 시스템 요소를 읽어 기준과 비교합니다 (`GET /alm/handdown/safety?ids=…`). 위험 분석은 바뀌지 않고, **받음으로 표시**하면 ECU ALM 이 그 뒤의 변경을 할 일 목록에 올립니다.
 - 런처가 `/safety/` 로 화면(`web/`)을 줍니다. 서버가 필요 없습니다. `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\safety-analysis` 로 받고, 다른 폴더면 `--safety-dir` 이나 창에서 지정합니다.
 - 이 저장소(webdesktop)는 공개이므로 분석 데이터는 여기에 넣지 않습니다.
 

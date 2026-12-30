@@ -99,7 +99,7 @@ out.kept = [aspOld({ sample: true, need: "내가 쓴 요구", data: {} })?.need,
   const io = id => { const r = condIo(id); return [r.ins.map(x => `${x.from}:${x.what}`), r.outs.map(x => `${x.to}:${x.what}`)]; };
   out.io = { aod: io("aod"), diag: io("diag"), meet: io("meet"), alm: [condIo("alm").ins.length, condIo("alm").outs.length], line: [condIoLine(condIo("aod").outs), condIoLine([])] };
   out.info_drawn = [COND_ALL.every(t => svg.includes(`data-info="tool:${t.id}"`) && list.includes(`data-info="tool:${t.id}"`)), keys.every(k => svg.includes(`data-info="${k}"`)), COND_FLOWS.every((f, i) => list.includes(`data-info="flow:${i}"`)),
-                    /NaN|undefined/.test(svg + list), COND_ALL.every(t => typeof t.about === "string" && t.about.length > 20), svg.includes("받음: 요구사항 · 블록 · 핀</text>") && svg.includes("받음: 없음</text>"),
+                    /NaN|undefined/.test(svg + list), COND_ALL.every(t => typeof t.about === "string" && t.about.length > 20), svg.includes("받음: 요구사항 · 블록 · 핀</text>") && svg.includes("받음: 요구사항 · 아키텍처</text>") && !svg.includes("받음: 없음</text>"),   // every tool of the picture takes something now: the safety analysis too
                     COND_ALL.every(t => svg.includes(`data-app="${t.id}"`))];
   const H = { project: true, groups: { spec: "요구 · 설계" }, tools: [{ id: "aod", name: "AllInOneDesign", linked: true, last: "2026-12-28 01:04" }, { id: "meet", name: "회의", linked: false }],
     steps: [{ id: "S5", group: "spec", name: "HWE.1 → HWE.2", aspice: "HWE.2", product: "HwDS", way: [], helpers: [{ kind: "judge", name: "블록 할당", state: "have" },
@@ -208,8 +208,8 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual([L["ways"]["flow:3"], L["ways"]["side:utit"], L["ways"]["side:eol"]], [["aod>diag:부품값 · 공차"], ["alm>utit:유닛 · 시험", "utit>alm:결과"], ["alm>eol:HW 요구 · 설계 결과"]])
         self.assertEqual([L["own"], L["unknown"]], [["side:misra", "side:eol", "side:gitstudio"], []])                       # 비서가 대신 보내지 못하는 선
         self.assertEqual(o["io"]["aod"], [["alm:요구사항 · 블록 · 핀"], ["alm:설계 결과 · 회로 진단", "diag:부품값 · 공차"]])
-        self.assertEqual(o["io"]["diag"], [["aod:부품값 · 공차"], ["alm:임계값 · DTC"]])
-        self.assertEqual([o["io"]["meet"], o["io"]["alm"], o["io"]["line"]], [[[], []], [9, 8], ["설계 결과 · 회로 진단, 부품값 · 공차", "없음"]])
+        self.assertEqual(o["io"]["diag"], [["aod:부품값 · 공차", "alm:FTTI · 진단 사양"], ["alm:임계값 · DTC"]])   # ECU ALM hands the time and the specification down
+        self.assertEqual([o["io"]["meet"], o["io"]["alm"], o["io"]["line"]], [[[], []], [9, 10], ["설계 결과 · 회로 진단, 부품값 · 공차", "없음"]])
         self.assertEqual(o["info_drawn"], [True, True, True, False, True, True, True])                                     # 설명을 여는 것이 툴 13개와 선 11개 모두에, 툴 상자는 전처럼 창을 엶
         i = o["info"]
         self.assertEqual(i["tool"], ["tool", "AllInOneDesign", "회로 · PCB 설계", True, "창이 열려 있음", "2026-12-28 01:04", True, False, False])
@@ -217,7 +217,7 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual(i["rows"], [["S5", "HWE.2", "HWE.1 → HWE.2", "설계로 보내기", "have", "이어짐", "ECU ALM 에서", "비서 · 화면", "HWE.1 · <b>HSI</b>", ""],
                                      ["S5", "HWE.2", "HWE.1 → HWE.2", "설계 받기", "part", "일부", "ECU ALM 으로", "화면", "회로", "일부만"]])
         self.assertEqual(i["bare"], [None, False, 1, 2, True])                           # ECU ALM 에서 읽지 못해도 그림에 있는 것은 보임
-        self.assertEqual([i["hub"], i["meet"]], [[True, None, 9, 8], [True, 0, [["협의 기록", "none"]]]])
+        self.assertEqual([i["hub"], i["meet"]], [[True, None, 9, 10], [True, 0, [["협의 기록", "none"]]]])
         self.assertEqual(i["link"], ["link", "AllInOneDesign ↔ ECU ALM", "설계 결과 · 회로 진단 ↔ 요구사항 · 블록 · 핀",
                                      [{"from": "AllInOneDesign", "to": "ECU ALM", "what": "설계 결과 · 회로 진단"}, {"from": "ECU ALM", "to": "AllInOneDesign", "what": "요구사항 · 블록 · 핀"}], "asst", "", True, ["설계로 보내기", "설계 받기"]])
         self.assertEqual(i["part"], [["부품값 · 공차 → 진단"], ["진단 · DTC"]])                # DiagStudio 의 줄은 선에 맞게 나뉨

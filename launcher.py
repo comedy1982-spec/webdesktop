@@ -31,6 +31,8 @@ EOL 스튜디오(eol-studio 저장소)는 /eol/ 에서 제공합니다 (빌드�
 안전 분석(safety-analysis 저장소)은 /safety/ 에서 제공합니다 (web/ 의 화면 두 파일: 안전 목표 워크시트, 차량 3D).
   1) --safety-dir 옵션   2) 환경 변수 SAFETY_DIR   3) launcher.json 의 safety_dir   4) 이 폴더 옆의 safety-analysis 폴더
   ECU ALM 에는 안전 목표(SG) · 고장 분석(SA) 기록만 /alm/safety 로 읽고 /alm/safety/import 로 한 번에 넣습니다 (예전 ECU ALM 에는 /alm/safety/save 로 하나씩).
+ECU ALM 이 분석 도구에 내려보내는 입력은 GET /alm/handdown/safety (요구사항 · 아키텍처) · /alm/handdown/diag (FTTI · 진단 사양) 로 읽고,
+  받았다는 것은 POST /alm/handdown/taken 으로 알립니다 (ECU ALM 이 그 뒤에 바뀐 것을 알려 주려고 적어 둠. 항목은 바뀌지 않음).
 음성 기록(voice-history 저장소)은 /voice/ 에서 제공합니다 (화면 파일만, Node 필요 없음).
   1) --voice-dir 옵션   2) 환경 변수 VOICE_DIR   3) launcher.json 의 voice_dir   4) 이 폴더 옆의 voice-history 폴더
 회의(meeting-app 저장소)는 Node.js 서버라서, 회의 창을 처음 열 때 런처가 http://localhost:8780 에 켭니다.
@@ -2828,6 +2830,7 @@ ALM_FILE_TYPES = {"word": ("application/vnd.openxmlformats-officedocument.wordpr
 ALM_FILE_STAGE_RE = re.compile(r"^(SYS[1-5]|VAL1|HWE[1-4]|SWE[1-6])$")
 ALM_OLD = "이 ECU ALM 에는 아직 없는 기능입니다. Update.bat 으로 ECU ALM 을 업데이트하세요."
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+HANDDOWN_IDS = 400          # 안전 분석이 참조한다고 밝힐 수 있는 항목 수
 SAFETY_KINDS = ("SG", "SA")            # 안전 분석이 읽고 쓰는 ECU ALM 기록: 안전 목표 · 고장 분석
 AGENT_JOB_RE = re.compile(r"^[0-9a-f]{6,32}$")
 ROLL_STAGE = re.compile(r"^(SYS[1-5]|SWE[1-6]|HWE[1-4])$")
@@ -3466,6 +3469,13 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/alm/sends":     # AI 비서: 다른 툴이 ECU ALM 에 보낸 것과 되돌릴 수 있는지
             return self._alm_forward("GET", "/api/sends", cookie, project, timeout=60, old=True)
         g = lambda k: (q.get(k) or [""])[0]
+        if path in ("/alm/handdown/safety", "/alm/handdown/diag"):
+            # 안전 분석 · DiagStudio: ECU ALM 이 내려보내는 입력 (안전 분석은 요구사항 · 아키텍처, DiagStudio 는 FTTI · 진단 사양). 읽기만.
+            # ids: 안전 분석이 참조하는 항목 ID — 없어진 것까지 답을 받으려고 보냄
+            ids = [x for x in g("ids").split(",") if x]
+            if len(ids) > HANDDOWN_IDS or any(not PROJECT_RE.match(x) for x in ids):
+                return self._json({"error": "항목 ID 형식이 아닙니다"}, 400)
+            return self._alm_forward("GET", "/api/handdown/" + path.rsplit("/", 1)[1] + ("?ids=" + quote(",".join(ids)) if ids else ""), cookie, project, timeout=60, old=True)
         if path == "/alm/plan":      # AI 비서: 일정 (MAN.3) — 지표 · 늦은 일 · 마일스톤
             return self._alm_digest("/api/plan", cookie, project, lambda j: alm_plan_digest(j, g("only") if g("only") in ("late", "open", "milestones", "all") else ""))
         if path == "/alm/trace":     # AI 비서: 추적성 — 단계마다 빠진 연결
@@ -3847,7 +3857,33 @@ class Handler(SimpleHTTPRequestHandler):
         return self._alm_forward("POST", "/api/safety/import", alm_cookie(self.headers.get("Cookie", "")), project,
                                  json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=120, old=True)
 
+    def _alm_handdown_taken(self, query: str):
+        """안전 분석 · DiagStudio 가 ECU ALM 의 입력을 받았다고 알림. ECU ALM 은 그 뒤에 바뀐 것을 알려 주려고 적어 둘 뿐이고,
+        프로젝트의 항목은 바뀌지 않음. 도구 이름 · 서명 · 참조 ID 만 넘김."""
+        if not self._same_site() or not any(self.headers.get(h) == "1" for h in ("X-Safety-ALM", "X-Diag-ALM", "X-Web-Desktop")):
+            return self._json({"error": "안전 분석 · DiagStudio · 웹 데스크톱 화면에서 온 요청만 받습니다"}, 403)
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._json({"error": "JSON 만 받습니다"}, 415)
+        project = (parse_qs(query).get("project") or [""])[0]
+        if not PROJECT_RE.match(project):
+            return self._json({"error": "프로젝트 ID 형식이 아닙니다"}, 400)
+        raw = self._body(64 * 1024)
+        if raw is None:
+            return self._json({"error": "요청이 너무 큽니다"}, 413)
+        try:
+            d = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return self._json({"error": "JSON 을 읽지 못했습니다"}, 400)
+        ids = d.get("ids", []) if isinstance(d, dict) else None
+        if (not isinstance(d, dict) or d.get("tool") not in ("safety", "diag") or not isinstance(d.get("sig"), str) or not re.fullmatch(r"[0-9a-f]{16}", d["sig"])
+                or not isinstance(ids, list) or len(ids) > HANDDOWN_IDS or any(not isinstance(x, str) or not PROJECT_RE.match(x) for x in ids)):
+            return self._json({"error": "도구 이름(safety · diag)과 받은 입력의 서명이 있어야 합니다"}, 400)
+        body = {"tool": d["tool"], "sig": d["sig"], **({"ids": ids} if ids and d["tool"] == "safety" else {})}
+        return self._alm_forward("POST", "/api/handdown/taken", alm_cookie(self.headers.get("Cookie", "")), project, json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=60, old=True)
+
     def _alm_post(self, path: str, query: str):
+        if path == "/alm/handdown/taken":
+            return self._alm_handdown_taken(query)
         if path == "/alm/safety/import":
             return self._alm_safety_import(query)
         if path == "/alm/safety/save":

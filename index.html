@@ -3681,11 +3681,11 @@ const COND_TOOLS = [
 // label: a 에서 b 로 가는 것. two 면 "a → b 로 가는 것 ↔ b → a 로 가는 것"
 // rows: 이 선을 걸음별로 풀어 쓴 ECU ALM 조력자 지도의 줄 (tool: 그 툴의 줄, pick · skip: 줄 이름으로 고르거나 뺌)
 const COND_FLOWS = [
-  { a: "safety", b: "alm", deep: 2, da: 0, db: -10, label: "안전 목표 · 고장 분석", by: ["safety.to_alm"], rows: { tool: "safety" } },
+  { a: "safety", b: "alm", deep: 2, two: true, da: 0, db: -10, label: "안전 목표 · 고장 분석 ↔ 요구사항 · 아키텍처", by: ["safety.to_alm"], rows: { tool: "safety" } },
   { a: "aod", b: "alm", deep: 1, two: true, da: -12, db: -38, label: "설계 결과 · 회로 진단 ↔ 요구사항 · 블록 · 핀", by: ["aod.send", "aod.open"], when: { "aod.open": /변경 반영|새로 시작/ }, rows: { tool: "aod" } },
   { a: "alm", b: "dfmea", deep: 1, two: true, da: 38, db: 0, label: "SWE.1~6 ↔ 안전 메커니즘 초안", by: ["dfmea.sync", "dfmea.to_alm"], rows: { tool: "dfmea" } },
   { a: "aod", b: "diag", da: 36, db: -18, label: "부품값 · 공차", by: ["diag.load"], rows: { tool: "diag", pick: /부품값/ } },
-  { a: "diag", b: "alm", da: 18, db: -66, label: "임계값 · DTC", by: ["diag.to_alm"], rows: { tool: "diag", skip: /부품값/ } },
+  { a: "diag", b: "alm", two: true, da: 18, db: -66, label: "임계값 · DTC ↔ FTTI · 진단 사양", by: ["diag.to_alm"], rows: { tool: "diag", skip: /부품값/ } },
   { a: "alm", b: "aic", two: true, da: 66, db: 0, label: "SW 설계 ↔ 코드", by: ["aic.open", "aic.summary", "aic.send"], rows: { tool: "aic" } },
 ];
 // 아래 줄: alm: ECU ALM 과 오가는 것 (two: 양쪽으로), 없으면 연결이 없는 앱.
