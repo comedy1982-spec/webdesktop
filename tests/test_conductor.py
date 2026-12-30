@@ -122,9 +122,9 @@ out.kept = [aspOld({ sample: true, need: "내가 쓴 요구", data: {} })?.need,
     steps: [...["S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"].map((id, i) => mk(id, "spec", [hv("가", "have"), hv("나", i === 3 ? "none" : "have"), ...(i === 5 ? [hv("받기", "part", "aod"), hv("보내기", "have", "aod")] : [])])),
             ...["V1", "V2", "V3", "V4", "V5"].map(id => mk(id, "verify", [hv("값", "have")])), ...["X1", "X2"].map(id => mk(id, "support", [hv("지원", "have")])), mk("V9", "verify", [])] };
   const f = condFlow(R, names), g = condV(f), svg = condVSvg(g, { pick: "S3" }), all = [...g.left, ...g.right, ...g.support];
-  out.vee = { rows: g.rows, left: g.left.map(n => [n.id, n.row]), right: g.right.map(n => [n.id, n.row, n.pair]), support: g.support.map(n => n.id),
+  out.vee = { rows: g.rows, left: g.left.map(n => [n.id, n.row]), right: g.right.map(n => [n.id, n.top, n.row, n.pairs.map(q => `${q.left}:${q.label}`)]), by: g.left.map(n => n.by.map(b => `${b.step}:${b.label}`)), support: g.support.map(n => n.id),
               s3: [g.left[3].have, g.left[3].part, g.left[3].none, g.left[3].does, g.left[3].gaps], s5: [g.left[5].have, g.left[5].part, g.left[5].none, g.left[5].tools, g.left[5].gaps.map(x => x.name)],
-              drawn: [all.every(n => svg.includes(`data-step="${n.id}"`)), /NaN|undefined/.test(svg), (svg.match(/class="vn on"/g) || []).length, (svg.match(/시험으로 확인/g) || []).length >= 3, svg.includes(">아직 없음 1</text>"), svg.includes(">일부 1</text>"), svg.includes(">모두 이어짐</text>"),
+              drawn: [all.every(n => svg.includes(`data-step="${n.id}"`)), /NaN|undefined/.test(svg), (svg.match(/class="vn on"/g) || []).length, (svg.match(/class="vp"/g) || []).length, ["VAL.1", "SYS.5", "SYS.4", "HWE.4", "HWE.3"].every(l => svg.includes(`>${l}</text>`)), (svg.match(/시험으로 확인/g) || []).length >= 5, svg.includes(">아직 없음 1</text>"), svg.includes(">일부 1</text>"), svg.includes(">모두 이어짐</text>"),
                        svg.includes("ECU ALM: 가, 나</text>") && svg.includes("툴: AllInOneDesign</text>") && svg.includes("툴: 없음</text>")],
               none: [condV(null), condVSvg(condV(condFlow({ steps: [mk("Q1", "odd", [])], groups: { odd: "기타" } }, names))).includes('data-step="Q1"')], row: f.groups[0].steps[0].alm.rows[0] }; }
 console.log(JSON.stringify(out));
@@ -185,15 +185,18 @@ class ConductorCore(unittest.TestCase):
         """단계별 조력의 V 그림: 요구 · 설계는 왼쪽에 차례로, 검증은 짝이 되는 걸음의 줄에, 지원은 아래 줄. 걸음마다 ECU ALM 이 해 주는 것 · 툴 · 덜 된 것."""
         v = self.o["vee"]
         self.assertEqual(v["left"], [[f"S{i}", i] for i in range(9)])
-        self.assertEqual(v["right"], [["V1", 8, "S8"], ["V2", 7, "S7"], ["V3", 6, "S6"], ["V4", 5, "S5"], ["V5", 3, "S3"], ["V9", 2, "S2"]])     # 모르는 검증 걸음은 빈 줄에
+        # 검증 걸음은 ASPICE 의 짝이 되는 왼쪽 걸음의 줄에 걸쳐 놓임: V5 는 SYS.1 ↔ VAL.1, SYS.2 ↔ SYS.5, SYS.3 ↔ SYS.4 / V4 는 HWE.1 ↔ HWE.4, HWE.2 ↔ HWE.3
+        self.assertEqual(v["right"], [["V1", 8, 8, ["S8:SWE.4"]], ["V2", 7, 7, ["S7:SWE.5"]], ["V3", 6, 6, ["S6:SWE.6"]], ["V4", 4, 5, ["S4:HWE.4", "S5:HWE.3"]],
+                                      ["V5", 1, 3, ["S1:VAL.1", "S2:SYS.5", "S3:SYS.4"]], ["V9", 0, 0, []]])                # 모르는 검증 걸음은 빈 줄에, 선 없이
+        self.assertEqual(v["by"], [[], ["V5:VAL.1"], ["V5:SYS.5"], ["V5:SYS.4"], ["V4:HWE.4"], ["V4:HWE.3"], ["V3:SWE.6"], ["V2:SWE.5"], ["V1:SWE.4"]])
         self.assertEqual([v["rows"], v["support"]], [9, ["X1", "X2"]])
         self.assertEqual(v["s3"], [1, 0, 1, ["가", "나"], [{"name": "나", "state": "none"}]])
         self.assertEqual(v["s5"], [3, 1, 0, ["AllInOneDesign"], ["AllInOneDesign: 받기"]])                                # 툴과 주고받는 것도 같이 셈
-        self.assertEqual(v["drawn"], [True, False, 1, True, True, True, True, True])
+        self.assertEqual(v["drawn"], [True, False, 1, 8, True, True, True, True, True, True])     # 짝의 선 8개, 묶음 걸음 안에 프로세스 이름표
         self.assertEqual(v["none"], [None, True])                                             # 조력자 지도가 없으면 그림도 없음, 모르는 묶음은 아래 줄에
         self.assertEqual(v["row"], {"kind": "judge", "kindWord": "판단", "name": "가", "state": "have", "word": "이어짐", "takes": "", "gives": "가 결과", "note": ""})
         body = between("function condFlowMount(flow)", "function condInfoMount(")
-        for word in ("condVSvg(G", "단계별 조력", 'closest("[data-step]")', "ECU ALM 이 해 주는 것", "같이 쓰는 툴"):
+        for word in ("condVSvg(G", "단계별 조력", 'closest("[data-step]")', "ECU ALM 이 해 주는 것", "같이 쓰는 툴", "시험으로 확인: ", "확인하는 것: "):
             self.assertIn(word, body)
 
     def test_what_a_tool_does_and_what_it_takes_and_gives(self):

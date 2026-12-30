@@ -3993,16 +3993,21 @@ function condFlow(h, names) {
 }
 // 단계별 조력의 V 그림: 왼쪽은 요구 · 설계가 내려가고(spec), 오른쪽은 그 짝의 검증이 올라오고(verify), 아래 줄은 걸음 전체에 걸친 지원(그 밖의 묶음).
 // 걸음마다: ECU ALM 이 해 주는 것(does), 같이 쓰는 툴(tools), 덜 된 것(gaps), 이어짐 · 일부 · 아직 없음의 수. v: condFlow 의 결과
-const COND_V_PAIR = { V1: "S8", V2: "S7", V3: "S6", V4: "S5", V5: "S3" };        // 검증 걸음이 마주 보는 왼쪽 걸음. 모르는 걸음은 아래부터 차례로
+// 검증 걸음이 확인하는 왼쪽 걸음과 그 ASPICE 프로세스 (PAM 4.0 의 짝). V4 · V5 는 화면에서 한 걸음으로 묶지만 짝은 프로세스마다 따로 있음:
+// SYS.1 ↔ VAL.1, SYS.2 ↔ SYS.5, SYS.3 ↔ SYS.4, HWE.1 ↔ HWE.4, HWE.2 ↔ HWE.3, SWE.1 ↔ SWE.6, SWE.2 ↔ SWE.5, SWE.3 ↔ SWE.4. ECU ALM 의 연결(rollout.PATH)과 같아야 함
+const COND_V_PAIR = { V1: [["S8", "SWE.4"]], V2: [["S7", "SWE.5"]], V3: [["S6", "SWE.6"]], V4: [["S4", "HWE.4"], ["S5", "HWE.3"]], V5: [["S1", "VAL.1"], ["S2", "SYS.5"], ["S3", "SYS.4"]] };
 function condV(v) {
   if (!v) return null;
   const of = id => (v.groups.find(g => g.id === id) || { steps: [] }).steps, L = of("spec"), R = of("verify"), X = v.groups.filter(g => g.id !== "spec" && g.id !== "verify").flatMap(g => g.steps);
   const node = s => { const rows = [...s.alm.rows.map(r => ({ name: r.name, state: r.state })), ...s.tools.map(t => ({ name: `${t.name}: ${t.what}`, state: t.state }))], c = k => rows.filter(r => r.state === k).length;
     return { id: s.id, aspice: s.aspice, name: s.name, product: s.product, have: c("have"), part: c("part"), none: c("none"), does: s.alm.rows.map(r => r.name), tools: [...new Set(s.tools.map(t => t.name))], gaps: rows.filter(r => r.state !== "have") }; };
-  const left = L.map((s, i) => ({ ...node(s), side: "left", row: i })), used = new Set();
-  const right = R.map((s, k) => { let row = left.findIndex(x => x.id === COND_V_PAIR[s.id]); if (row < 0) row = Math.max(0, left.length - 1 - k);
-    while (used.has(row) && row > 0) row--; while (used.has(row)) row++; used.add(row);
-    return { ...node(s), side: "right", row, pair: left[row] ? left[row].id : "" }; });
+  const left = L.map((s, i) => ({ ...node(s), side: "left", row: i, by: [] })), used = new Set();
+  // 오른쪽 걸음은 짝이 되는 왼쪽 걸음들의 줄에 걸쳐 놓임 (top..row). 짝을 모르는 걸음은 아래부터 빈 줄에, 선 없이
+  const right = R.map(s => { const pairs = (COND_V_PAIR[s.id] || []).map(([l, label]) => ({ left: l, label, row: left.findIndex(x => x.id === l) })).filter(q => q.row >= 0 && !used.has(q.row));
+    let rows = pairs.map(q => q.row);
+    if (!rows.length) { let r = Math.max(0, left.length - 1); while (used.has(r) && r > 0) r--; while (used.has(r)) r++; rows = [r]; }
+    rows.forEach(r => used.add(r)); pairs.forEach(q => left[q.row].by.push({ step: s.id, label: q.label }));
+    return { ...node(s), side: "right", top: Math.min(...rows), row: Math.max(...rows), pairs }; });
   return { left, right, support: X.map((s, i) => ({ ...node(s), side: "support", row: i })), rows: Math.max(left.length, ...right.map(r => r.row + 1), 1) };
 }
 function condVSvg(g, { pick = "" } = {}) {
@@ -4010,23 +4015,27 @@ function condVSvg(g, { pick = "" } = {}) {
   const T = (x, y, t, { z = 12, w = 400, f = "fg", a = "start" } = {}) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:${z}px;font-weight:${w};fill:${V(f)}">${condEsc(t)}</text>`;
   const bar = (x, y, w, n) => { const all = n.have + n.part + n.none || 1, a = w * n.have / all, b = w * n.part / all; return `<rect x="${x}" y="${y}" width="${w}" height="7" rx="3.5" style="fill:${V("line")}"/>`
       + (n.have ? `<rect x="${x}" y="${y}" width="${a}" height="7" rx="3.5" style="fill:${V("ok")}"/>` : "") + (n.part ? `<rect x="${x + a}" y="${y}" width="${b}" height="7" style="fill:${V("warn")}"/>` : "") + (n.none ? `<rect x="${x + a + b}" y="${y}" width="${w - a - b}" height="7" rx="3.5" style="fill:${V("err")}"/>` : ""); };
-  const left = n => [16 + n.row * dx, y0 + n.row * rh], right = n => [W - 16 - nw - n.row * dx, y0 + n.row * rh];
+  const left = n => [16 + n.row * dx, y0 + n.row * rh], right = n => [W - 16 - nw - n.row * dx, y0 + n.top * rh], tall = n => (n.row - n.top) * rh + nh, mid = row => y0 + row * rh + nh / 2;
   const gapText = n => [n.none ? `아직 없음 ${n.none}` : "", n.part ? `일부 ${n.part}` : ""].filter(Boolean).join(" · ") || "모두 이어짐";
-  const node = (n, x, y, w) => { const say = `${n.id} ${n.aspice} ${n.name}: 이어짐 ${n.have}, 일부 ${n.part}, 아직 없음 ${n.none}. 누르면 자세히`, on = n.id === pick, bw = w > 300 ? 84 : 56, ax = x + 12 + condW(n.id, 11.5) + 8, room = w - 24 - bw - 10 - (ax - x - 12);
-    const asp = condFit(n.aspice, Math.min(room, w > 300 ? 170 : 110), 13.5), nx = ax + condW(asp, 13.5) + 8, rest = x + w - 12 - bw - 10 - nx, gt = gapText(n), gf = n.none ? "err" : n.part ? "warn" : "ok";
-    return `<g class="vn${on ? " on" : ""}" role="button" tabindex="0" data-step="${condEsc(n.id)}" aria-label="${condEsc(say)}"><title>${condEsc(say)}</title><rect class="box" x="${x}" y="${y}" width="${w}" height="${nh}" rx="10" style="fill:${V("card")};stroke:${on ? V("acc") : V("line")};stroke-width:${on ? 2 : 1}"/>`
-      + T(x + 12, y + 20, n.id, { z: 11.5, w: 700, f: "acc" }) + T(ax, y + 20, asp, { z: 13.5, w: 700 }) + (w > 300 && rest > 40 ? T(nx, y + 20, condFit(n.name, rest, 11.5), { z: 11.5, f: "sub" }) : "") + bar(x + w - 12 - bw, y + 13, bw, n)
-      + (w > 300 ? T(x + 12, y + 38, condFit("ECU ALM: " + (n.does.join(", ") || "없음"), w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit("툴: " + (n.tools.join(", ") || "없음"), w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: n.tools.length ? "sub" : "mute" })
-                 : T(x + 12, y + 38, condFit(n.name, w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit(n.tools.length ? "툴 " + n.tools.length : "툴 없음", w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: "mute" }))
+  // 상자 하나. 여러 줄에 걸친 묶음 걸음(hh > nh)은 왼쪽에 짝마다 프로세스 이름표를 그 줄 높이에 두고, 글은 그 오른쪽 가운데에
+  const node = (n, bx, by, bw, hh = nh, tags = []) => { const ox = tags.length > 1 ? 80 : 0, x = bx + ox, w = bw - ox, y = by + (hh - nh) / 2;
+    const say = `${n.id} ${n.aspice} ${n.name}: 이어짐 ${n.have}, 일부 ${n.part}, 아직 없음 ${n.none}.${tags.length > 1 ? ` 짝: ${tags.map(q => `${q.left} 와 ${q.label}`).join(", ")}.` : ""} 누르면 자세히`, on = n.id === pick, wide = w > 300, sw = wide ? 84 : 56, ax = x + 12 + condW(n.id, 11.5) + 8, room = w - 24 - sw - 10 - (ax - x - 12);
+    const asp = condFit(n.aspice, Math.min(room, wide ? 170 : 110), 13.5), nx = ax + condW(asp, 13.5) + 8, rest = x + w - 12 - sw - 10 - nx, gt = gapText(n), gf = n.none ? "err" : n.part ? "warn" : "ok";
+    return `<g class="vn${on ? " on" : ""}" role="button" tabindex="0" data-step="${condEsc(n.id)}" aria-label="${condEsc(say)}"><title>${condEsc(say)}</title><rect class="box" x="${bx}" y="${by}" width="${bw}" height="${hh}" rx="10" style="fill:${V("card")};stroke:${on ? V("acc") : V("line")};stroke-width:${on ? 2 : 1}"/>`
+      + (tags.length > 1 ? tags.map(q => `<rect x="${bx + 8}" y="${mid(q.row) - 12}" width="66" height="24" rx="7" style="fill:${V("bg")};stroke:${V("line2")}"/>` + T(bx + 41, mid(q.row) + 4.3, q.label, { z: 12, w: 700, a: "middle" })).join("") : "")
+      + T(x + 12, y + 20, n.id, { z: 11.5, w: 700, f: "acc" }) + T(ax, y + 20, asp, { z: 13.5, w: 700 }) + (wide && rest > 40 ? T(nx, y + 20, condFit(n.name, rest, 11.5), { z: 11.5, f: "sub" }) : "") + bar(x + w - 12 - sw, y + 13, sw, n)
+      + (wide ? T(x + 12, y + 38, condFit("ECU ALM: " + (n.does.join(", ") || "없음"), w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit("툴: " + (n.tools.join(", ") || "없음"), w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: n.tools.length ? "sub" : "mute" })
+              : T(x + 12, y + 38, condFit(n.name, w - 24, 11.5), { z: 11.5, f: "sub" }) + T(x + 12, y + 54, condFit(n.tools.length ? "툴 " + n.tools.length : "툴 없음", w - 34 - condW(gt, 11.5), 11.5), { z: 11.5, f: "mute" }))
       + T(x + w - 12, y + 54, gt, { z: 11.5, w: 600, f: gf, a: "end" }) + "</g>"; };
   const yX = y0 + g.rows * rh + 34, sw = g.support.length ? (W - 32 - 10 * (g.support.length - 1)) / g.support.length : 0, H = yX + (g.support.length ? nh + 16 : 0);
   let s = T(16, 18, "요구사항 · 설계 (내려가며 전개)", { z: 12.5, w: 700, f: "sub" }) + T(W - 16, 18, "검증 (올라오며 확인)", { z: 12.5, w: 700, f: "sub", a: "end" })
     + `<g aria-hidden="true">` + [["ok", "이어짐"], ["warn", "일부"], ["err", "아직 없음"]].map(([c, w], i) => `<rect x="${W / 2 - 132 + i * 92}" y="10" width="14" height="7" rx="3.5" style="fill:${V(c)}"/>` + T(W / 2 - 113 + i * 92, 18, w, { z: 11.5, f: "sub" })).join("") + "</g>";
-  for (const r of g.right) { const l = g.left[r.row]; if (!l || r.pair !== l.id) continue; const [lx, ly] = left(l), [rx] = right(r), y = ly + nh / 2, m = (lx + nw + rx) / 2, lab = "시험으로 확인", lw = condW(lab, 11) + 16;
-    s += `<path d="M${lx + nw + 4} ${y}H${rx - 4}" style="fill:none;stroke:${V("line2")};stroke-width:1.3;stroke-dasharray:5 5"/>` + (rx - lx - nw > lw + 30 ? `<rect x="${m - lw / 2}" y="${y - 10}" width="${lw}" height="20" rx="7" style="fill:${V("bg")}"/>` + T(m, y + 4, lab, { z: 11, f: "mute", a: "middle" }) : ""); }
-  s += g.left.map(n => node(n, ...left(n), nw)).join("") + g.right.map(n => node(n, ...right(n), nw)).join("");
+  // 짝의 선: 왼쪽 걸음마다 그것을 확인하는 프로세스로 (묶음 걸음이면 그 안의 이름표로)
+  for (const r of g.right) for (const q of r.pairs) { const l = g.left[q.row], [lx] = left(l), [rx] = right(r), y = mid(q.row), m = (lx + nw + rx) / 2, lab = "시험으로 확인", lw = condW(lab, 11) + 16;
+    s += `<path class="vp" d="M${lx + nw + 4} ${y}H${rx - 4}" style="fill:none;stroke:${V("line2")};stroke-width:1.3;stroke-dasharray:5 5"/>` + (rx - lx - nw > lw + 30 ? `<rect x="${m - lw / 2}" y="${y - 10}" width="${lw}" height="20" rx="7" style="fill:${V("bg")}"/>` + T(m, y + 4, lab, { z: 11, f: "mute", a: "middle" }) : ""); }
+  s += g.left.map(n => node(n, ...left(n), nw)).join("") + g.right.map(n => node(n, ...right(n), nw, tall(n), n.pairs)).join("");
   if (g.support.length) s += T(16, yX - 10, "걸음 전체에 걸친 지원", { z: 12.5, w: 700, f: "sub" }) + g.support.map((n, i) => node(n, 16 + i * (sw + 10), yX, sw)).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="ASPICE 단계별 조력: 걸음마다 ECU ALM 이 해 주는 것, 같이 쓰는 툴, 아직 없는 것">${s}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="ASPICE 단계별 조력: 걸음마다 ECU ALM 이 해 주는 것, 같이 쓰는 툴, 아직 없는 것. 왼쪽 걸음과 그것을 확인하는 검증이 ASPICE 의 짝대로 이어짐">${s}</svg>`;
 }
 // 선 하나하나: 윗줄의 선(flow:번호)과 아랫줄 툴이 ECU ALM 과 잇는 선(side:툴). ways: 어느 쪽에서 어느 쪽으로 무엇이 가는지
 // sent: asst = 비서가 대신 보낼 수 있음 (승인 뒤) · own = 그 툴의 창에서만
@@ -4123,7 +4132,9 @@ function condFlowMount(flow) {
         ${tools.length ? tools.map(tool).join("") : gapOnly ? "" : `<div class="fn">이 걸음에서 주고받는 툴이 없습니다</div>`}</div>`; };
     // 단계별 조력: V 그림과, 고른 걸음의 상세 (ECU ALM 이 해 주는 것 · 같이 쓰는 툴 · 덜 된 것)
     const G = condV(v), st = v.groups.flatMap(g => g.steps).find(x => x.id === picked), fn = `<div class="fn">없습니다</div>`;
-    const detail = st ? `<div class="vd"><div class="fh"><code>${e(st.id)}</code><b>${e(st.aspice)}</b><span>${e(st.name)}</span></div><small>산출물: ${e(st.product)}</small>${st.way.length ? `<div class="fy">${st.way.map(w => `<span class="${e(w.state)}">${e(w.text)}</span>`).join("")}</div>` : ""}
+    const gn = st && G ? [...G.left, ...G.right].find(n => n.id === st.id) : null, lname = id => (G.left.find(n => n.id === id) || { aspice: id }).aspice;
+    const pairSay = !gn ? "" : gn.side === "left" ? (gn.by.length ? "시험으로 확인: " + gn.by.map(b => `${b.label} (${b.step})`).join(", ") : "") : gn.pairs.length ? "확인하는 것: " + gn.pairs.map(q => `${lname(q.left)} ↔ ${q.label}`).join(", ") : "";
+    const detail = st ? `<div class="vd"><div class="fh"><code>${e(st.id)}</code><b>${e(st.aspice)}</b><span>${e(st.name)}</span></div><small>산출물: ${e(st.product)}${pairSay ? ` · ${e(pairSay)}` : ""}</small>${st.way.length ? `<div class="fy">${st.way.map(w => `<span class="${e(w.state)}">${e(w.text)}</span>`).join("")}</div>` : ""}
         <div class="vg"><div><h5>ECU ALM 이 해 주는 것 ${st.alm.rows.length}</h5>${st.alm.rows.map(r => `<div class="vr"><span class="vk">${e(r.kindWord || r.kind)}</span><div><b>${e(r.name)}</b>${r.state !== "have" ? `<span class="fs ${r.state}">${e(r.word)}</span>` : ""}<div>${e(r.gives)}</div>${r.note ? `<small>${e(r.note)}</small>` : ""}</div></div>`).join("") || fn}</div>
         <div><h5>같이 쓰는 툴 ${st.tools.length}</h5>${st.tools.map(tool).join("") || fn}</div></div></div>`
       : `<p class="vh">걸음을 누르면 그 걸음에서 ECU ALM 이 해 주는 것, 같이 쓰는 툴, 아직 없는 것이 여기에 나옵니다.</p>`;
