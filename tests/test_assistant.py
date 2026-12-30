@@ -730,6 +730,9 @@ class FakeAlm(BaseHTTPRequestHandler):
                                      "pending": {"step": 0, "tool": "edit_item", "what": "SYS2-1 수정"}})
         if self.path.startswith("/api/rollout"):
             return self._reply(200, {"done": 1, "total": 14} if self.path == "/api/rollout" else {"rows": []})
+        if self.path == "/api/helpers":
+            return self._reply(200, {"steps": [{"id": "S0", "group": "spec", "name": "문서 받기", "aspice": "SYS.1", "product": "목록", "way": [], "helpers": [{"kind": "intake", "name": "읽기", "state": "have", "where": "importer"}]}],
+                                     "groups": {"spec": "요구 · 설계"}, "tools": [], "project": True})
         return self._reply(404, {"error": "nf"})
 
     def do_POST(self):
@@ -805,6 +808,9 @@ class LauncherAgentTest(unittest.TestCase):
     def test_the_roll_out_goes_through_checked_paths(self):
         code, j = self.req("GET", "/alm/rollout?project=DADU")
         self.assertEqual((code, j["done"]), (200, 1))
+        code, j = self.req("GET", "/alm/helpers?project=DADU")                       # 총괄의 ASPICE 전체 흐름: ECU ALM 의 조력자 지도, 추려서
+        self.assertEqual((code, FakeAlm.seen[-1][1], FakeAlm.seen[-1][2].get("X-Project"), j["steps"][0]["helpers"]),
+                         (200, "/api/helpers", "DADU", [{"kind": "intake", "name": "읽기", "state": "have", "tool": "", "dir": "", "how": "", "takes": "", "gives": "", "note": ""}]))
         self.req("GET", "/alm/rollout/changes?from=SYS1&to=SYS2&project=DADU")
         self.assertEqual(FakeAlm.seen[-1][1], "/api/rollout/changes?from=SYS1&to=SYS2")
         self.assertEqual(self.req("GET", "/alm/rollout/changes?from=SYS1%26x&to=SYS2")[0], 400)

@@ -83,6 +83,16 @@ const S = { need: "내 요구", sample: false, status: { "SYS.1": "ok" }, script
 out.old = aspOld(S); out.csv = aspOldCsv(aspOld(S));
 out.none = [aspOld(null), aspOld({}), aspOld({ data: {} }), aspOld({ sample: true, need: ASP_OLD_SAMPLE, scripts: {}, data: { "SYS.1": [{ id: "STK-001" }] } }), aspOld({ sample: false, data: { "SYS.1": "x" } })];
 out.kept = [aspOld({ sample: true, need: "내가 쓴 요구", data: {} })?.need, aspOld({ sample: true, need: ASP_OLD_SAMPLE, scripts: { "UT-001": "code" }, data: {} })?.ns];
+// ASPICE 전체 흐름: ECU ALM 의 조력자 지도를 그대로 옮김
+{ const H = { project: true, groups: { spec: "요구 · 설계", verify: "검증" }, tools: [{ id: "aod", name: "AllInOneDesign", linked: true }, { id: "meet", name: "회의", linked: false }, { id: "newtool", name: "새 툴", linked: true }],
+    steps: [{ id: "S5", group: "spec", name: "HWE.1 → HWE.2", aspice: "HWE.2", product: "HwDS", way: [{ name: "HWE.1 → HWE.2", state: "todo", done: 3, sources: 5, todo: 2 }],
+              helpers: [{ kind: "judge", name: "블록 할당", state: "have" }, { kind: "lead", name: "보내기를 걸음으로", state: "none", note: "사람이 따로 함" },
+                        { kind: "tool", name: "설계 받기", tool: "aod", state: "have", dir: "in", how: "비서 · 화면", takes: "<b>회로</b>", gives: "부품" }, { kind: "tool", name: "새 연결", tool: "newtool", state: "weird", takes: "a", gives: "b" }] },
+            { id: "S0", group: "spec", name: "문서 받기", aspice: "SYS.1", product: "목록", way: [], helpers: [{ kind: "intake", name: "읽기", state: "have" }, { kind: "tool", name: "협의 기록", tool: "meet", state: "none", takes: "회의", gives: "답", note: "없음" }] },
+            { id: "Z9", group: "other", name: "모르는 묶음", aspice: "?", product: "", helpers: [] }] };
+  const v = condFlow(H, names), s = v.groups[0].steps[0];
+  out.flow = { groups: v.groups.map(g => [g.id, g.steps.map(x => x.id)]), count: v.count, unlinked: v.unlinked, project: v.project, way: s.way, alm: s.alm,
+               tools: s.tools.map(t => [t.app, t.open, t.name, t.state, t.word, t.dir, t.how]), none: [condFlow(null, names), condFlow({ steps: [] }, names), condFlow({ error: "x" }, names)] }; }
 console.log(JSON.stringify(out));
 """
 
@@ -107,6 +117,32 @@ class ConductorCore(unittest.TestCase):
         for word in ("/alm/rollout/", "approve", "fetch("):                            # 읽고 비서에게 말만 넘김: 여기서 만들거나 승인하지 않음
             self.assertNotIn(word, body)
         self.assertIn("ASST_ASK.get(w.pid)(text)", body)
+
+    def test_the_whole_flow_of_aspice_comes_from_ecu_alm(self):
+        f = self.o["flow"]
+        self.assertEqual(f["groups"], [["spec", ["S5", "S0"]]])                                   # 아는 묶음만, ECU ALM 이 준 차례로
+        self.assertEqual(f["count"], {"steps": 2, "tools": 3, "have": 1, "part": 0, "none": 2, "alm": 3, "missing": 1})
+        self.assertEqual((f["unlinked"], f["project"], f["none"]), (["회의"], True, [None, None, None]))
+        self.assertEqual(f["way"], [{"name": "HWE.1 → HWE.2", "state": "todo", "text": "HWE.1 → HWE.2 3/5 · 남음 2"}])
+        self.assertEqual(f["alm"], {"all": 2, "missing": [{"name": "보내기를 걸음으로", "state": "none", "note": "사람이 따로 함"}]})
+        # 웹 데스크톱에 있는 툴은 열 수 있고, 없는 툴은 이름만. 모르는 상태는 '아직 없음'
+        self.assertEqual(f["tools"], [["aod", True, "AllInOneDesign", "have", "이어짐", "ECU ALM 으로", "비서 · 화면"], ["newtool", False, "새 툴", "none", "아직 없음", "", ""]])
+        body = between("function condFlowMount(flow)", "function mountConductor(root")
+        for word in ("fetch(", "/alm/rollout/", "POST"):                                          # 읽기만
+            self.assertNotIn(word, body)
+        self.assertIn('asstJSON("/alm/helpers"', body); self.assertIn("e(t.takes)", body); self.assertIn("e(t.gives)", body); self.assertIn('data-act="flow"', HTML)
+
+    def test_the_digest_of_the_helper_map(self):
+        j = {"steps": [{"id": "S3", "group": "spec", "name": "n" * 300, "aspice": "SYS.3", "product": "SysDS", "secret": "x", "way": [{"name": "SYS.2 → SYS.3", "state": "todo", "done": "4", "sources": 9, "todo": None, "extra": 1}, "bad"],
+                        "helpers": [{"kind": "tool", "name": "설계 받기", "state": "have", "tool": "aod", "dir": "in", "how": "화면", "takes": "a  b", "gives": "c", "where": "hwpkg.import_package", "broken": True}, {"state": "odd"}, 7]}],
+             "groups": {"spec": "요구 · 설계"}, "kinds": {"tool": "외부 도구"}, "tools": [{"id": "aod", "name": "AllInOneDesign", "does": "회로", "last": "2026-12-28 01:04", "linked": 1, "rows": [1, 2]}], "project": 1, "missing": ["x"], "count": {}}
+        d = launcher.alm_helpers_digest(j)
+        s = d["steps"][0]
+        self.assertEqual((len(s["name"]), set(s), s["way"]), (80, {"id", "group", "name", "aspice", "product", "way", "helpers"}, [{"name": "SYS.2 → SYS.3", "state": "todo", "done": 4, "sources": 9, "todo": 0}]))
+        self.assertEqual(s["helpers"][0], {"kind": "tool", "name": "설계 받기", "state": "have", "tool": "aod", "dir": "in", "how": "화면", "takes": "a b", "gives": "c", "note": ""})      # 코드 위치는 넘기지 않음
+        self.assertEqual((s["helpers"][1]["state"], len(s["helpers"])), ("none", 2))
+        self.assertEqual((d["tools"], d["project"], set(d)), ([{"id": "aod", "name": "AllInOneDesign", "does": "회로", "last": "2026-12-28 01:04", "linked": True}], True, {"steps", "groups", "kinds", "tools", "project"}))
+        self.assertEqual(launcher.alm_helpers_digest({})["steps"], [])
 
     def test_how_far_every_stage_is(self):
         a, b, c = self.o["roll"]["rows"]

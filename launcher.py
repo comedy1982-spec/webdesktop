@@ -1486,6 +1486,22 @@ def alm_records_digest(j: dict, kind: str = "", open_only: bool = False) -> dict
                             if r.get(k) not in (None, "", False)}, "created": day(r.get("created")), "updated": day(r.get("updated"))} for r in shown], "more": more}
 
 
+def alm_helpers_digest(j: dict) -> dict:
+    """ECU ALM 의 조력자 지도(/api/helpers)에서 총괄의 'ASPICE 전체 흐름'이 쓰는 것만: 걸음 · 산출물 · 진행 · 조력자(종류 · 상태 · 주고받는 것)."""
+    S = lambda v, n=160: " ".join(str(v or "").split())[:n]
+    state = lambda v: v if v in ("have", "part", "none") else "none"
+    steps = []
+    for s in (j.get("steps") or [])[:60]:
+        steps.append({"id": S(s.get("id"), 8), "group": S(s.get("group"), 16), "name": S(s.get("name"), 80), "aspice": S(s.get("aspice"), 40), "product": S(s.get("product"), 100),
+                      "way": [{"name": S(w.get("name"), 40), "state": S(w.get("state"), 12), "done": int(w.get("done") or 0), "sources": int(w.get("sources") or 0), "todo": int(w.get("todo") or 0)}
+                              for w in (s.get("way") or [])[:4] if isinstance(w, dict)],
+                      "helpers": [{"kind": S(h.get("kind"), 12), "name": S(h.get("name"), 60), "state": state(h.get("state")), "tool": S(h.get("tool"), 16), "dir": h.get("dir") if h.get("dir") in ("in", "out", "both") else "", "how": S(h.get("how"), 24),
+                                   "takes": S(h.get("takes")), "gives": S(h.get("gives")), "note": S(h.get("note"))} for h in (s.get("helpers") or [])[:40] if isinstance(h, dict)]})
+    return {"steps": steps, "groups": {S(k, 16): S(v, 24) for k, v in (j.get("groups") or {}).items()}, "kinds": {S(k, 12): S(v, 16) for k, v in (j.get("kinds") or {}).items()},
+            "tools": [{"id": S(t.get("id"), 16), "name": S(t.get("name"), 40), "does": S(t.get("does"), 80), "last": S(t.get("last"), 20), "linked": bool(t.get("linked"))} for t in (j.get("tools") or [])[:40] if isinstance(t, dict)],
+            "project": bool(j.get("project"))}
+
+
 def alm_record_digest(j: dict) -> dict:
     """기록 하나: 내용 · 걸린 항목 · 이력 · 다음에 갈 수 있는 상태와 막는 것. 화면용 안내 글은 뺌."""
     day = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if isinstance(t, (int, float)) and t else ""
@@ -3474,6 +3490,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._alm_digest("/api/sup/" + quote(g("id")), cookie, project, alm_record_digest)
         if path == "/alm/rollout":   # AI 비서 · 총괄: SYS.1 부터 시험 초안까지의 전개가 어디까지 왔고 다음은 무엇인지
             return self._alm_forward("GET", "/api/rollout", cookie, project, timeout=120, old=True)
+        if path == "/alm/helpers":   # 총괄의 ASPICE 전체 흐름: 걸음마다 어느 조력자와 툴이 무엇을 주고받는지 (ECU ALM 의 조력자 지도)
+            return self._alm_digest("/api/helpers", cookie, project, alm_helpers_digest, timeout=120, old=True)
         if path == "/alm/rollout/changes":        # 전개한 뒤 상위가 바뀐 항목: 옛 문장 · 새 문장 · 제안
             if not (ROLL_STAGE.match(g("from")) and ROLL_STAGE.match(g("to"))):
                 return self._json({"error": "단계 이름 형식이 아닙니다"}, 400)
