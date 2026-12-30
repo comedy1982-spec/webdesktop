@@ -117,6 +117,30 @@ class SafetyTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/aic" + P, {"records": [rec]})[0], 404)
         self.assertEqual(Alm.seen, [])
 
+    def test_what_ecu_alm_hands_down(self):
+        """The inputs ECU ALM hands down are read through the launcher, and that a tool took one is passed on: the tool, the
+        signature and the ids it refers to, nothing else."""
+        self.assertEqual(self.req("GET", "/alm/handdown/safety?project=DADU&ids=SYSR-00237,SWE1-SAFE-0051")[0], 200)
+        self.assertEqual(self.req("GET", "/alm/handdown/diag?project=DADU")[0], 200)
+        self.assertEqual([x[:3] for x in Alm.seen], [("GET", "/api/handdown/safety?ids=SYSR-00237%2CSWE1-SAFE-0051", "DADU"), ("GET", "/api/handdown/diag", "DADU")])
+        Alm.seen.clear()
+        for bad in ("/alm/handdown/safety?project=DADU&ids=a%20b", "/alm/handdown/safety?project=DADU&ids=" + ",".join(["A"] * 401), "/alm/handdown/diag?project=a/b"):
+            self.assertEqual(self.req("GET", bad)[0], 400, bad)
+        self.assertEqual(self.req("GET", "/alm/handdown/word?project=DADU")[0], 404)
+        self.assertEqual(self.req("GET", "/alm/handdown/diag?project=DADU", Origin="http://evil.example")[0], 403)
+        self.assertEqual(Alm.seen, [])
+        P, sig = "/alm/handdown/taken?project=DADU", "0123456789abcdef"
+        self.assertEqual(self.req("POST", P, {"tool": "safety", "sig": sig, "ids": ["SYSR-00237"], "by": "someone", "stamps": {"x": 1}})[0], 200)
+        self.assertEqual(self.req("POST", P, {"tool": "diag", "sig": sig, "ids": ["SYSR-00237"]}, X_Safety_ALM="", X_Diag_ALM="1")[0], 200)
+        self.assertEqual(Alm.seen, [("POST", "/api/handdown/taken", "DADU", {"tool": "safety", "sig": sig, "ids": ["SYSR-00237"]}), ("POST", "/api/handdown/taken", "DADU", {"tool": "diag", "sig": sig})])
+        Alm.seen.clear()
+        for bad in ({"tool": "word", "sig": sig}, {"tool": "diag", "sig": "nope"}, {"tool": "diag"}, {"tool": "safety", "sig": sig, "ids": "x"}, {"tool": "safety", "sig": sig, "ids": ["a b"]}, [1], "x"):
+            self.assertEqual(self.req("POST", P, bad)[0], 400, bad)
+        self.assertEqual(self.req("POST", "/alm/handdown/taken", {"tool": "diag", "sig": sig})[0], 400)        # the project has to be named
+        self.assertEqual(self.req("POST", P, {"tool": "diag", "sig": sig}, X_Safety_ALM="")[0], 403)
+        self.assertEqual(self.req("POST", P, {"tool": "diag", "sig": sig}, Origin="http://evil.example")[0], 403)
+        self.assertEqual(Alm.seen, [])
+
     def test_the_desktop_has_the_window(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for part in ('safety: { name: "안전 분석"', "function mountSafety(", "/api/safety/status", '"safety.open-alm"', "openAlmIn(project, itemId)", '"safety.open-design"'):
