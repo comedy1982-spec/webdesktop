@@ -131,7 +131,7 @@ python setup_exe/make_setup_exe.py build/ECU-ALM-Suite-<날짜>.zip             
 - **EOL 스튜디오** (eol-studio 저장소): ECU ALM 의 HWE.1 요구사항 · HWE.2 블록 · HSI 와 AllInOneDesign 이 보낸 설계 결과(커넥터 · 넷 · 레일 · 시험점)에서 EOL 검사 항목, 예상 사이클 타임 · 생산량, 커버리지, 공백, 필요한 SW 지원(DID · 루틴)을 뽑습니다.
 - 창을 열 때마다 **ECU ALM 에 열린 프로젝트를 새로 읽습니다** (파일을 내보낼 필요 없음). 열어 둔 채로 ALM 이나 설계가 바뀌면 **ECU ALM 에서 가져오기**를 누릅니다. 켜고 끈 항목 · 고친 시간 · 조건은 프로젝트마다 남습니다.
 - **도킹 작업대**: 검사 항목 · 상세 · 시간 · 공백 · 커넥터 핀 등 패널 열한 개를 끌어 나누고 합치고, 창으로 뗄 수 있습니다. 배치는 자동으로 저장됩니다.
-- **밝기**: 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 그대로 따릅니다. EOL 스튜디오를 새 탭으로 열어도 같습니다. 그 창의 화면 단추로 EOL 스튜디오만 따로 정할 수도 있습니다.
+- **밝기**: 작업 표시줄의 **화면** 단추(시스템 따라 · 밝게 · 어둡게)를 그대로 따릅니다. EOL 스튜디오를 새 탭으로 열어도 같습니다.
 - 요구사항 · 블록 · HSI 의 ID 를 누르면 ECU ALM 창에서 그 항목이 열립니다.
 - 런처가 `/eol/` 로 화면(`dist/index.html`)을 주고, 화면이 부르는 `GET /alm/hwpkg` · `GET /alm/hwpkg/design` 을 ECU ALM 의 `/api/hwpkg` · `/api/hwpkg/design` 으로 넘깁니다. 웹 데스크톱에 로그인한 계정의 권한으로 읽기만 하고, ECU ALM 에 쓰는 것은 없습니다. 설계 결과를 읽으려면 `/api/hwpkg/design` 이 있는 ECU ALM 이어야 합니다 (없으면 요구사항만 가져오고 그렇게 알림).
 - `get_suite.bat` · `Update.bat` 이 `ECU-ALM-Suite\eol-studio` 로 받고, `make_package.py` 는 옆 폴더에 있으면 묶음에 넣습니다. 다른 폴더면 `--eol-dir` 이나 창에서 지정합니다.
@@ -169,7 +169,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 런처 API: `GET /api/tas/status`, `POST /api/tas/start` · `stop` · `config`.
 - **ECU ALM 연결**: 창의 **ECU ALM** 탭에서 SWE.6 · SYS.4 · SYS.5 · HWE.3 · HWE.4 시험 케이스를 받아 돌리고, 결과를 테스트 세션으로 보냅니다. UT/IT Studio 처럼 웹 데스크톱에 로그인한 계정의 권한으로 TestAutoStudio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다. `run_web.bat` 으로 따로 켠 서버는 기본 주소(8765 포트)로 묻습니다.
 - **AI 비서**: 장비 연결 · 실행 상태 · 결과 · 이력을 읽고, 승인하면 ECU ALM 의 시험이나 사양을 실행하거나 멈추고, 결과를 ECU ALM 에 보냅니다(`docs/assistant.md`). 실제 장비가 움직이는 실행은 매번 따로 묻습니다. 장비를 직접 다루는 일은 비서에게 주지 않았습니다.
-- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음). ECU ALM · 밝기 설정과는 아직 연결하지 않았습니다.
+- 로그인은 따로입니다(로컬 대시보드는 로그인이 없음).
 
 ## UT/IT Studio (SWE.4 유닛 시험 · SWE.5 통합 시험)
 
@@ -183,7 +183,6 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 - 런처 API: `GET /api/utit/status`, `POST /api/utit/start` · `stop` · `config`.
 - **ECU ALM 연결**: 창의 **ECU ALM에서 받기**로 SW 유닛과 SWE.4 · SWE.5 시험 케이스를 받고, **ECU ALM에 보내기**로 확정한 시험의 결과와 커버리지를 보냅니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 UT/IT Studio 서버가 ECU ALM 에 직접 묻고 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 보낸 뒤에는 열린 ECU ALM 창이 새로 읽습니다.
 - **AI 비서**: 함수마다 시험 상태와 커버리지를 읽고, 승인하면 시험을 이 PC 에서 돌리고 결과를 ECU ALM 에 보냅니다. 보낸 것은 되돌릴 수 있습니다(`docs/assistant.md`).
-- AI 비서의 도구, 밝기 설정과는 아직 연결하지 않았습니다.
 
 ## GitStudio (Git · Pull Request)
 
@@ -201,7 +200,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 [MisraCheck](https://github.com/comedy1982-spec/MisraCheck) 저장소 (받는 폴더 이름은 `misrac-rule-checker`): C 소스 폴더에서 MISRA C:2012 규칙 13개의 위반과 실행 오류 의심을 찾아 코드 · 이유 · 고치는 방법을 보여 주고, 편차 사유와 보고서(HTML · CSV · JSON)를 관리합니다.
 
 - 앱 모음의 **MISRA C 검사** 를 처음 열 때 런처가 서버를 켜고(http://localhost:8795) 창 안에 띄웁니다. 런처를 끄면 같이 꺼집니다. 받을 라이브러리도, 컴파일러도 필요 없습니다.
-- 어두운 화면이 기본이고, 창의 화면 밝기 단추에서 '웹데스크톱에 맞춤' 을 고르면 웹 데스크톱의 밝기를 따릅니다. 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
+- 편차의 '처리한 사람' 칸은 로그인한 이름으로 채워집니다.
 - 폴더는 `--misra-dir` 옵션, `MISRA_DIR` 환경 변수, `launcher.json` 의 `misra_dir`, 이 폴더 옆의 `misrac-rule-checker` · `MisraCheck` 폴더 순서로 찾고, 못 찾으면 창에서 경로를 입력합니다. 포트는 `--misra-port`.
 - `get_suite.bat` · `Update.bat` 이 다른 저장소와 같이 받습니다. 프로젝트 목록과 편차는 사용자 폴더의 `~/.misrac-rule-checker` 에 있어 업데이트해도 남습니다. 로그는 `webdesktop\misrac.log`.
 - **ECU ALM 연결**: 창의 **ECU ALM에 보내기**로 검사 결과를 SW 유닛별로 보내면 ECU ALM 의 SWE.4 유닛 검증에 도구 · 적용한 규칙 · 코드 버전과 함께 남습니다. 웹 데스크톱에 로그인한 계정(ECU ALM 쿠키)의 권한으로 검사기 서버가 직접 보내며, 런처는 그 주소만 환경 변수 `ECUALM_URL` 로 알려 줍니다. 일부 규칙만 보는 검사라 지적이 0건이어도 정적 분석 합격으로 기록되지 않습니다.
@@ -210,7 +209,7 @@ test-automation-studio 저장소의 `TestAutoStudio` 폴더: TRACE32 · CANoe ·
 
 ## 창 · 작업 표시줄 · 좁은 화면
 
-- **밝기**: 창 테두리 · 제목 표시줄 · 작업 표시줄 · 메뉴 · 찾기가 [화면] 단추(밝게 / 어둡게 / 시스템 따라)를 따릅니다. 계산기 · 메모장 같은 기본 앱의 안쪽은 지금처럼 어두운 바탕입니다.
+- **밝기**: 창 테두리 · 제목 표시줄 · 작업 표시줄 · 메뉴 · 찾기와 기본 앱, 그리고 웹 데스크톱에서 여는 모든 툴이 [화면] 단추(밝게 / 어둡게 / 시스템 따라) 하나를 따릅니다. 툴 안의 밝기 단추를 눌러도 웹 데스크톱과 모든 툴이 함께 바뀝니다. 새 탭으로 연 툴은 그 툴에서 고른 값, 없으면 웹 데스크톱의 값입니다. 규칙은 `shared/aio-theme.js` 한 곳에 있고 툴마다 같은 사본을 둡니다(`tests/test_theme_titles.py` 가 견줍니다).
 - **제목 표시줄**: 왼쪽에 앱 아이콘, 오른쪽에 단계 칩(SYS.2 …). 단계 색은 제목 표시줄 위쪽 띠로 보여 줍니다.
 - **우클릭 메뉴**: 제목 표시줄 · 작업 표시줄의 창 단추 → 최소화 · 최대화 · 왼쪽/오른쪽 절반 · 화면 나누기 · 다른 모니터로 · 고정 · 같은 앱 창 모두 닫기 · 닫기. 바탕 → 화면 나누기, 바둑판 · 계단식 정렬, 모든 창 최소화, 밝기, 단축키. 키보드는 Shift+F10 또는 메뉴 키.
 - **고정한 앱**: 작업 표시줄 왼쪽의 앱 아이콘. 창이 없으면 열고, 하나면 앞으로 · 최소화, 여럿이면 창 목록(숫자 배지). 우클릭 메뉴로 고정 · 빼기.

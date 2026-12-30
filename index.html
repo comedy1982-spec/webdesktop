@@ -21,17 +21,17 @@
   :root {
     --home-bg: #f7f7f5; --home-fg: #2b3036; --home-sub: #6b7178; --home-box: #ffffff; --home-line: #dcdfe2;
     --home-tile: #eceeef; --home-tile-h: #e2e5e7; --home-chip: #e8eeee; --home-chip-h: #dde6e6; --home-shadow: 0 1px 6px rgba(32,33,36,.16);
-    --home-ink: #262a3f;
+    --home-ink: #262a3f; color-scheme: light;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
     --home-bg: #17191d; --home-fg: #e4e6e9; --home-sub: #9aa0a6; --home-box: #23262b; --home-line: #363a40;
     --home-tile: #26292e; --home-tile-h: #30343a; --home-chip: #252b2c; --home-chip-h: #2e3536; --home-shadow: 0 1px 6px rgba(0,0,0,.45);
-    --home-ink: #e6e7ee;
+    --home-ink: #e6e7ee; color-scheme: dark;
   } }
   :root[data-theme="dark"] {
     --home-bg: #17191d; --home-fg: #e4e6e9; --home-sub: #9aa0a6; --home-box: #23262b; --home-line: #363a40;
     --home-tile: #26292e; --home-tile-h: #30343a; --home-chip: #252b2c; --home-chip-h: #2e3536; --home-shadow: 0 1px 6px rgba(0,0,0,.45);
-    --home-ink: #e6e7ee;
+    --home-ink: #e6e7ee; color-scheme: dark;
   }
   #desktop { position: absolute; inset: 0 0 48px 0; }
   #home {
@@ -207,113 +207,113 @@
   #menu .mini.pic { object-fit: contain; border-radius: 0; }
 
   /* ---------- 계산기 ---------- */
-  .calc { padding: 12px; height: 100%; display: flex; flex-direction: column; gap: 10px; background: #0f172a; }
-  .calc .disp { background: #1e293b; border-radius: 10px; padding: 12px 14px; text-align: right; }
-  .calc .expr { font-size: 13px; color: #94a3b8; min-height: 18px; }
+  .calc { padding: 12px; height: 100%; display: flex; flex-direction: column; gap: 10px; background: var(--wd-bar); }
+  .calc .disp { background: var(--wd-win); border: 1px solid var(--wd-line); border-radius: 10px; padding: 12px 14px; text-align: right; }
+  .calc .expr { font-size: 13px; color: var(--wd-mute); min-height: 18px; }
   .calc .out { font-size: 30px; word-break: break-all; }
   .calc .keys { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .calc .keys button {
-    border: 0; border-radius: 10px; background: #334155; color: #fff; font-size: 18px; cursor: pointer; min-height: 40px;
+    border: 1px solid var(--wd-line); border-radius: 10px; background: var(--wd-win); color: var(--wd-fg); font-size: 18px; cursor: pointer; min-height: 40px;
   }
-  .calc .keys button:active { filter: brightness(1.3); }
-  .calc .op { background: #2563eb !important; }
-  .calc .fn { background: #475569 !important; }
+  .calc .keys button:active { filter: brightness(.92); }
+  .calc .op { background: #2563eb !important; border-color: #2563eb !important; color: #fff !important; }
+  .calc .fn { background: var(--wd-hover) !important; }
   .calc .zero { grid-column: span 2; }
 
   /* ---------- 메모장 ---------- */
   .memo { display: flex; height: 100%; }
-  .memo .list { width: 170px; border-right: 1px solid #334155; display: flex; flex-direction: column; background: #0f172a; }
+  .memo .list { width: 170px; border-right: 1px solid var(--wd-line); display: flex; flex-direction: column; background: var(--wd-bar); }
   .memo .list .new {
-    margin: 8px; padding: 8px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-weight: 600; cursor: pointer;
+    margin: 8px; padding: 8px; border: 0; border-radius: 8px; background: #15803d; color: #fff; font-weight: 600; cursor: pointer;
   }
   .memo .items { flex: 1; overflow: auto; }
   .memo .item { padding: 9px 12px; font-size: 13px; cursor: pointer; border-left: 3px solid transparent; }
-  .memo .item small { display: block; color: #64748b; font-size: 11px; margin-top: 2px; }
-  .memo .item:hover { background: #1e293b; }
-  .memo .item.sel { background: #1e293b; border-left-color: #22c55e; }
+  .memo .item small { display: block; color: var(--wd-mute); font-size: 11px; margin-top: 2px; }
+  .memo .item:hover { background: var(--wd-hover); }
+  .memo .item.sel { background: var(--wd-win); border-left-color: #22c55e; }
   .memo .edit { flex: 1; display: flex; flex-direction: column; }
-  .memo .bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #334155; }
+  .memo .bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--wd-line); }
   .memo .bar input {
-    flex: 1; background: transparent; border: 0; color: #e2e8f0; font-size: 15px; font-weight: 600; outline: none; min-width: 0;
+    flex: 1; background: transparent; border: 0; color: var(--wd-fg); font-size: 15px; font-weight: 600; outline: none; min-width: 0;
   }
-  .memo .bar button { border: 0; background: #334155; color: #e2e8f0; border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 12px; }
-  .memo .bar button.del:hover { background: #dc2626; }
+  .memo .bar button { border: 0; background: var(--wd-hover); color: var(--wd-fg); border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 12px; }
+  .memo .bar button.del:hover { background: #dc2626; color: #fff; }
   .memo textarea {
-    flex: 1; resize: none; border: 0; outline: none; padding: 12px; background: #1e293b; color: #e2e8f0;
+    flex: 1; resize: none; border: 0; outline: none; padding: 12px; background: var(--wd-win); color: var(--wd-fg);
     font: 14px/1.6 inherit; font-family: inherit; user-select: text;
   }
-  .memo .status { font-size: 11px; color: #64748b; padding: 4px 10px; border-top: 1px solid #334155; }
+  .memo .status { font-size: 11px; color: var(--wd-mute); padding: 4px 10px; border-top: 1px solid var(--wd-line); }
 
   /* ---------- 터미널 ---------- */
   .term {
-    height: 100%; background: #020617; color: #a7f3d0; font: 13px/1.5 var(--aio-mono);
+    height: 100%; background: var(--wd-con); color: var(--wd-con-fg); font: 13px/1.5 var(--aio-mono);
     padding: 10px; overflow: auto; user-select: text; cursor: text;
   }
   .term .line { white-space: pre-wrap; word-break: break-all; }
-  .term .err { color: #fca5a5; }
-  .term .dim { color: #64748b; }
+  .term .err { color: var(--wd-danger); }
+  .term .dim { color: var(--wd-mute); }
   .term .row { display: flex; }
-  .term .ps { color: #60a5fa; white-space: pre; }
-  .term input { flex: 1; background: transparent; border: 0; outline: none; color: #e2e8f0; font: inherit; }
+  .term .ps { color: var(--wd-acc); white-space: pre; }
+  .term input { flex: 1; background: transparent; border: 0; outline: none; color: var(--wd-fg); font: inherit; }
 
   /* ---------- ECU ALM 런처 ---------- */
   .alm { padding: 22px; display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
   .alm .head { display: flex; align-items: center; gap: 12px; }
   .alm .logo { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
   .alm .head b { display: block; font-size: 18px; }
-  .alm .head small { color: #94a3b8; font-size: 12.5px; }
+  .alm .head small { color: var(--wd-mute); font-size: 12.5px; }
   .alm .stages { display: flex; flex-wrap: wrap; gap: 5px; }
-  .alm .stages span { font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #93c5fd; }
+  .alm .stages span { font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: var(--wd-bar); border: 1px solid var(--wd-line); color: var(--wd-acc); }
   .alm .go { align-self: flex-start; padding: 10px 18px; border-radius: 8px; background: #1F5FBF; color: #fff; text-decoration: none; font-weight: 600; }
-  .alm .hint { font-size: 12.5px; color: #94a3b8; }
-  .alm .addr { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; color: #e2e8f0; font-size: 14px; outline: none; user-select: text; }
-  .alm .addr:focus { border-color: #60a5fa; }
+  .alm .hint { font-size: 12.5px; color: var(--wd-mute); }
+  .alm .addr { background: var(--wd-con); border: 1px solid var(--wd-line); border-radius: 8px; padding: 9px 10px; color: var(--wd-fg); font-size: 14px; outline: none; user-select: text; }
+  .alm .addr:focus { border-color: var(--wd-acc); }
   .almtab { position: absolute; right: 10px; bottom: 10px; padding: 5px 10px; border-radius: 6px; background: rgba(15,23,42,.75); color: #fff; font-size: 12px; text-decoration: none; opacity: .55; }
   .almtab:hover { opacity: 1; }
   .alm .cfg { display: flex; flex-direction: column; gap: 8px; }
   .alm .cfg[hidden], .alm [hidden] { display: none; }
   .alm .go { border: 0; cursor: pointer; font-size: 14px; }
-  .alm .log { background: #020617; color: #94a3b8; font: 11.5px/1.45 var(--aio-mono); padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; user-select: text; }
-  .alm .cmd { display: flex; gap: 8px; align-items: center; background: #020617; border-radius: 8px; padding: 8px 10px; }
-  .alm .cmd code { flex: 1; color: #a7f3d0; font-size: 13px; user-select: text; }
-  .alm .cmd button { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  .alm .log { background: var(--wd-con); color: var(--wd-sub); border: 1px solid var(--wd-line); font: 11.5px/1.45 var(--aio-mono); padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; user-select: text; }
+  .alm .cmd { display: flex; gap: 8px; align-items: center; background: var(--wd-con); border: 1px solid var(--wd-line); border-radius: 8px; padding: 8px 10px; }
+  .alm .cmd code { flex: 1; color: var(--wd-con-fg); font-size: 13px; user-select: text; }
+  .alm .cmd button { border: 0; border-radius: 6px; background: var(--wd-hover); color: var(--wd-fg); padding: 4px 10px; cursor: pointer; font-size: 12px; }
 
   /* ---------- 엑셀 (스프레드시트) ---------- */
-  .sheet { display: flex; flex-direction: column; height: 100%; background: #fff; color: #0f172a; }
-  .sheet .tb { display: flex; gap: 6px; padding: 6px 8px; background: #0f172a; flex-wrap: wrap; align-items: center; }
+  .sheet { display: flex; flex-direction: column; height: 100%; background: var(--wd-win); color: var(--wd-fg); }
+  .sheet .tb { display: flex; gap: 6px; padding: 6px 8px; background: var(--wd-bar); border-bottom: 1px solid var(--wd-line); flex-wrap: wrap; align-items: center; }
   .sheet .tb button, .sheet .tb select {
-    border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 5px 10px; font-size: 12.5px; cursor: pointer;
+    border: 0; border-radius: 6px; background: var(--wd-hover); color: var(--wd-fg); padding: 5px 10px; font-size: 12.5px; cursor: pointer;
   }
-  .sheet .tb button:hover { background: #475569; }
-  .sheet .tb .msg { font-size: 12px; color: #94a3b8; margin-left: 4px; }
-  .sheet .fx { display: flex; align-items: center; border-bottom: 1px solid #cbd5e1; background: #f8fafc; }
-  .sheet .nm { width: 64px; text-align: center; font-size: 12px; border-right: 1px solid #cbd5e1; padding: 7px 0; color: #334155; flex-shrink: 0; }
-  .sheet .fxl { padding: 0 8px; color: #64748b; font-style: italic; font-size: 13px; }
-  .sheet .fxin { flex: 1; min-width: 0; border: 0; outline: none; padding: 7px 6px; font-size: 13px; background: transparent; color: #0f172a; user-select: text; }
+  .sheet .tb button:hover { background: var(--wd-sel); }
+  .sheet .tb .msg { font-size: 12px; color: var(--wd-mute); margin-left: 4px; }
+  .sheet .fx { display: flex; align-items: center; border-bottom: 1px solid var(--wd-line); background: var(--wd-bar); }
+  .sheet .nm { width: 64px; text-align: center; font-size: 12px; border-right: 1px solid var(--wd-line); padding: 7px 0; color: var(--wd-sub); flex-shrink: 0; }
+  .sheet .fxl { padding: 0 8px; color: var(--wd-mute); font-style: italic; font-size: 13px; }
+  .sheet .fxin { flex: 1; min-width: 0; border: 0; outline: none; padding: 7px 6px; font-size: 13px; background: transparent; color: var(--wd-fg); user-select: text; }
   .sheet .grid { flex: 1; overflow: auto; position: relative; outline: none; }
   .sheet table { border-collapse: collapse; font-size: 13px; table-layout: fixed; }
-  .sheet th { position: sticky; top: 0; background: #f1f5f9; color: #475569; font-weight: 500; border: 1px solid #cbd5e1; height: 22px; z-index: 2; font-size: 12px; }
+  .sheet th { position: sticky; top: 0; background: var(--wd-bar); color: var(--wd-sub); font-weight: 500; border: 1px solid var(--wd-line); height: 22px; z-index: 2; font-size: 12px; }
   .sheet tbody th { left: 0; z-index: 1; }
   .sheet thead th:first-child { left: 0; z-index: 3; }
-  .sheet th.hl { background: #dbeafe; color: #1d4ed8; }
-  .sheet td { border: 1px solid #e2e8f0; height: 24px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: cell; }
+  .sheet th.hl { background: var(--wd-sel); color: var(--wd-acc); }
+  .sheet td { border: 1px solid color-mix(in srgb, var(--wd-line) 70%, transparent); height: 24px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: cell; }
   .sheet td.n { text-align: right; }
-  .sheet td.e { color: #dc2626; }
-  .sheet td.sel { outline: 2px solid #2563eb; outline-offset: -2px; background: #eff6ff; }
-  .sheet .ced { position: absolute; z-index: 5; border: 2px solid #2563eb; padding: 0 3px; font: 13px var(--aio-sans); outline: none; background: #fff; color: #0f172a; user-select: text; }
+  .sheet td.e { color: var(--wd-danger); }
+  .sheet td.sel { outline: 2px solid #2563eb; outline-offset: -2px; background: color-mix(in srgb, #2563eb 10%, var(--wd-win)); }
+  .sheet .ced { position: absolute; z-index: 5; border: 2px solid #2563eb; padding: 0 3px; font: 13px var(--aio-sans); outline: none; background: var(--wd-win); color: var(--wd-fg); user-select: text; }
 
   /* ---------- 브라우저 ---------- */
-  .brw { display: flex; flex-direction: column; height: 100%; background: #fff; }
-  .brw .bar { display: flex; gap: 6px; padding: 6px 8px; background: #0f172a; align-items: center; }
-  .brw .bar button { border: 0; border-radius: 6px; background: #334155; color: #e2e8f0; padding: 6px 10px; cursor: pointer; font-size: 13px; }
-  .brw .bar button:hover { background: #475569; }
-  .brw .bar input { flex: 1; min-width: 0; background: #1e293b; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; padding: 6px 10px; font-size: 13px; outline: none; user-select: text; }
-  .brw .bar input:focus { border-color: #60a5fa; }
-  .brw .bm { display: flex; gap: 6px; padding: 5px 8px; background: #1e293b; flex-wrap: wrap; }
-  .brw .bm button { border: 0; border-radius: 12px; background: #334155; color: #cbd5e1; padding: 3px 10px; font-size: 12px; cursor: pointer; }
-  .brw .note { font-size: 11.5px; color: #94a3b8; padding: 4px 10px; background: #0f172a; }
+  .brw { display: flex; flex-direction: column; height: 100%; background: var(--wd-win); }
+  .brw .bar { display: flex; gap: 6px; padding: 6px 8px; background: var(--wd-bar); border-bottom: 1px solid var(--wd-line); align-items: center; }
+  .brw .bar button { border: 0; border-radius: 6px; background: var(--wd-hover); color: var(--wd-fg); padding: 6px 10px; cursor: pointer; font-size: 13px; }
+  .brw .bar button:hover { background: var(--wd-sel); }
+  .brw .bar input { flex: 1; min-width: 0; background: var(--wd-win); border: 1px solid var(--wd-line); border-radius: 6px; color: var(--wd-fg); padding: 6px 10px; font-size: 13px; outline: none; user-select: text; }
+  .brw .bar input:focus { border-color: var(--wd-acc); }
+  .brw .bm { display: flex; gap: 6px; padding: 5px 8px; background: var(--wd-win); flex-wrap: wrap; }
+  .brw .bm button { border: 0; border-radius: 12px; background: var(--wd-hover); color: var(--wd-sub); padding: 3px 10px; font-size: 12px; cursor: pointer; }
+  .brw .note { font-size: 11.5px; color: var(--wd-mute); padding: 4px 10px; background: var(--wd-bar); }
   .brw iframe { flex: 1; border: 0; width: 100%; background: #fff; }
-  .brw .home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #f8fafc; color: #475569; font-size: 14px; padding: 20px; text-align: center; }
+  .brw .home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--wd-win); color: var(--wd-sub); font-size: 14px; padding: 20px; text-align: center; }
 
   /* ---------- 총괄: AI 비서와 툴이 이어진 모습 (지휘도). 색은 [화면] 밝기를 따름 ---------- */
   .cond, .aiset, .rpt { --c-bg: var(--home-bg); --c-card: var(--wd-win); --c-line: var(--wd-line); --c-line2: var(--wd-line-a); --c-fg: var(--wd-fg); --c-sub: var(--wd-sub); --c-mute: var(--wd-mute);
@@ -633,24 +633,25 @@
 
   /* 로그인 (ECU ALM 계정 하나로 웹 데스크톱 · ECU ALM · AllInOneDesign · AllInOneCode 모두) */
   #lock { position: absolute; inset: 0; z-index: 200000; display: flex; align-items: center; justify-content: center;
-          background: rgba(2,6,23,.72); backdrop-filter: blur(6px); }
+          background: color-mix(in srgb, var(--home-bg) 72%, transparent); backdrop-filter: blur(6px); }
   #lock[hidden] { display: none; }
-  #lock .card { width: min(380px, 92vw); padding: 24px 24px 18px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
-                border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); animation: wd-pop-c .16s cubic-bezier(.2,.8,.2,1); }
+  #lock .card { width: min(380px, 92vw); padding: 24px 24px 18px; background: var(--wd-menu); color: var(--wd-fg); border: 1px solid var(--wd-line);
+                border-radius: 14px; box-shadow: var(--wd-sh-a); animation: wd-pop-c .16s cubic-bezier(.2,.8,.2,1); }
   #lock h2 { font-size: 18px; margin: 0 0 4px; }
-  #lock .sub { color: #94a3b8; font-size: 12.5px; line-height: 1.6; margin: 0 0 16px; }
-  #lock label { display: block; font-size: 12px; color: #94a3b8; margin: 10px 0 4px; }
-  #lock input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #334155; border-radius: 8px;
-                background: #0f172a; color: #e2e8f0; font: inherit; font-size: 14px; outline: none; }
-  #lock input:focus { border-color: #60a5fa; }
+  #lock .sub { color: var(--wd-sub); font-size: 12.5px; line-height: 1.6; margin: 0 0 16px; }
+  #lock label { display: block; font-size: 12px; color: var(--wd-sub); margin: 10px 0 4px; }
+  #lock input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--wd-line-a); border-radius: 8px;
+                background: var(--wd-con); color: var(--wd-fg); font: inherit; font-size: 14px; outline: none; }
+  #lock input:focus { border-color: var(--wd-acc); }
   #lock .row { display: flex; gap: 8px; margin-top: 18px; }
-  #lock button { flex: 1; height: 38px; border: 0; border-radius: 8px; background: #334155; color: #e2e8f0; font: inherit; font-size: 13.5px; cursor: pointer; }
+  #lock button { flex: 1; height: 38px; border: 0; border-radius: 8px; background: var(--wd-hover); color: var(--wd-fg); font: inherit; font-size: 13.5px; cursor: pointer; }
   #lock button.main { background: #2563eb; color: #fff; font-weight: 600; }
-  #lock button:hover { filter: brightness(1.12); }
+  #lock button:hover { background: var(--wd-sel); }
+  #lock button.main:hover { background: #1d4ed8; }
   #lock button:disabled { opacity: .6; cursor: default; }
-  #lock .err { min-height: 18px; margin-top: 10px; color: #fca5a5; font-size: 12.5px; }
-  #lock .note { margin-top: 8px; color: #64748b; font-size: 11.5px; line-height: 1.6; }
-  #lock pre { max-height: 160px; overflow: auto; margin: 10px 0 0; padding: 8px; background: #0f172a; border-radius: 8px; color: #94a3b8; font-size: 11px; white-space: pre-wrap; }
+  #lock .err { min-height: 18px; margin-top: 10px; color: var(--wd-danger); font-size: 12.5px; }
+  #lock .note { margin-top: 8px; color: var(--wd-mute); font-size: 11.5px; line-height: 1.6; }
+  #lock pre { max-height: 160px; overflow: auto; margin: 10px 0 0; padding: 8px; background: var(--wd-con); border-radius: 8px; color: var(--wd-sub); font-size: 11px; white-space: pre-wrap; }
   #me { height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; cursor: pointer;
         white-space: nowrap; display: flex; align-items: center; gap: 6px; max-width: 200px; }
   #me[hidden] { display: none; }
@@ -743,22 +744,25 @@
   }
 
   /* ---------- 창 · 작업 표시줄 · 메뉴가 [화면] 밝기를 따름 (첫 화면과 같은 밝기) ----------
-     창 안의 기본 앱(계산기 · 메모장 …)은 지금처럼 어두운 바탕. 툴 창(ECU ALM · AllInOneDesign · AllInOneCode)은 툴이 같은 밝기로 그림 */
+     창 안의 기본 앱(계산기 · 메모장 · 엑셀 · 터미널 · 브라우저)도 같은 색을 쓰고, 툴 창은 툴이 같은 밝기로 그림 (shared/aio-theme.js) */
   :root {
     --wd-win: #ffffff; --wd-bar: #f3f4f5; --wd-bar-a: #ffffff; --wd-line: #dcdfe2; --wd-line-a: #b9c0c8;
     --wd-fg: #2b3036; --wd-sub: #4f565e; --wd-mute: #646a71; --wd-hover: #e8eaed; --wd-sel: #e3e8ef; --wd-acc: #3b6fb6;
+    --wd-con: #fafbfc; --wd-con-fg: #0b6b45;
     --wd-tb: rgba(255,255,255,.95); --wd-menu: #ffffff; --wd-danger: #b3261e; --wd-scrim: rgba(32,33,36,.28);
     --wd-sh: 0 2px 10px rgba(32,33,36,.12); --wd-sh-a: 0 12px 32px rgba(32,33,36,.20), 0 2px 6px rgba(32,33,36,.10); --wd-pop: 0 10px 28px rgba(32,33,36,.18);
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
     --wd-win: #23262b; --wd-bar: #1c1f23; --wd-bar-a: #26292e; --wd-line: #363a40; --wd-line-a: #555b63;
     --wd-fg: #e4e6e9; --wd-sub: #c4c8cd; --wd-mute: #a3a9af; --wd-hover: #30343a; --wd-sel: #2f3a49; --wd-acc: #7aa7e0;
+    --wd-con: #0f1114; --wd-con-fg: #a7f3d0;
     --wd-tb: rgba(23,25,29,.95); --wd-menu: #26292e; --wd-danger: #f28b82; --wd-scrim: rgba(0,0,0,.45);
     --wd-sh: 0 2px 10px rgba(0,0,0,.35); --wd-sh-a: 0 14px 36px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.35); --wd-pop: 0 10px 28px rgba(0,0,0,.5);
   } }
   :root[data-theme="dark"] {
     --wd-win: #23262b; --wd-bar: #1c1f23; --wd-bar-a: #26292e; --wd-line: #363a40; --wd-line-a: #555b63;
     --wd-fg: #e4e6e9; --wd-sub: #c4c8cd; --wd-mute: #a3a9af; --wd-hover: #30343a; --wd-sel: #2f3a49; --wd-acc: #7aa7e0;
+    --wd-con: #0f1114; --wd-con-fg: #a7f3d0;
     --wd-tb: rgba(23,25,29,.95); --wd-menu: #26292e; --wd-danger: #f28b82; --wd-scrim: rgba(0,0,0,.45);
     --wd-sh: 0 2px 10px rgba(0,0,0,.35); --wd-sh-a: 0 14px 36px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.35); --wd-pop: 0 10px 28px rgba(0,0,0,.5);
   }
@@ -785,7 +789,7 @@
   #home .aioff button { height: 30px; padding: 0 12px; border: 1px solid var(--home-line); border-radius: 8px; background: var(--home-box); color: var(--home-fg); font: inherit; font-size: 12.5px; cursor: pointer; }
   .win { background: var(--wd-win); border-color: var(--wd-line); box-shadow: var(--wd-sh); }
   .win.active { border-color: var(--wd-line-a); box-shadow: var(--wd-sh-a); }
-  .win > .body { background: #1e293b; color: #e2e8f0; }
+  .win > .body { background: var(--wd-win); color: var(--wd-fg); }
   .titlebar { height: 40px; gap: 8px; padding: 0 6px 0 10px; background: var(--wd-bar); border-bottom: 1px solid var(--wd-line); }
   .win.active .titlebar { background: var(--wd-bar-a); }
   .titlebar .t { color: var(--wd-mute); font-weight: 500; }
@@ -922,27 +926,27 @@
   #switcher { position: fixed; inset: 0; display: none; z-index: 100002; }
   #switcher.open { display: block; animation: wd-fade .1s ease-out; }
   #switcher .sw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 94vw; box-sizing: border-box;
-                  padding: 20px 22px 14px; border-radius: 16px; background: rgba(38,42,48,.95); box-shadow: 0 20px 48px rgba(0,0,0,.35); }
+                  padding: 20px 22px 14px; border-radius: 16px; background: var(--wd-menu); border: 1px solid var(--wd-line); box-shadow: var(--wd-sh-a); }
   #switcher .row { display: flex; gap: 18px; overflow-x: auto; padding: 6px; }
   #switcher .card { position: relative; width: 200px; flex-shrink: 0; }
-  #switcher .go { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; color: #e8eaed; font: inherit; cursor: pointer; }
+  #switcher .go { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--wd-fg); font: inherit; cursor: pointer; }
   #switcher .th { height: 128px; border-radius: 8px; background: var(--wd-win); border: 1px solid var(--wd-line); overflow: hidden; display: flex; flex-direction: column; }
   #switcher .th .s { height: 3px; background: var(--c); }
   #switcher .th .h { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--wd-line); color: var(--wd-mute); font-size: 11px; }
   #switcher .th .h .chip { margin-left: auto; color: #fff; background: var(--c); border-radius: 3px; padding: 1px 5px; font-weight: 600; font-size: 10px; }
   #switcher .th .b { flex: 1; background: var(--wd-bar); }
-  #switcher .card.sel .th { outline: 3px solid #7aa7e0; outline-offset: 3px; }
+  #switcher .card.sel .th { outline: 3px solid var(--wd-acc); outline-offset: 3px; }
   #switcher .lbl { font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #switcher .card.sel .lbl { font-weight: 600; }
-  #switcher .lbl small { display: block; color: #b4b9bf; font-size: 11.5px; font-weight: 400; }
-  #switcher .hint { margin-top: 10px; color: #b4b9bf; font-size: 12px; text-align: center; }
+  #switcher .lbl small { display: block; color: var(--wd-mute); font-size: 11.5px; font-weight: 400; }
+  #switcher .hint { margin-top: 10px; color: var(--wd-mute); font-size: 12px; text-align: center; }
   #switcher .x { display: none; }
   #switcher .top { display: none; }
   /* 좁은 화면: 세로 카드 목록, 카드마다 ✕, 옆으로 밀면 닫기 */
-  #switcher.list .sw { left: 0; top: 0; right: 0; bottom: 64px; transform: none; max-width: none; border-radius: 0; overflow: auto; padding: 16px 20px; background: #2b3036; }
-  #switcher.list .top { display: flex; align-items: center; gap: 8px; color: #f1f3f4; font-size: 17px; font-weight: 600; margin-bottom: 10px; }
+  #switcher.list .sw { left: 0; top: 0; right: 0; bottom: 64px; transform: none; max-width: none; border-radius: 0; overflow: auto; padding: 16px 20px; background: var(--wd-bar); border: 0; }
+  #switcher.list .top { display: flex; align-items: center; gap: 8px; color: var(--wd-fg); font-size: 17px; font-weight: 600; margin-bottom: 10px; }
   #switcher.list .top span { flex: 1; }
-  #switcher.list .top button { height: 36px; padding: 0 14px; border: 1px solid #5f6670; border-radius: 18px; background: transparent; color: #e4e6e9; font: inherit; font-size: 13px; cursor: pointer; }
+  #switcher.list .top button { height: 36px; padding: 0 14px; border: 1px solid var(--wd-line-a); border-radius: 18px; background: transparent; color: var(--wd-fg); font: inherit; font-size: 13px; cursor: pointer; }
   #switcher.list .row { flex-direction: column; gap: 14px; overflow: visible; padding: 0; }
   #switcher.list .card { width: 100%; touch-action: pan-y; transition: transform .15s, opacity .15s; }
   #switcher.list .th { height: 150px; border-radius: 14px; }
@@ -1956,8 +1960,9 @@ function mountAlm(root, opts) {
    - 로그인: hello {user} 로 처음 알리고, 바뀌면 준비된 모든 툴 창에 wd.auth {user} (user: {username, name, role, role_label} 또는 null)
        ECU ALM 창 → alm.auth                   → 데스크톱이 ECU ALM 에 직접 다시 물어봄 (그 창에서 로그인 · 로그아웃했을 때)
    - 화면 밝기: 작업 표시줄의 [화면] 단추 (밝게 · 어둡게 · 시스템 따라, localStorage webdesktop.theme)
-       hello {theme} 로 처음 알리고, 바꾸면 준비된 모든 툴 창에 wd.theme {theme}. 툴은 <html data-theme> 를 정하고,
-       "system" 이면 지워서 컴퓨터 설정을 따름
+       모든 툴의 기준. 툴은 shared/aio-theme.js 의 사본으로 이 값을 따름:
+       처음 그릴 때는 쿠키 aio_theme(포트가 달라도 같은 localhost 면 읽힘), 창에는 hello {theme}, 바꾸면 모든 툴 창에 wd.theme {theme}
+       툴 안의 밝기 단추 → wd.theme.set {theme} → 여기서 바꿔 모든 창이 함께 바뀜
    - AI 비서 → 툴 창: wd.ask {rid, op, args, approved} → 그 툴의 답 wd.answer {rid, ok, result | error} (Bridge.ask)
        op 는 툴마다 다름 (AllInOneDesign src/app/wdask.js · AllInOneCode web/desk.js · DiagStudio web/diagops.js · 안전 분석 web/template.html 의 OPS).
        ready 에 ask: 1 을 실어 보낸 버전만 답함. approved 는 이 데스크톱에서 사용자가 승인했을 때만 true
@@ -1967,6 +1972,7 @@ function mountAlm(root, opts) {
    - SW DFMEA 창: hello 에 dfmea.ready 로 답하고, dfmea.goto {project, id, sub} · dfmea.refresh {project} 를 들음
    - UT/IT Studio 창(TestAutoStudio 는 tas.ready · tas.pushed): hello 에 utit.ready 로 답함 · utit.pushed (시험 결과를 보낸 뒤 ECU ALM 새로 고침). 받기 · 보내기는 그 서버가 브라우저의 ECU ALM 로그인으로 직접 함
      AI 비서가 시험을 돌리거나 보낸 뒤: utit.refresh {root, items: [{level, ref}]} (그 폴더를 보고 있으면 다시 읽음) · utit.goto {…, goto: {level, ref}} (그 함수를 열어 보여 줌)
+   - GitStudio · 음성 기록 · 회의 창: 밝기만 주고받음 (ready 로 답하지 않음)
    - MISRA C 검사 창: hello 에 misra.ready 로 답하고 밝기(wd.theme)를 따름
    - EOL 스튜디오 창: hello 에 eol.ready 로 답하고 밝기(wd.theme)를 따름 · eol.open-alm {id} (ECU ALM 에서 그 항목). 패널 배치와 도킹은 그 화면이 스스로 함
    ========================================================= */
@@ -1991,7 +1997,7 @@ function bridgeTarget(tool, t) {
   if (out.project && !BRIDGE_ID.test(out.project)) return null;
   return out.id || out.ref || out.mpn || out.nets ? out : null;
 }
-// 밝기. 첫 화면 바탕과 툴 창(그 바탕 포함)이 따라감. 창 테두리 · 작업 표시줄 · 기본 앱은 그대로 어두움
+// 밝기. 첫 화면 · 창 · 작업 표시줄 · 기본 앱과 모든 툴 창이 따라감
 const Theme = {
   KEY: "webdesktop.theme",
   ORDER: ["system", "light", "dark"],
@@ -2012,11 +2018,13 @@ const Theme = {
   apply() {
     const t = this.get(), root = document.documentElement;
     if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    // 툴이 첫 화면부터 맞는 밝기로 그리도록 (포트가 다른 툴과 새 탭으로 연 툴도 읽음)
+    try { document.cookie = `aio_theme=${t}; Path=/; Max-Age=31536000; SameSite=Lax`; } catch {}
     const b = document.getElementById("theme");
     if (b) {
       b.innerHTML = this.ICON[t];
       b.setAttribute("aria-label", "화면: " + this.LABEL[t]);
-      b.title = "첫 화면과 ECU ALM · AllInOneDesign · AllInOneCode 창의 밝기 (누를 때마다 시스템 따라 → 밝게 → 어둡게)";
+      b.title = `화면: ${this.LABEL[t]}. 웹 데스크톱과 모든 툴의 밝기 (누를 때마다 시스템 따라 → 밝게 → 어둡게)`;
     }
   },
 };
@@ -2052,9 +2060,9 @@ const Bridge = {
   auth(user) {
     this.frames.forEach(st => { if (st.ready) this.post(st, { type: "wd.auth", user }); });
   },
-  // 밝기를 바꾸면 이미 준비된 창에 바로 알림 (아직 안 뜬 창은 hello 에 담겨 감)
+  // 밝기를 바꾸면 모든 창에 바로 알림 (ready 로 답하지 않는 툴도 있음. 아직 안 뜬 창은 hello 에 담겨 감)
   theme(theme) {
-    this.frames.forEach(st => { if (st.ready) this.post(st, { type: "wd.theme", theme }); });
+    this.frames.forEach(st => this.post(st, { type: "wd.theme", theme }));
     this.diagFrames.forEach(f => f.isConnected ? this.diagTheme(f) : this.diagFrames.delete(f));
   },
   // 예전 DiagStudio는 hello 에 답하지 않아(ready 가 없어) 밝기를 따로 알려 줌
@@ -2132,6 +2140,7 @@ const Bridge = {
   },
   handle(st, d) {
     const id = v => typeof v === "string" && BRIDGE_ID.test(v);
+    if (d.type === "wd.theme.set") return Theme.set(d.theme);      // 툴 안의 밝기 단추: 모든 창이 함께 바뀜
     // 창 안의 화면이 알려 준 제목과 단계 색: ECU ALM(과 그 창들) alm.title, AllInOneDesign aod.title, AllInOneCode aic.title
     const titleType = { alm: "alm.title", almwin: "alm.title", aod: "aod.title", aic: "aic.title" }[st.kind];
     if (titleType && d.type === titleType) {
@@ -2598,6 +2607,7 @@ function mountVoice(root, opts = {}) {
   const st = root.querySelector(".st"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const show = url => {
     root.innerHTML = `<iframe src="${url}" allow="microphone; clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>`;
+    Bridge.attach(opts.pid, "voice", root.querySelector("iframe"), location.origin);
   };
   (async () => {
     let s = null;
@@ -2616,7 +2626,7 @@ function mountVoice(root, opts = {}) {
       show(r.url);
     } catch { st.textContent = "런처에 연결할 수 없음"; }
   };
-  return () => { alive = false; };
+  return () => { alive = false; Bridge.detach(opts.pid); };
 }
 
 // 회의: 런처가 회의 서버(Node)를 켜고, 켜지면 창 안에 (카메라 · 마이크 · 화면 공유 허용). 처음 한 번은 라이브러리 받기
@@ -2633,7 +2643,7 @@ function mountMeet(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
@@ -2644,6 +2654,7 @@ function mountMeet(root, opts = {}) {
         <iframe src="${url}" allow="camera; microphone; display-capture; autoplay; fullscreen; clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="회의를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
       </div>`;
+    Bridge.attach(opts.pid, "meet", root.querySelector("iframe"), new URL(url).origin);
   };
   const poll = async () => {
     let s = null;
@@ -2676,7 +2687,7 @@ function mountMeet(root, opts = {}) {
   };
   if (!IS_LOCAL) st.textContent = "회의는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
-  return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
 // SW DFMEA 워크벤치: 런처가 켠 서버(기본 8790)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 사용자를 알아봄
@@ -2695,7 +2706,7 @@ function mountTas(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
@@ -2759,7 +2770,7 @@ function mountUtit(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
@@ -2822,7 +2833,7 @@ function mountDfmea(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
@@ -2886,7 +2897,7 @@ function mountGitStudio(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
@@ -2897,6 +2908,7 @@ function mountGitStudio(root, opts = {}) {
         <iframe src="${url}" allow="clipboard-write" style="width:100%;height:100%;border:0;background:var(--aio-bg)"></iframe>
         <a href="${url}" target="_blank" rel="noopener" class="almtab" title="GitStudio 를 크롬 새 탭에서 열기 (다른 모니터 · 큰 화면)">↗ 새 탭</a>
       </div>`;
+    Bridge.attach(opts.pid, "gitstudio", root.querySelector("iframe"), new URL(url).origin);
   };
   const fail = (s) => {
     st.textContent = "GitStudio 서버를 켜지 못했습니다";
@@ -2932,7 +2944,7 @@ function mountGitStudio(root, opts = {}) {
   };
   if (!IS_LOCAL) st.textContent = "GitStudio 는 내 PC에서 start_web_desktop 으로 웹 데스크톱을 열었을 때 쓸 수 있습니다.";
   else poll();
-  return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); Bridge.detach(opts.pid); };
 }
 
 // MISRA C 검사: 런처가 켠 서버(기본 8795)의 화면을 창 안에. 밝기와 로그인한 사람(편차를 처리한 사람 칸)은 Bridge 의 hello 로 알림
@@ -2949,7 +2961,7 @@ function mountMisra(root, opts = {}) {
         <button class="go save" type="button">저장하고 켜기</button>
       </div>
       <button class="go retry" type="button" hidden>다시 켜기</button>
-      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:#94a3b8;background:#0f172a;border-radius:8px;padding:8px"></pre>
+      <pre class="log" hidden style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11.5px;color:var(--wd-sub);background:var(--wd-con);border:1px solid var(--wd-line);border-radius:8px;padding:8px"></pre>
     </div>`;
   const st = root.querySelector(".st"), msg = root.querySelector(".msg"), cfg = root.querySelector(".cfg"), dir = root.querySelector(".dir");
   const retry = root.querySelector(".retry"), log = root.querySelector(".log");
