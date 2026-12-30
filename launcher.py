@@ -1190,7 +1190,8 @@ def tas_libs_ok(py: Path | str, cwd: Path) -> bool:
 def tas_install(app: Path, py: Path, log) -> bool:
     """requirements.txt 설치. 회사망이면 ECU ALM 과 같은 순서로 한 번씩 더: pypi 만 인증서 확인 없이(ECUALM_PIP_STRICT=1 이면 안 함) → 이 PC 의 프록시."""
     cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(app / "requirements.txt")]
-    env, tried = {**os.environ, "PYTHONIOENCODING": "utf-8"}, set()
+    # PYTHONUTF8: pip 25.0 전에는 requirements.txt 를 PC 의 기본 인코딩(한글 Windows 는 cp949)으로 읽어, UTF-8 한글이 있으면 설치 전에 멈춤
+    env, tried = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}, set()
     while True:
         log.write(f"[launcher] 라이브러리 설치: {' '.join(cmd[2:])}\n"); log.flush()
         if subprocess.run(cmd, cwd=app, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW).returncode == 0:
@@ -1208,7 +1209,8 @@ def tas_install(app: Path, py: Path, log) -> bool:
             env["HTTPS_PROXY"] = env["HTTP_PROXY"] = system_proxy()
             log.write(f"[launcher] pypi.org 에 바로 닿지 않아 이 PC 의 프록시 설정으로 다시 시도합니다: {env['HTTPS_PROXY']}\n"); log.flush()
             continue
-        log.write(f"[launcher] 설치하지 못했습니다. {app} 폴더에서 `pip install -r requirements.txt` 를 직접 해 두면 그 Python 을 씁니다.\n")
+        log.write(f"[launcher] 설치하지 못했습니다. 명령 프롬프트에서 아래 한 줄로 직접 설치한 뒤 다시 켜세요 (다른 Python 에 설치하면 쓰지 못합니다).\n"
+                  f'"{py}" -X utf8 -m pip install -r "{app / "requirements.txt"}"\n')
         return False
 
 
@@ -1927,7 +1929,7 @@ def install_alm_libs(alm_dir: Path, py: Path, log) -> bool:
         cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(req)]
     else:  # 아주 오래된 ALM
         cmd = [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-e", str(alm_dir)]
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     tried = set()
     while True:
         log.write(f"[launcher] 라이브러리 설치: {' '.join(cmd[2:])}\n"); log.flush()
