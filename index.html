@@ -1920,6 +1920,7 @@ function mountAlm(root, opts) {
        ECU ALM → alm.design {project, blocks} → AllInOne 에서 불러오기 (aod.pull)
        ECU ALM → alm.show-in-design {alm_id}   → AllInOne 에서 그 블록 선택 (aod.select)
        ECU ALM → alm.show-datasheet {mpn}      → AllInOne 데이터시트 탭에서 그 부품 열기 (aod.datasheet)
+       ECU ALM → alm.app {app}                 → 그 도구의 창을 엶 (전개 지휘의 할 일 "도구 인계". 정해진 도구만, 데이터 없음)
        AllInOne → aod.open-alm {id}            → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOne → aod.pushed {project}         → ECU ALM 화면 새로고침 (alm.refresh),
                                                  열려 있는 AllInOneCode 에 HSI 변경 확인 (aic.check {project})
@@ -1955,6 +1956,8 @@ function mountAlm(root, opts) {
    - EOL 스튜디오 창: hello 에 eol.ready 로 답하고 밝기(wd.theme)를 따름 · eol.open-alm {id} (ECU ALM 에서 그 항목). 패널 배치와 도킹은 그 화면이 스스로 함
    ========================================================= */
 const BRIDGE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+// ECU ALM 이 alm.app 으로 열 수 있는 창: ECU ALM 과 주고받는 도구뿐 (ecualm/helpers.py 의 TOOLS)
+const ALM_APPS = new Set(["aod", "diag", "aic", "utit", "tas", "misra", "safety", "dfmea", "eol", "gitstudio", "meet", "voice"]);
 // ECU ALM 창이 데스크톱 창으로 열어 달라고 할 수 있는 경로: 자기 화면("/" 또는 "/guide")에 짧은 질의와 # 뒤 표시만
 const BRIDGE_PATH = /^\/(guide)?(\?[A-Za-z0-9_=&%.+-]{0,200})?(#[A-Za-z0-9_=&%.,:+-]{0,300})?$/;
 const BRIDGE_COLOR = /^#[0-9a-fA-F]{6}$/;                          // alm/aod/aic.title 의 색: #RRGGBB 만
@@ -2185,6 +2188,11 @@ const Bridge = {
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
       if (d.type === "alm.dfmea" && id(d.project) && id(d.id)) return this.send("dfmea", { type: "dfmea.goto", project: d.project, id: d.id, sub: "chain" });
+      // ECU ALM 전개 지휘의 할 일 "도구 인계": 그 도구의 창을 엶 (이미 열려 있으면 앞으로). 정해진 도구만, 보내는 데이터는 없음
+      if (d.type === "alm.app" && ALM_APPS.has(d.app)) {
+        const w = [...WM.wins.values()].find(x => x.app === d.app);
+        return w ? WM.focus(w.pid) : WM.open(d.app);
+      }
       if (d.type === "alm.goto" && (d.tool === "aod" || d.tool === "aic")) {
         const target = bridgeTarget(d.tool, d.target);
         if (target) return this.send(d.tool, { type: d.tool + ".goto", target });

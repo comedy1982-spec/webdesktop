@@ -322,7 +322,7 @@ python make_package.py --wheels ../Alm/ecualm-wheels-win64.zip   # 인터넷이 
 | AllInOneDesign 블록 | **ECU-ALM … ↗** | ECU ALM 창에서 그 항목을 엽니다. |
 | AllInOneDesign | **ECU-ALM에 보내기** | 설계 결과가 ECU ALM에 반영되고(변경 요청 생성), 열려 있는 ECU ALM 창이 새로고침됩니다. |
 
-메시지 형식은 `{wd: 1, type, ...}`입니다. ECU ALM → `alm.ready`, `alm.design {project, blocks}`, `alm.show-in-design {alm_id}`, `alm.show-datasheet {mpn}` / AllInOne → `aod.ready`, `aod.open-alm {id}`, `aod.pushed {rev, unchanged, project}`. 웹 데스크톱은 창이 뜰 때 `hello`를 보내고, `aod.pull`, `aod.select`, `aod.datasheet`, `alm.open`, `alm.refresh`로 넘겨줍니다.
+메시지 형식은 `{wd: 1, type, ...}`입니다. ECU ALM → `alm.ready`, `alm.design {project, blocks}`, `alm.show-in-design {alm_id}`, `alm.show-datasheet {mpn}`, `alm.app {app}` (ECU ALM 전개 지휘의 할 일 "도구 인계"가 그 도구의 창을 엶. ECU ALM 과 주고받는 도구 12개만 열리고, 이미 열려 있으면 앞으로 옴. 데이터는 가지 않음) / AllInOne → `aod.ready`, `aod.open-alm {id}`, `aod.pushed {rev, unchanged, project}`. 웹 데스크톱은 창이 뜰 때 `hello`를 보내고, `aod.pull`, `aod.select`, `aod.datasheet`, `alm.open`, `alm.refresh`로 넘겨줍니다.
 
 ## ECU ALM ↔ AllInOneCode
 

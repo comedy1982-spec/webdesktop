@@ -16,22 +16,23 @@ NODE = shutil.which("node")
 HARNESS = r"""
 const src = require('fs').readFileSync(process.argv[1], 'utf8');
 const a = src.indexOf('const BRIDGE_ID'), b = src.indexOf('addEventListener("message"', a);
-const sent = [];
-const WM = { wins: new Map([[1, { pid: 1, app: 'aod' }], [2, { pid: 2, app: 'aic' }], [3, { pid: 3, app: 'alm' }], [4, { pid: 4, app: 'dfmea' }]]), focus() {}, open() { return 9; } };
+const sent = [], wm = [];
+const WM = { wins: new Map([[1, { pid: 1, app: 'aod' }], [2, { pid: 2, app: 'aic' }], [3, { pid: 3, app: 'alm' }], [4, { pid: 4, app: 'dfmea' }]]),
+             focus(pid) { wm.push(['focus', pid]); }, open(app) { wm.push(['open', app]); return 9; } };
 const code = src.slice(a, b) + `
 for (const [pid, kind] of [[1, 'aod'], [2, 'aic'], [3, 'alm'], [4, 'dfmea']]) Bridge.frames.set(pid, { pid, kind, frame: { contentWindow: { postMessage: m => sent.push([kind, m]) } }, origin: 'x', ready: true });
 const alm = Bridge.frames.get(3);
 for (const m of JSON.parse(process.argv[2])) Bridge.handle(alm, m);
 `;
 new Function('WM', 'sent', code)(WM, sent);
-process.stdout.write(JSON.stringify(sent));
+process.stdout.write(JSON.stringify(process.argv[3] === 'wm' ? wm : sent));
 """
 
 
 @unittest.skipUnless(NODE, "node 가 없음")
 class BridgeGotoTest(unittest.TestCase):
-    def run_bridge(self, msgs):
-        out = subprocess.run([NODE, "-e", HARNESS, str(HERE / "index.html"), json.dumps(msgs)], capture_output=True, text=True, timeout=30)
+    def run_bridge(self, msgs, what="sent"):
+        out = subprocess.run([NODE, "-e", HARNESS, str(HERE / "index.html"), json.dumps(msgs), what], capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         return json.loads(out.stdout)
 
@@ -64,6 +65,17 @@ class BridgeGotoTest(unittest.TestCase):
                                 {"wd": 1, "type": "alm.dfmea", "project": "../x", "id": "DFMEA-OPU-017"}, {"wd": 1, "type": "alm.dfmea", "project": "DADU", "id": "<b>"}])
         self.assertEqual(sent, [["dfmea", {"wd": 1, "type": "dfmea.goto", "project": "DADU", "id": "DFMEA-OPU-017", "sub": "chain"}]])
 
+    def test_a_hand_off_of_the_roll_out_opens_the_tool_window(self):
+        """ECU ALM 전개 지휘의 '도구 인계': 정해진 도구의 창만 열고(열려 있으면 앞으로), 그 밖의 앱이나 데이터는 받지 않음."""
+        sent = self.run_bridge([{"wd": 1, "type": "alm.app", "app": "diag", "url": "http://x", "project": "DADU"}, {"wd": 1, "type": "alm.app", "app": "aod"},
+                                {"wd": 1, "type": "alm.app", "app": "terminal"}, {"wd": 1, "type": "alm.app", "app": "aiset"}, {"wd": 1, "type": "alm.app", "app": "alm"},
+                                {"wd": 1, "type": "alm.app", "app": ["diag"]}, {"wd": 1, "type": "alm.app"}, {"wd": 1, "type": "alm.app", "app": "__proto__"}], "wm")
+        self.assertEqual(sent, [["open", "diag"], ["focus", 1]])
+        src = (HERE / "index.html").read_text(encoding="utf-8")
+        apps = src[src.index("const ALM_APPS"):].split("]", 1)[0]
+        for app in ("aod", "diag", "aic", "utit", "tas", "misra", "safety", "dfmea"):      # ECU ALM 의 할 일 목록이 여는 도구는 모두 앱으로 있음
+            self.assertIn(f'"{app}"', apps)
+            self.assertRegex(src, rf"\n  {app}: \{{")
 
 if __name__ == "__main__":
     unittest.main()
