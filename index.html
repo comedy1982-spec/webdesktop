@@ -367,6 +367,20 @@
   .cond .cold .it { border: 1px solid var(--c-line); background: var(--c-card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; line-height: 1.55; word-break: break-word; } .cond .cold .it code { font: 600 11.5px var(--aio-mono); color: var(--c-acc); margin-right: 6px; }
   .cond .cold .it small { display: block; color: var(--c-mute); font-size: 12px; } .cond .cold pre { margin: 6px 0; padding: 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--home-tile); font: 12px/1.5 var(--aio-mono); white-space: pre-wrap; }
 
+  /* ASPICE 전체 흐름 (걸음마다 툴이 ECU ALM 과 주고받는 것) */
+  .cond .cflow .oh .fg { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--c-sub); } .cond .cflow .fg input { margin: 0; }
+  .cond .cflow .fl { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: start; }
+  .cond .cflow .fc { border: 1px solid var(--c-line); background: var(--c-card); border-radius: 10px; padding: 10px 12px; line-height: 1.5; word-break: break-word; min-width: 0; }
+  .cond .cflow .fh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; } .cond .cflow .fh code { font: 600 11.5px var(--aio-mono); color: var(--c-acc); } .cond .cflow .fh b { font-size: 14.5px; } .cond .cflow .fh span { color: var(--c-sub); font-size: 12.5px; }
+  .cond .cflow small { display: block; color: var(--c-mute); font-size: 12px; }
+  .cond .cflow .fy { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .cond .cflow .fy span { padding: 0 8px; border-radius: 9px; background: var(--home-tile); font-size: 11.5px; line-height: 18px; font-variant-numeric: tabular-nums; } .cond .cflow .fy .done { background: var(--c-ok-bg); color: var(--c-ok); } .cond .cflow .fy .recheck, .cond .cflow .fy .wait { background: var(--c-warn-bg); color: var(--c-warn); }
+  .cond .cflow .fi { margin: 6px 0 2px; font-size: 12.5px; color: var(--c-sub); } .cond .cflow .fn { padding-top: 6px; border-top: 1px solid var(--c-line); margin-top: 6px; color: var(--c-mute); font-size: 12.5px; }
+  .cond .cflow .fs { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; vertical-align: 1px; background: var(--c-ok-bg); color: var(--c-ok); } .cond .cflow .fi .fs { margin-left: 0; }
+  .cond .cflow .fs.part { background: var(--c-warn-bg); color: var(--c-warn); } .cond .cflow .fs.none { background: var(--c-err-bg); color: var(--c-err); }
+  .cond .cflow .ft { display: flex; gap: 10px; align-items: flex-start; padding-top: 7px; margin-top: 7px; border-top: 1px solid var(--c-line); } .cond .cflow .ft.none { opacity: .92; }
+  .cond .cflow .fa { flex: 0 0 126px; white-space: normal; overflow-wrap: anywhere; text-align: left; font-size: 12.5px; font-weight: 600; padding: 4px 8px; } .cond .cflow b.fa { padding: 4px 0; }
+  .cond .cflow .fw { flex: 1; min-width: 0; font-size: 12.5px; } .cond .cflow .fw i { font-style: normal; color: var(--c-mute); margin-right: 4px; }
+
   /* ---------- AI 연결 (비서와 툴이 쓸 LLM 설정) ---------- */
   .aiset { height: 100%; overflow: auto; background: var(--c-bg); color: var(--c-fg); font-size: 13.5px; line-height: 1.55; padding: 20px 24px; }
   .aiset .in { max-width: 560px; margin: 0 auto; }
@@ -3916,6 +3930,26 @@ function condRoll(s) {
                       note: [n(x.todo) ? `남음 ${n(x.todo)}` : "", n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
            dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · 남음 ${x.todo}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
 }
+// ECU ALM 의 조력자 지도(/alm/helpers) → ASPICE 전체 흐름: 걸음마다 ECU ALM 안의 조력자가 몇이고 무엇이 빠졌는지, 어느 툴이 무엇을 받아 무엇을 주는지.
+// names: 웹 데스크톱에 있는 앱 (없는 툴은 이름만 보이고 열리지 않음). 지어내는 것은 없고 ECU ALM 이 준 것만 옮김
+const COND_FLOW_ST = { have: "이어짐", part: "일부", none: "아직 없음" }, COND_FLOW_DIR = { in: "ECU ALM 으로", out: "ECU ALM 에서", both: "ECU ALM 과 주고받음" };
+function condFlow(h, names) {
+  if (!h || !Array.isArray(h.steps) || !h.steps.length) return null;
+  const st = v => (COND_FLOW_ST[v] ? v : "none"), tn = Object.fromEntries((h.tools || []).map(t => [t.id, t]));
+  const one = s => {
+    const hs = Array.isArray(s.helpers) ? s.helpers : [], inner = hs.filter(x => !x.tool), ext = hs.filter(x => x.tool);
+    return { id: String(s.id), aspice: String(s.aspice || ""), name: String(s.name || ""), product: String(s.product || ""),
+             way: (s.way || []).map(w => ({ name: String(w.name), state: COND_ROLL_ST[w.state] ? w.state : "empty", text: `${w.name} ${Number(w.done) || 0}/${Number(w.sources) || 0}` + (Number(w.todo) ? ` · 남음 ${Number(w.todo)}` : "") })),
+             alm: { all: inner.length, missing: inner.filter(x => st(x.state) !== "have").map(x => ({ name: String(x.name), state: st(x.state), note: String(x.note || "") })) },
+             tools: ext.map(x => ({ app: String(x.tool), open: Object.hasOwn(names, x.tool), name: names[x.tool] || tn[x.tool]?.name || String(x.tool), what: String(x.name), takes: String(x.takes || ""), gives: String(x.gives || ""),
+                                    state: st(x.state), word: COND_FLOW_ST[st(x.state)], dir: COND_FLOW_DIR[x.dir] || "", how: String(x.how || ""), note: String(x.note || "") })) };
+  };
+  const groups = Object.entries(h.groups || {}).map(([g, name]) => ({ id: g, name: String(name), steps: h.steps.filter(s => s.group === g).map(one) })).filter(g => g.steps.length);
+  const all = groups.flatMap(g => g.steps), rows = all.flatMap(s => s.tools);
+  return { groups, project: !!h.project, count: { steps: all.length, tools: new Set(rows.map(r => r.app)).size, have: rows.filter(r => r.state === "have").length, part: rows.filter(r => r.state === "part").length, none: rows.filter(r => r.state === "none").length,
+                                                  alm: all.reduce((n, s) => n + s.alm.all, 0), missing: all.reduce((n, s) => n + s.alm.missing.length, 0) },
+           unlinked: (h.tools || []).filter(t => !t.linked).map(t => names[t.id] || String(t.name)) };
+}
 /* CONDUCTOR-CORE-END */
 
 // AI 비서가 지금 하는 일을 총괄에 알리는 곳. 가장 나중에 요청을 시작한 비서 창의 것만 보임
@@ -3968,18 +4002,44 @@ function condRollMount(roll) {
   readRoll(); const t = setInterval(readRoll, 60000);
   return { read: readRoll, stop: () => clearInterval(t) };
 }
+// 총괄의 ASPICE 전체 흐름: 고객 요구사항에서 시험 · 지원까지, 걸음마다 ECU ALM 과 어느 툴이 무엇을 주고받는지. ECU ALM 의 조력자 지도에서 읽기만 함
+function condFlowMount(flow) {
+  let gapOnly = false, flowData = null, flowErr = "";
+  const drawFlow = () => {
+    const e = condEsc, v = condFlow(flowData, Object.fromEntries(Object.entries(APPS).filter(([, a]) => !a.hidden).map(([id, a]) => [id, a.name]))), head = `<div class="oh"><b>ASPICE 전체 흐름</b>${v ? `<label class="fg"><input type="checkbox" data-gap ${gapOnly ? "checked" : ""}> 아직 없거나 일부인 것만</label><button type="button" data-act="flowalm">ECU ALM 의 조력자 지도</button>` : ""}<button type="button" data-act="flowclose">닫기</button></div>`;
+    if (!v) { flow.innerHTML = head + `<p>${e(flowErr || "ECU ALM 에서 읽는 중…")}</p>`; return; }
+    const c = v.count, chip = t => `<span class="fs ${t.state}">${e(t.word)}</span>`;
+    const tool = t => `<div class="ft ${t.state}">${t.open ? `<button type="button" class="fa" data-app="${e(t.app)}">${e(t.name)}</button>` : `<b class="fa">${e(t.name)}</b>`}<div class="fw"><b>${e(t.what)}</b>${chip(t)}<small>${e([t.dir, t.how].filter(Boolean).join(" · "))}</small><div><i>입력</i> ${e(t.takes)}</div><div><i>출력</i> ${e(t.gives)}</div>${t.note ? `<small>${e(t.note)}</small>` : ""}</div></div>`;
+    const step = s => { const tools = s.tools.filter(t => !gapOnly || t.state !== "have"), miss = s.alm.missing; if (gapOnly && !tools.length && !miss.length) return "";
+      return `<div class="fc"><div class="fh"><code>${e(s.id)}</code><b>${e(s.aspice)}</b><span>${e(s.name)}</span></div><small>산출물: ${e(s.product)}</small>${s.way.length ? `<div class="fy">${s.way.map(w => `<span class="${e(w.state)}">${e(w.text)}</span>`).join("")}</div>` : ""}
+        <div class="fi">ECU ALM 안의 조력자 ${s.alm.all}${miss.length ? ` · 덜 된 것: ${miss.map(m => `<span class="fs ${m.state}" title="${e(m.note)}">${e(m.name)}</span>`).join(" ")}` : ""}</div>
+        ${tools.length ? tools.map(tool).join("") : gapOnly ? "" : `<div class="fn">이 걸음에서 주고받는 툴이 없습니다</div>`}</div>`; };
+    flow.innerHTML = head + `<p>고객 요구사항에서 시험과 지원까지, 걸음마다 어느 툴이 ECU ALM 과 무엇을 주고받는지입니다. ECU ALM 의 조력자 지도에서 지금 읽었습니다.${v.project ? " 걸음의 숫자는 비서가 읽는 프로젝트의 전개된 상위 / 전체입니다." : ""}
+걸음 ${c.steps} · 툴 ${c.tools} · 툴과 오가는 것 ${c.have + c.part + c.none}가지 (이어짐 ${c.have} · 일부 ${c.part} · 아직 없음 ${c.none}) · ECU ALM 안의 조력자 ${c.alm} (덜 된 것 ${c.missing})${v.unlinked.length ? `\nECU ALM 과 이어지지 않은 툴: ${e(v.unlinked.join(", "))}` : ""}</p>`
+      + (v.groups.map(g => { const l = g.steps.map(step).join(""); return l ? `<h4>${e(g.name)}</h4><div class="fl">${l}</div>` : ""; }).join("") || `<p>아직 없거나 일부인 것이 없습니다.</p>`);
+  };
+  const readFlow = async () => {
+    try { const pj = await asstAlm(); flowData = await asstJSON("/alm/helpers" + asstQ({ project: pj })); flowErr = ""; }
+    catch (x) { flowData = null; flowErr = "ECU ALM 에서 읽지 못했습니다. " + (x && x.message ? x.message : "") + " ECU ALM 이 켜져 있고 최신인지 확인하세요."; }
+    if (!flow.hidden) drawFlow();
+  };
+  flow.addEventListener("change", e => { if (e.target.matches("[data-gap]")) { gapOnly = e.target.checked; const y = flow.scrollTop; drawFlow(); flow.scrollTop = y; flow.querySelector("[data-gap]")?.focus(); } });
+  flow.addEventListener("click", e => { if (e.target.closest('[data-act="flowalm"]')) Bridge.send("alm", { type: "alm.view", kind: "roll" }); });
+  return { open() { drawFlow(); flow.hidden = false; flow.scrollTop = 0; flow.querySelector("[data-act=flowclose]").focus(); readFlow(); }, close() { flow.hidden = true; } };
+}
 function mountConductor(root, opts = {}) {
   root.innerHTML = `
     <div class="cond">
       <div class="chead"><span class="badge"></span><div class="ctext"><div class="creq"></div><div class="cst" role="status" aria-live="polite"></div></div>
-        <div class="cbtn"><button type="button" class="go" data-act="asst" hidden>승인하러 가기</button><button type="button" data-act="asst" class="toasst">AI 비서</button><button type="button" data-act="now" hidden>지금 요청으로</button><button type="button" data-act="past">지난 요청</button><button type="button" data-act="sample" aria-pressed="false">예시 보기</button><button type="button" data-act="old" hidden>예전 총괄 내용</button></div></div>
+        <div class="cbtn"><button type="button" class="go" data-act="asst" hidden>승인하러 가기</button><button type="button" data-act="asst" class="toasst">AI 비서</button><button type="button" data-act="now" hidden>지금 요청으로</button><button type="button" data-act="flow">ASPICE 전체 흐름</button><button type="button" data-act="past">지난 요청</button><button type="button" data-act="sample" aria-pressed="false">예시 보기</button><button type="button" data-act="old" hidden>예전 총괄 내용</button></div></div>
       <div class="croll" hidden></div>
       <div class="cstage"></div>
       <div class="cfoot">번호는 요청의 단계입니다. 그 요청에서 실제로 오간 선만 색이 들어오고, 되돌린 것은 점선입니다. 툴 위의 초록 선은 한 툴에서 읽은 값을 다른 툴에 넣은 것입니다. 아랫줄 왼쪽의 두 시험 툴은 비서가 돌리고 결과를 ECU ALM에 보냅니다. 가운데 세 툴은 그 창에서 직접 주고받고, 비서가 대신 보내지는 못합니다. 툴을 누르면 그 창이 열립니다.</div>
       <div class="cold" hidden></div>
       <div class="cold cpast" hidden></div>
+      <div class="cold cflow" hidden></div>
     </div>`;
-  const $ = s => root.querySelector(s), stage = $(".cstage"), old = $(".cold"), past = $(".cpast");
+  const $ = s => root.querySelector(s), stage = $(".cstage"), old = $(".cold"), past = $(".cpast"), flow = $(".cflow");
   const names = Object.fromEntries(COND_ALL.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(COND_ALL.map(t => { const a = APPS[t.id]; return [t.id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
   const K = [["read", "조회"], ["view", "화면"], ["delegate", "맡기기"], ["change", "변경"]];
   const kinds = Object.fromEntries(ASST_AGENTS.map(a => [a.id, K.map(([k, n]) => [n, a.tools.filter(t => t.kind === k).length]).filter(([, c]) => c).map(([n, c]) => `${n} ${c}`)]).map(([id, l]) => [id, l.join(l.length > 3 ? "·" : " · ")]));
@@ -4003,7 +4063,7 @@ function mountConductor(root, opts = {}) {
     stage.innerHTML = html; stage.scrollTop = y; stage.scrollLeft = x;
     if (at) stage.querySelector(`[data-app="${at}"]`)?.focus();
   };
-  const rolled = condRollMount($(".croll")); let wasBusy = false;
+  const rolled = condRollMount($(".croll")), flowed = condFlowMount(flow); let wasBusy = false;
   const live = () => { const b = !!COND.now()?.busy; if (wasBusy && !b) rolled.read(); wasBusy = b;
     const n = COND.now(); if (n && n.id !== seen) { seen = n.id; pick = ""; } if (n && n.busy) sample = false; paint(); };         // 새 요청이 시작되면 예시와 지난 요청은 접음
   COND.watch.add(live);
@@ -4031,6 +4091,8 @@ function mountConductor(root, opts = {}) {
     if (a === "pastclose") { past.hidden = true; $('[data-act="past"]').focus(); return; }
     if (a === "now") { pick = ""; paint(); return; }
     if (a === "forget") { if (!sure) { sure = 1; past.querySelector("[data-act=forget]").textContent = "한 번 더 누르면 지웁니다"; return; } COND.forget(); pick = ""; sure = 0; drawPast(); past.querySelector("[data-act=pastclose]").focus(); return; }
+    if (a === "flow") return flowed.open();
+    if (a === "flowclose") { flowed.close(); $('[data-act="flow"]').focus(); return; }
     if (a === "asst") showApp("assistant");
     else if (a === "sample") { sample = !sample; paint(); }
     else if (a === "old") { const o = has(); if (o) { drawOld(o); old.hidden = false; old.scrollTop = 0; old.querySelector("[data-act=oldclose]").focus(); } }
@@ -4045,6 +4107,7 @@ function mountConductor(root, opts = {}) {
   root.addEventListener("keydown", e => {
     if (e.key === "Escape" && !old.hidden) { e.stopPropagation(); return act("oldclose"); }
     if (e.key === "Escape" && !past.hidden) { e.stopPropagation(); return act("pastclose"); }
+    if (e.key === "Escape" && !flow.hidden) { e.stopPropagation(); return act("flowclose"); }
     const t = e.target.closest && e.target.closest("g.tool"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showApp(t.dataset.app); }
   });
   paint();
