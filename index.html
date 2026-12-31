@@ -3972,6 +3972,13 @@ function aspOldCsv(o) {
 }
 // ECU ALM 의 전개 진행(/alm/rollout)을 한 줄로: 어디까지 왔는지, 다음에 할 일, 비서에게 맡길 말(사람이 할 일이면 없음)
 const COND_ROLL_ST = { done: "됨", recheck: "바뀐 항목 검토", todo: "전개할 것 있음", wait: "회신 대기", empty: "상위가 비어 있음" };      // ECU ALM 의 전개 지휘 화면과 같은 말
+// 연결 하나에 남은 건수를 무엇을 센 것인지와 함께: 위 단계에 있는 항목의 수이지, 만들어질 항목의 수가 아님. HW 와 SW 양쪽으로 가는 것(shared)과 앞 단계를 전개하면 달라지는 것(may_change)은 ECU ALM 이 알림
+const condOf = x => String(x.of || String(x.name || "").split(" → ")[0]).trim() || "상위";
+function condLeft(x) {
+  const n = v => Number(v) || 0, s = x.shared || {};
+  if (!n(x.todo)) return "";
+  return `${condOf(x)} ${n(x.sources)}건 중 ${n(x.todo)}건 남음` + (n(s.count) ? ` (${n(s.count)}건은 ${s.with} 에도 감)` : "") + (x.may_change ? ` · ${x.may_change}` : "");
+}
 function condRoll(s) {
   if (!s || !Array.isArray(s.steps) || !s.next) return null;
   const n = s.next, on = x => String(x || "").replace(/^([A-Z]{3})(\d)$/, "$1.$2"), pair = `${on(n.from)} → ${on(n.to)}`;
@@ -3979,8 +3986,8 @@ function condRoll(s) {
            ask: n.do === "derive" ? `${pair} 전개해줘` : n.do === "recheck" && n.suggested !== 0 ? `${pair} 에서 바뀐 상위 내용을 반영해줘` : "",
            rows: s.steps.map(x => { const n = v => Number(v) || 0, all = n(x.sources), up = x.upper || {}, st = COND_ROLL_ST[x.state] ? x.state : "empty";
              return { name: String(x.name), test: !!x.verify, state: st, word: COND_ROLL_ST[st], done: n(x.done), all, pct: all ? Math.round(n(x.done) / all * 100) : 0,
-                      note: [n(x.todo) ? `남음 ${n(x.todo)}` : "", n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
-           dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · 남음 ${x.todo}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
+                      note: [condLeft(x), n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
+           dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · ${condLeft(x)}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
 }
 // ECU ALM 의 조력자 지도(/alm/helpers) → ASPICE 전체 흐름: 걸음마다 ECU ALM 안의 조력자가 몇이고 무엇이 빠졌는지, 어느 툴이 무엇을 받아 무엇을 주는지.
 // names: 웹 데스크톱에 있는 앱 (없는 툴은 이름만 보이고 열리지 않음). 지어내는 것은 없고 ECU ALM 이 준 것만 옮김
@@ -3991,7 +3998,7 @@ function condFlow(h, names) {
   const one = s => {
     const hs = Array.isArray(s.helpers) ? s.helpers : [], inner = hs.filter(x => !x.tool), ext = hs.filter(x => x.tool);
     return { id: String(s.id), aspice: String(s.aspice || ""), name: String(s.name || ""), product: String(s.product || ""),
-             way: (s.way || []).map(w => ({ name: String(w.name), state: COND_ROLL_ST[w.state] ? w.state : "empty", text: `${w.name} ${Number(w.done) || 0}/${Number(w.sources) || 0}` + (Number(w.todo) ? ` · 남음 ${Number(w.todo)}` : "") })),
+             way: (s.way || []).map(w => ({ name: String(w.name), state: COND_ROLL_ST[w.state] ? w.state : "empty", text: `${w.name} ${Number(w.done) || 0}/${Number(w.sources) || 0}` + (Number(w.todo) ? ` · 남은 ${condOf(w)} ${Number(w.todo)}` : "") })),
              alm: { all: inner.length, missing: inner.filter(x => st(x.state) !== "have").map(x => ({ name: String(x.name), state: st(x.state), note: String(x.note || "") })),
                     rows: inner.map(x => ({ kind: String(x.kind || ""), kindWord: String(kw[x.kind] || ""), name: String(x.name), state: st(x.state), word: COND_FLOW_ST[st(x.state)], takes: String(x.takes || ""), gives: String(x.gives || ""), note: String(x.note || "") })) },
              tools: ext.map(x => ({ app: String(x.tool), open: Object.hasOwn(names, x.tool), name: names[x.tool] || tn[x.tool]?.name || String(x.tool), what: String(x.name), takes: String(x.takes || ""), gives: String(x.gives || ""),
@@ -4117,7 +4124,7 @@ function condRollMount(roll) {
       if (v) roll.innerHTML = `<div class="ct"><b>${e(pj)} 단계 전개 ${e(v.done)}</b><span class="dots" role="img" aria-label="${e(v.dots.map(d => d.tip).join(", "))}">${v.dots.map(d => `<i class="${d.state}" title="${e(d.tip)}"></i>`).join("")}</span></div>
         <div class="cn"><span>다음: ${e(v.say)}</span>${v.why ? `<small>${e(v.why)}</small>` : ""}</div>
         <div class="cb">${v.ask ? `<button type="button" data-roll="${e(v.ask)}">비서에게 맡기기</button>` : ""}<button type="button" data-rows aria-expanded="${all}">${all ? "단계 접기" : "단계별 보기"}</button><button type="button" data-roll="">전개 지휘 열기</button></div>
-        <div class="crows"${all ? "" : " hidden"}>${rows("요구 · 설계", v.rows.filter(r => !r.test))}${rows("시험 초안", v.rows.filter(r => r.test))}<p>ECU ALM의 ${e(pj)} 프로젝트에서 지금 읽은 것입니다. 숫자는 전개한 상위 항목 / 전체이고, 시험은 초안을 만든 것까지입니다. 시험 결과는 세지 않습니다.</p></div>`;
+        <div class="crows"${all ? "" : " hidden"}>${rows("요구 · 설계", v.rows.filter(r => !r.test))}${rows("시험 초안", v.rows.filter(r => r.test))}<p>ECU ALM의 ${e(pj)} 프로젝트에서 지금 읽은 것입니다. 숫자는 위 단계에 있는 항목을 센 것(전개한 것 / 전체)이고, 앞으로 만들어질 항목의 수가 아닙니다. 한 요구가 HW와 SW 양쪽으로 가면 두 줄에 모두 들어갑니다. 시험은 초안을 만든 것까지입니다. 시험 결과는 세지 않습니다.</p></div>`;
     } catch (e) { roll.hidden = true; rollKey = ""; } finally { rolling = false; }
   };
   roll.addEventListener("click", e => {
@@ -4525,7 +4532,7 @@ const ASST_AGENTS = [
       desc: "지원 프로세스의 기록 목록: CR(변경 요청) · PR(문제) · RSK(리스크) · REL(릴리스) · QA/QF(QA 점검 · 지적) 등. 종류마다 전체 · 열린 수와 기록(상태 · 담당 · 기한 · 우선순위). open: yes 면 끝나지 않은 것만" },
     { name: "alm.record", kind: "read", args: { id: "id", project: "id?" }, desc: "기록 하나(CR-001 · PR-003 …): 내용, 걸린 항목, 이력, 다음에 갈 수 있는 상태와 막는 것" },
     { name: "alm.rollout", kind: "read", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3?", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5?", project: "id?" },
-      desc: "단계 전개(SYS.1 → SYS.2 → … → 시험 초안)가 어디까지 왔는지: 연결마다 전개된 수 · 남은 수 · 상위가 바뀐 수 · 윗단계 승인 수, 그리고 next(다음에 할 일 하나). from 과 to 를 함께 주면 그 연결에서 전개한 뒤 상위가 바뀐 항목의 옛 문장 · 새 문장 · 제안" },
+      desc: "단계 전개(SYS.1 → SYS.2 → … → 시험 초안)가 어디까지 왔는지: 연결마다 위 단계 항목 가운데 전개된 수 · 남은 수 · 상위가 바뀐 수 · 윗단계 승인 수, 그리고 next(다음에 할 일 하나). from 과 to 를 함께 주면 그 연결에서 전개한 뒤 상위가 바뀐 항목의 옛 문장 · 새 문장 · 제안" },
     { name: "alm.roll", kind: "change", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5", only: "one:all|approved?", project: "id?" },
       desc: "단계 하나를 전개해 ECU ALM 에 초안을 만듦 (AI 가 연결되지 않아도 됨). 만들 건수와 윗단계 승인 상태가 카드에 먼저 보이고, 승인하면 그대로 만듦. 이미 전개한 항목은 건드리지 않음. only: approved 면 승인된 상위(SYS1 은 회신이 정해진 고객 요구)만. 결과의 next 가 그다음 할 일" },
     { name: "alm.revise", kind: "change", args: { from: "one:SYS1|SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3", to: "one:SYS2|SYS3|HWE1|HWE2|SWE1|SWE2|SWE3|SWE4|SWE5|SWE6|HWE3|HWE4|SYS4|SYS5", project: "id?" },
@@ -4915,6 +4922,7 @@ ${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 �
 - alm.find 가 아무것도 찾지 못하면 다른 낱말(같은 뜻의 다른 말, 영어 ↔ 한글, 더 짧은 낱말)로 한 번 더 찾아본 뒤에 없다고 말합니다. part 가 붙은 항목은 찾는 말의 일부만 맞은 것입니다.
 - **단계 전개(SYS.1 → SYS.2 → … → 시험 초안)**는 alm.ask 가 아니라 alm.rollout · alm.roll · alm.revise 로 합니다.
   - 먼저 alm.rollout 으로 어디까지 왔는지 봅니다. 사용자가 한 단계를 말했으면 그 단계만 alm.roll 로 하고, 결과의 next 를 한 줄로 알립니다. "이어서", "끝까지", "다음 단계"라고 했으면 next 가 가리키는 단계를 하나씩 alm.roll 로 이어서 합니다. 단계마다 승인 카드가 따로 뜹니다. 여러 단계를 한 번에 했다고 말하지 않습니다.
+  - 건수는 위 단계 항목을 센 것이니 무엇을 센 수인지 함께 적습니다. "HWE.1(122건)이 남아 있습니다"가 아니라 "SYS.2 467건 중 HWE.1 로 보낼 것 122건"처럼 적고, 양쪽으로 가는 수와 달라질 수 있다는 말이 left 에 있으면 함께 적습니다. 아직 만들지 않은 아래 항목이 이미 있는 것처럼 말하지 않습니다.
   - next.do 가 recheck 이면 더 전개하기 전에 alm.revise 로 바뀐 상위 내용을 먼저 반영합니다. 사람이 정할 항목(left_for_person)이 남으면 몇 건인지와 ECU ALM 의 '전개 지휘' 화면에서 정한다고 알리고 멈춥니다.
   - next.do 가 reply(고객 회신) · approve(승인) · import 이면 사람이 하는 일입니다. 대신 채우거나 승인하지 말고 알립니다.
   - 윗단계가 승인되지 않았다는 주의는 카드에 보이고 사용자가 정합니다. "승인된 것만"이라고 하면 only 를 approved 로 합니다.
@@ -6584,7 +6592,8 @@ const ASST_EXEC = {
     }
     const s = await asstJSON("/alm/rollout" + asstQ({ project: pj }));
     return { project: pj, done: `${s.done}/${s.total}단계`, customer_replies: `${s.customer.answered}/${s.customer.total}`, when_upper_not_approved: s.gates[s.gate] || s.gate,
-             steps: s.steps.filter(x => x.sources).map(x => ({ step: x.name, from: x.from, to: x.to, state: ASST_ROLL_STATE[x.state] || x.state, rolled_out: `${x.done}/${x.sources}`, ...(x.todo ? { left: x.todo } : {}), ...(x.changed_items ? { upper_changed: x.changed_items } : {}), ...(x.reached ? { reached_from_further_up: x.reached } : {}), ...(x.hold ? { waiting_for_reply: x.hold } : {}), ...(x.duty ? { looks_like_submission_or_process: x.duty } : {}), ...(x.out ? { not_applicable: x.out } : {}), upper: `${x.upper.word} ${x.upper.ok}/${x.upper.total}` })),
+             counts_are: "rolled_out · left · not_applicable 은 모두 위 단계에 있는 항목을 센 수입니다. 만들어진 아래 항목이나 앞으로 만들어질 항목의 수가 아닙니다.",
+             steps: s.steps.filter(x => x.sources).map(x => ({ step: x.name, from: x.from, to: x.to, state: ASST_ROLL_STATE[x.state] || x.state, rolled_out: `${condOf(x)} ${x.sources}건 중 ${x.done}건`, ...(x.todo ? { left: condLeft(x) } : {}), ...(x.changed_items ? { upper_changed: x.changed_items } : {}), ...(x.reached ? { reached_from_further_up: x.reached } : {}), ...(x.hold ? { waiting_for_reply: x.hold } : {}), ...(x.duty ? { looks_like_submission_or_process: x.duty } : {}), ...(x.out ? { not_applicable: x.out } : {}), upper: `${x.upper.word} ${x.upper.ok}/${x.upper.total}` })),
              next: s.next, source: asstAlmSrc(pj, "전개 진행"), _summary: `${s.done}/${s.total}단계 · 다음: ${asstClip(s.next.say, 70)}` };
   },
   "alm.roll": async (a, run, ctx) => {
