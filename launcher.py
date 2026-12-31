@@ -1181,6 +1181,20 @@ TAS_BOOT = ("import runpy, sys, webbrowser; webbrowser.open = lambda *a, **k: Fa
             "sys.argv[0] = 'swts_web_server.py'; runpy.run_path('swts_web_server.py', run_name='__main__')")
 
 
+def page_has(r, mark: bytes, limit: int = 2 * 1024 * 1024) -> bool:
+    """화면(HTML)에 이 표지가 있는가. 나올 때까지만 읽음. 앞의 몇 KB 만 보면 안 됨: 툴이 <title> 앞에 스크립트(공통 테마 4.5KB)를
+    넣은 뒤로 표지가 밀려, 켜진 서버를 90초 동안 못 알아보고 껐음."""
+    got = b""
+    while len(got) < limit:
+        part = r.read(16384)
+        if not part:
+            return False
+        got += part
+        if mark in got[-len(part) - len(mark):]:
+            return True
+    return False
+
+
 def tas_libs_ok(py: Path | str, cwd: Path) -> bool:
     try:
         return subprocess.run([str(py), "-c", TAS_LIBS], cwd=cwd, capture_output=True, timeout=120, creationflags=NO_WINDOW).returncode == 0
@@ -1256,7 +1270,7 @@ class TasManager:
         """포트에서 답하는 것이 TestAutoStudio 의 대시보드인가."""
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{self.port}/", timeout=5) as r:
-                return TAS_MARK in r.read(4096)
+                return page_has(r, TAS_MARK)
         except (OSError, ValueError):
             return False
 

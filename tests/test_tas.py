@@ -30,7 +30,7 @@ print("OPENED", webbrowser.open("http://example.invalid/"), "ARGV0", sys.argv[0]
 class H(BaseHTTPRequestHandler):
     def log_message(self, *x): pass
     def do_GET(self):
-        b = ("<!DOCTYPE html><html><head><title>SwTS Test Dashboard</title></head><body>host=" + a.host + "</body></html>").encode()
+        b = ("<!DOCTYPE html><html><head><script>/*" + "x" * int(os.environ.get("FAKE_HEAD", "0")) + "*/</script><title>SwTS Test Dashboard</title></head><body>host=" + a.host + "</body></html>").encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 ThreadingHTTPServer((a.host, a.port), H).serve_forever()
 '''
@@ -101,6 +101,30 @@ class TasManagerTest(unittest.TestCase):
         self.assertTrue(m.stop()["ok"])
         self.assertEqual(wait(m, "stopped")["state"], "stopped"); self.assertFalse(m.port_open())
         self.assertFalse(m.stop()["ok"])
+
+    def test_a_long_head_before_the_title_is_still_the_dashboard(self):
+        """The theme script the server puts before <title> (4.5 KB) pushed the title past the 4 KB that were read: a running server was not recognised and was stopped."""
+        for size in (4500, 16384 - 60, 200_000):                                                        # 16384 - 60: the title lies across two reads
+            app, port = make_repo(self.t / str(size)), free_port()
+            m = launcher.TasManager(app.resolve(), port)
+            with mock.patch.dict(launcher.os.environ, {"FAKE_HEAD": str(size)}):
+                m.start(); s = wait(m, "running", 10)
+            self.addCleanup(lambda m=m: m.proc and m.proc.poll() is None and m.proc.kill())
+            self.assertEqual((s["state"], s["started_here"]), ("running", True), size)
+            self.assertTrue(m.stop()["ok"])
+
+    def test_page_mark_is_found_wherever_the_reads_cut_it(self):
+        class R:                                                                                       # gives the page in small, uneven parts
+            def __init__(self, b, n):
+                self.b, self.n = b, n
+
+            def read(self, _):
+                b, self.b = self.b[:self.n], self.b[self.n:]; return b
+        mark = launcher.TAS_MARK
+        for n in range(1, 60):
+            self.assertTrue(launcher.page_has(R(b"a" * 100 + mark + b"b", n), mark), n)
+        self.assertFalse(launcher.page_has(R(b"a" * 5000, 7), mark)); self.assertFalse(launcher.page_has(R(b"", 7), mark))
+        self.assertFalse(launcher.page_has(R(b"a" * 5000 + mark, 100), mark, limit=1000))                # another program's endless page
 
     def test_a_dashboard_the_user_started_is_shown_as_it_is(self):
         port = free_port()
