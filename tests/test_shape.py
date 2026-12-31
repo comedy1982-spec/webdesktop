@@ -42,7 +42,7 @@ class ShapeTest(unittest.TestCase):
         for value in re.findall(r"border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:\s*([^;}]+)", css):
             for px in re.findall(r"(?<![\w.-])([\d.]+)px", value):
                 self.assertTrue(float(px) <= 3 or "calc(" in value, f"border-radius: {value} 대신 var(--aio-r-…) 를 적으세요")
-        self.assertFalse(set(re.findall(r"var\((--aio-(?:r-\w+|gap))\)", css)) - set(re.findall(r"(--aio-[\w-]+):", sizes())), "없는 이름")
+        self.assertFalse(set(re.findall(r"var\((--aio-(?:r-\w+|seam))\)", css)) - set(re.findall(r"(--aio-[\w-]+):", sizes())), "없는 이름")
 
     def test_a_window_that_fills_the_screen_or_its_part_is_square(self):
         css = self.desktop()
@@ -70,6 +70,14 @@ class CopiesTest(unittest.TestCase):
                     self.assertIn(sizes(), text(Path(root) / rel), f"{name} 의 {rel} 가 shared/aio-shape.css 와 다름: 원본을 다시 복사하세요")
         if not seen:
             self.skipTest("다른 저장소 폴더를 찾지 못함")
+
+    def test_docked_panels_of_ecu_alm_overlap_by_the_line_they_share(self):
+        """이 툴만 패널의 폭을 스크립트가 계산하므로, 겹치는 폭을 스크립트도 알아야 함."""
+        root = launcher.find_alm_dir(None)
+        if not root:
+            self.skipTest("ECU ALM 폴더를 찾지 못함")
+        seam = re.search(r"--aio-seam: (\d+)px;", text(SHARED)).group(1)
+        self.assertRegex(text(Path(root) / "ecualm/web/dock/shell.js"), rf"const GAP=-{seam};")
 
 
 if __name__ == "__main__":
