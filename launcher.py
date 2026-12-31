@@ -68,6 +68,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import ctypes
+import ctypes.util
 import hmac
 import json
 import os
@@ -3031,10 +3032,14 @@ def ai_messages(body: bytes, version: str) -> tuple[int, bytes]:
 
 
 # ---------------------------------------------------------------- PC 상태 (위젯)
-# 'PC 상태' 위젯이 2초마다 GET /api/system/usage 로 읽는, 이 PC의 CPU · 메모리 사용량. 표준 라이브러리만 씀.
+# 'PC 상태' 위젯이 2초마다 GET /api/system/usage 로 읽는, 이 PC의 CPU · 메모리와 툴마다 쓰는 메모리. 표준 라이브러리만 씀.
 #   Windows: kernel32 의 GetSystemTimes · GlobalMemoryStatusEx      Linux: /proc/stat · /proc/meminfo
 #   macOS  : host_statistics(HOST_CPU_LOAD_INFO) · sysctl hw.memsize · vm_stat
-# 읽지 못하는 PC에서는 그 값만 null 로 주고, 위젯이 "읽을 수 없습니다"로 보여 줌.
+# 읽지 못하는 PC에서는 그 값만 null 로 주고 까닭을 why 에 적음 (위젯이 그대로 보여 줌).
+# 명령을 띄워 그 글자를 읽지 않고 Windows 의 함수를 바로 부르므로, 한글 Windows 의 이름 · 인코딩과 관계없음.
+
+SYS_WHY: dict[str, str] = {}                       # 마지막으로 읽지 못한 까닭 {"cpu": .., "mem": .., "tools": ..}
+
 
 class FILETIME(ctypes.Structure):                 # Windows 의 FILETIME (100ns 단위 64비트를 둘로 나눔)
     _fields_ = [("lo", ctypes.c_uint32), ("hi", ctypes.c_uint32)]
@@ -3073,25 +3078,29 @@ def parse_vm_stat(text: str) -> int:
     return (n.get("Pages free", 0) + n.get("Pages inactive", 0) + n.get("Pages speculative", 0)) * page
 
 
+def why_text(e: Exception) -> str:
+    return f"{type(e).__name__}: {e}"[:160]
+
+
 def cpu_times() -> tuple[float, float] | None:
     """켠 뒤로 쌓인 (쉰 시간, 전체 시간). 두 번 재서 그 사이의 비율로 사용률을 셈. 읽지 못하면 None."""
     try:
         if IS_WIN:
             idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
             if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
-                return None
+                raise OSError(f"GetSystemTimes 오류 {ctypes.windll.kernel32.GetLastError()}")
             v = lambda f: (f.hi << 32) | f.lo  # noqa: E731
             return float(v(idle)), float(v(kernel) + v(user))        # kernel 시간에 idle 이 들어 있음
         if sys.platform == "darwin":
-            import ctypes.util
             libc = ctypes.CDLL(ctypes.util.find_library("c"))
             libc.mach_host_self.restype = ctypes.c_uint
             ticks, n = (ctypes.c_uint * 4)(), ctypes.c_uint(4)      # user, system, idle, nice
             if libc.host_statistics(libc.mach_host_self(), 3, ticks, ctypes.byref(n)) != 0:   # 3 = HOST_CPU_LOAD_INFO
-                return None
+                raise OSError("host_statistics 오류")
             return float(ticks[2]), float(sum(ticks))
         return parse_proc_stat(Path("/proc/stat").read_text())
-    except Exception:  # noqa: BLE001 - 읽지 못하는 PC에서는 값 없이
+    except Exception as e:  # noqa: BLE001 - 읽지 못하는 PC에서는 값 없이 (까닭은 남김: 삼켜 버려서 Windows 에서 늘 실패하던 것을 몰랐음)
+        SYS_WHY["cpu"] = why_text(e)
         return None
 
 
@@ -3105,7 +3114,7 @@ def mem_info() -> tuple[int, int] | None:
             m = MEMORYSTATUSEX()
             m.dwLength = ctypes.sizeof(m)
             if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-                return None
+                raise OSError(f"GlobalMemoryStatusEx 오류 {ctypes.windll.kernel32.GetLastError()}")
             return int(m.ullTotalPhys), int(m.ullAvailPhys)
         if sys.platform == "darwin":
             if time.monotonic() - _MAC_MEM["at"] >= 5 or _MAC_MEM["value"] is None:
@@ -3115,7 +3124,8 @@ def mem_info() -> tuple[int, int] | None:
                 _MAC_MEM.update(at=time.monotonic(), value=(_MAC_MEM["total"], min(_MAC_MEM["total"], parse_vm_stat(out))))
             return _MAC_MEM["value"]
         return parse_meminfo(Path("/proc/meminfo").read_text())
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        SYS_WHY["mem"] = why_text(e)
         return None
 
 
@@ -3152,10 +3162,262 @@ class SysMon:
         if mem and mem[0] > 0:
             total, used = mem[0], max(0, mem[0] - mem[1])
             out["mem"] = {"total": total, "used": used, "percent": round(used * 100 / total, 1)}
+        why = {k: SYS_WHY.get(k, "") for k, v in (("cpu", cpu), ("mem", out["mem"])) if v is None}
+        if why:
+            out["why"] = why
         return out
 
 
 SYSMON = SysMon()
+
+
+# -- 툴마다 쓰는 메모리
+# 재는 것: 이 런처가 켠 툴 서버(+ 그 서버가 띄운 프로그램), 따로 켜 두어 그 포트에서 답하는 툴 서버, 런처 자신.
+# 값은 작업 관리자의 '메모리'와 같은 것(다른 프로그램과 나눠 쓰지 않는 몫)이라 더해도 겹치지 않음.
+#   Windows: NtQuerySystemInformation 한 번 (권한 · 프로세스 열기 필요 없음), 포트 주인은 GetExtendedTcpTable
+#   Linux  : /proc/<pid>/stat · statm (RSS - 공유)        macOS: ps (RSS, 5초마다만)
+# 재지 못하는 것: 툴의 화면. 브라우저 안에서 돌고, 브라우저는 여러 탭을 한 프로세스에 넣기도 해 툴별로 나눌 수 없음
+# → Windows 에서는 이 화면을 띄운 브라우저 전체(다른 탭 포함)를 따로 주고, 합계에는 넣지 않음.
+
+TOOL_NAMES = (("alm", "ECU ALM"), ("dfmea", "SW DFMEA"), ("utit", "UT/IT Studio"), ("tas", "TestAutoStudio"),
+              ("gitstudio", "GitStudio"), ("misra", "MISRA C 검사"), ("meet", "회의"))
+BROWSERS = {"msedge": "Edge", "chrome": "Chrome", "whale": "웨일", "firefox": "Firefox", "brave": "Brave", "opera": "Opera",
+            "vivaldi": "Vivaldi", "chromium": "Chromium", "google chrome": "Chrome", "microsoft edge": "Edge", "safari": "Safari"}
+
+
+class SPI(ctypes.Structure):                      # Windows 의 SYSTEM_PROCESS_INFORMATION (앞부분, Vista 부터 같은 모양)
+    _fields_ = [("next", ctypes.c_uint32), ("threads", ctypes.c_uint32), ("private_ws", ctypes.c_int64),
+                ("hard_faults", ctypes.c_uint32), ("threads_high", ctypes.c_uint32), ("cycles", ctypes.c_uint64),
+                ("created", ctypes.c_int64), ("user", ctypes.c_int64), ("kernel", ctypes.c_int64),
+                ("name_len", ctypes.c_uint16), ("name_max", ctypes.c_uint16), ("name", ctypes.c_void_p),
+                ("priority", ctypes.c_int32), ("pid", ctypes.c_void_p), ("ppid", ctypes.c_void_p),
+                ("handles", ctypes.c_uint32), ("session", ctypes.c_uint32), ("key", ctypes.c_void_p),
+                ("peak_virtual", ctypes.c_size_t), ("virtual", ctypes.c_size_t), ("faults", ctypes.c_uint32),
+                ("peak_ws", ctypes.c_size_t), ("ws", ctypes.c_size_t)]
+
+
+class Proc:
+    __slots__ = ("ppid", "name", "start", "mem")
+
+    def __init__(self, ppid: int, name: str, start: float, mem: int):
+        self.ppid, self.name, self.start, self.mem = ppid, name, start, mem
+
+    def browser(self) -> str:
+        """브라우저이면 그 이름, 아니면 ""."""
+        n = os.path.basename(self.name).lower()
+        return BROWSERS.get(n[:-4] if n.endswith(".exe") else n, "")
+
+
+def parse_spi(buf) -> dict[int, Proc]:
+    """NtQuerySystemInformation(SystemProcessInformation) 의 답 → {pid: Proc}."""
+    rows, at, size = [], 0, ctypes.sizeof(SPI)
+    while at + size <= len(buf):
+        p = SPI.from_buffer(buf, at)
+        name = ctypes.string_at(p.name, p.name_len).decode("utf-16-le", "replace") if p.name and p.name_len else ""
+        rows.append((p.pid or 0, p.ppid or 0, name, p.created, p.private_ws, p.ws))
+        if not p.next:
+            break
+        at += p.next
+    private = any(r[4] for r in rows)             # 나눠 쓰지 않는 몫을 주지 않는 Windows 면 전체(작업 집합)로
+    return {pid: Proc(ppid, name, start, own if private else ws) for pid, ppid, name, start, own, ws in rows}
+
+
+_SPI = {"buf": None}
+
+
+def windows_procs() -> dict[int, Proc]:
+    buf = _SPI["buf"]
+    if buf is None:
+        buf = _SPI["buf"] = ctypes.create_string_buffer(1 << 20)
+    for _ in range(6):
+        need = ctypes.c_uint32(0)
+        st = ctypes.windll.ntdll.NtQuerySystemInformation(5, buf, len(buf), ctypes.byref(need)) & 0xFFFFFFFF
+        if st == 0:
+            return parse_spi(buf)
+        if st != 0xC0000004:                      # STATUS_INFO_LENGTH_MISMATCH: 자리가 모자람 → 늘려서 다시
+            raise OSError(f"NtQuerySystemInformation 오류 0x{st:08X}")
+        buf = _SPI["buf"] = ctypes.create_string_buffer(max(len(buf) * 2, need.value + (1 << 16)))
+    raise OSError("프로세스 목록이 너무 깁니다")
+
+
+def parse_tcp_table(raw: bytes) -> list[tuple[int, int, int, int]]:
+    """GetExtendedTcpTable(IPv4, OWNER_PID_ALL) 의 답 → [(상태, 이쪽 포트, 저쪽 포트, pid)]. 상태 2 = 기다리는 중(서버)."""
+    n = int.from_bytes(raw[:4], sys.byteorder)
+    port = lambda b: (b[0] << 8) | b[1]  # noqa: E731 - 포트만 네트워크 순서
+    out = []
+    for i in range(min(n, (len(raw) - 4) // 24)):
+        r = raw[4 + i * 24:28 + i * 24]
+        out.append((int.from_bytes(r[0:4], sys.byteorder), port(r[8:10]), port(r[16:18]), int.from_bytes(r[20:24], sys.byteorder)))
+    return out
+
+
+def windows_tcp() -> list[tuple[int, int, int, int]]:
+    need = ctypes.c_uint32(1 << 16)
+    for _ in range(6):
+        buf = ctypes.create_string_buffer(need.value)
+        st = ctypes.windll.iphlpapi.GetExtendedTcpTable(buf, ctypes.byref(need), 0, 2, 5, 0)   # 2 = AF_INET, 5 = TCP_TABLE_OWNER_PID_ALL
+        if st == 0:
+            return parse_tcp_table(buf.raw)
+        if st != 122:                             # ERROR_INSUFFICIENT_BUFFER: need 에 필요한 크기가 들어 있음
+            raise OSError(f"GetExtendedTcpTable 오류 {st}")
+        need.value += 4096
+    raise OSError("연결 목록이 너무 깁니다")
+
+
+def linux_procs() -> dict[int, Proc]:
+    page, out = os.sysconf("SC_PAGE_SIZE"), {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/stat", encoding="utf-8", errors="replace") as f:
+                    head, _, rest = f.read().rpartition(")")
+                with open(f"/proc/{d}/statm") as f:
+                    m = f.read().split()
+            except OSError:                       # 그 사이 끝난 프로세스
+                continue
+            r = rest.split()
+            out[int(d)] = Proc(int(r[1]), head.partition("(")[2], float(r[19]), max(0, int(m[1]) - int(m[2])) * page)
+    return out
+
+
+def parse_ps(text: str) -> dict[int, Proc]:
+    """macOS 의 ps -axo pid=,ppid=,rss=,comm= (rss 는 KB)."""
+    out = {}
+    for ln in text.splitlines():
+        f = ln.split(None, 3)
+        if len(f) == 4 and f[0].isdigit() and f[1].isdigit() and f[2].isdigit():
+            out[int(f[0])] = Proc(int(f[1]), f[3], 0.0, int(f[2]) * 1024)
+    return out
+
+
+def all_procs() -> dict[int, Proc]:
+    if IS_WIN:
+        return windows_procs()
+    if sys.platform == "darwin":
+        return parse_ps(subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, text=True, errors="replace", timeout=5).stdout)
+    return linux_procs()
+
+
+class ProcTree:
+    """프로세스 목록에서 '이것과 이것이 띄운 것들'을 모음. 부모의 번호를 다른 프로그램이 다시 쓴 경우는 시작한 때로 걸러 냄."""
+
+    def __init__(self, procs: dict[int, Proc]):
+        self.procs, self.kids = procs, {}
+        for pid, p in procs.items():
+            up = procs.get(p.ppid)
+            if up and pid != p.ppid and p.start >= up.start:
+                self.kids.setdefault(p.ppid, []).append(pid)
+
+    def under(self, root: int, skip=()) -> list[int]:
+        """root 와 그 아래. skip 에 있는 것과 브라우저는 그 아래까지 뺌 (브라우저가 꺼져 있었으면 런처가 띄운 것이 되어 런처 아래에 있음)."""
+        got, todo = [], [root] if root in self.procs else []
+        while todo:
+            pid = todo.pop()
+            got.append(pid)
+            todo += [k for k in self.kids.get(pid, ()) if k not in skip and not self.procs[k].browser()]
+        return got
+
+    def mem(self, pids) -> int:
+        return sum(self.procs[p].mem for p in pids)
+
+    def browser_of(self, pid: int) -> dict | None:
+        """이 프로세스가 속한 브라우저 전체 {name, mem}. 같은 이름의 부모를 따라 맨 위까지 올라가 그 아래를 다 더함."""
+        p = self.procs.get(pid)
+        name = p.browser() if p else ""
+        if not name:
+            return None
+        while (up := self.procs.get(p.ppid)) and up.name == p.name and p.start >= up.start and p.ppid != pid:
+            pid, p = p.ppid, up
+        got, todo = 0, [pid]
+        while todo:
+            k = todo.pop()
+            got += self.procs[k].mem
+            todo += [c for c in self.kids.get(k, ()) if self.procs[c].name == p.name]
+        return {"name": name, "mem": got}
+
+
+class ToolMem:
+    """툴마다 쓰는 메모리. 위젯이 여럿이거나 자주 물어도 GAP 초에 한 번만 셈."""
+    GAP = 5.0 if sys.platform == "darwin" else 1.5
+    AGAIN = 60.0                                  # 그 포트의 주인이 툴이 아니면 이만큼 지나야 다시 물어봄
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.at = None
+        self.tree: ProcTree | None = None
+        self.tcp: list | None = []
+        self.out: dict = {}
+        self.known: dict = {}                     # (툴, pid, 시작한 때) → (그 툴이 맞는가, 물어본 때)
+        self.clock = time.monotonic
+
+    @staticmethod
+    def ours(m) -> int:
+        """이 런처가 켠 서버의 pid, 아니면 0."""
+        p = getattr(m, "proc", None)
+        return p.pid if p and p.poll() is None else 0
+
+    def is_tool(self, key: str, m, pid: int, p: Proc) -> bool:
+        """따로 켜 둔 것이 그 포트에서 답할 때: 정말 그 툴인가 (다른 프로그램이 같은 포트를 쓰는 PC 도 있음). 프로세스마다 한 번만 물어봄."""
+        k, now = (key, pid, p.start), self.clock()
+        yes, at = self.known.get(k, (False, None))
+        if at is None or (not yes and now - at > self.AGAIN):
+            ask = getattr(m, "running_alm", None) or getattr(m, "running_app", None)
+            try:
+                yes = bool(ask()) if ask else p.name.lower() in ("node", "node.exe")      # 회의 서버는 이름을 알려 주지 않음
+            except Exception:  # noqa: BLE001
+                yes = False
+            self.known[k] = (yes, now)
+        return yes
+
+    def _count(self, managers: dict) -> dict:
+        self.tree = tree = ProcTree(all_procs())
+        tcp_ok, self.tcp = True, []
+        if IS_WIN:
+            try:
+                self.tcp = windows_tcp()
+            except Exception:  # noqa: BLE001 - 툴 서버는 셀 수 있으므로 계속
+                tcp_ok = False
+        listen = {port: pid for st, port, _, pid in self.tcp if st == 2}
+        roots, missing = {}, []
+        for key, name in TOOL_NAMES:
+            m = managers.get(key)
+            if not m:
+                continue
+            pid = self.ours(m)
+            if not pid and IS_WIN:
+                pid = listen.get(m.port, 0)
+                if not pid or pid not in tree.procs or not self.is_tool(key, m, pid, tree.procs[pid]):
+                    pid = 0
+            elif not pid and m.port_open():       # Windows 가 아니면 포트의 주인을 찾지 않음 → 켜져 있지만 재지 못했다고 알림
+                missing.append(name)
+            if pid and pid in tree.procs:          # 0 은 Windows 의 '유휴' 프로세스
+                roots[pid] = name
+        if not tcp_ok:
+            missing.append("따로 켜 둔 툴")
+        rows = []
+        for pid, name in [*roots.items(), (os.getpid(), "웹 데스크톱")]:
+            got = tree.under(pid, skip=set(roots) - {pid})
+            rows.append({"name": name, "mem": tree.mem(got), "procs": len(got)})
+        rows.sort(key=lambda r: -r["mem"])
+        return {"total": sum(r["mem"] for r in rows), "list": rows, "missing": missing}
+
+    def read(self, managers: dict, client: int = 0, server: int = 0) -> dict | None:
+        """{total, list: [{name, mem, procs}], missing: [이름], browser: {name, mem} | None}. 읽지 못하면 None (까닭은 SYS_WHY)."""
+        with self.lock:
+            if self.at is None or self.clock() - self.at >= self.GAP:
+                try:
+                    self.out = self._count(managers)
+                except Exception as e:  # noqa: BLE001
+                    SYS_WHY["tools"] = why_text(e)
+                    self.out, self.tree = {}, None
+                self.at = self.clock()
+            if not self.out:
+                return None
+            pid = next((p for st, a, b, p in self.tcp if st != 2 and a == client and b == server), 0) if client else 0
+            return {**self.out, "browser": self.tree.browser_of(pid) if pid else None}
+
+
+TOOLMEM = ToolMem()
 
 
 # ---------------------------------------------------------------- HTTP
@@ -4107,10 +4369,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self._auth_state())
         if path == "/api/llm/status":
             return self._json(llm_status())
-        if path == "/api/system/usage":              # PC 상태 위젯: 이 PC의 CPU · 메모리 사용량 (웹 데스크톱 화면에서 온 요청만)
+        if path == "/api/system/usage":              # PC 상태 위젯: 이 PC의 CPU · 메모리와 툴마다 쓰는 메모리 (웹 데스크톱 화면에서 온 요청만)
             if not self._same_site() or not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
-            return self._json(SYSMON.usage())
+            out = SYSMON.usage()
+            out["tools"] = TOOLMEM.read({k: getattr(self, k, None) for k, _ in TOOL_NAMES}, self.client_address[1], self.server.server_address[1])
+            if out["tools"] is None:
+                out.setdefault("why", {})["tools"] = SYS_WHY.get("tools", "")
+            return self._json(out)
         if path == "/api/assistant/log":             # AI 비서의 변경 기록: 로그인한 사람 자기 것만
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)

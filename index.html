@@ -1062,7 +1062,9 @@
   .widget .sum { display: flex; justify-content: space-between; white-space: nowrap; padding: 0 0 6px; color: var(--home-sub); }
   .widget .sum b { color: var(--home-fg); font-size: 14px; margin-left: 4px; }
   .widget .sum .late b { color: var(--wd-danger); }
-  /* PC 상태: CPU · 메모리 막대와 지난 2분의 선 */
+  /* PC 상태: CPU · 툴 메모리 막대, 툴마다 쓰는 양, 지난 2분의 선 (남는 높이는 선이 씀) */
+  .widget[data-type="system"] .wb { display: flex; flex-direction: column; }
+  .widget[data-type="system"] .wb > * { flex-shrink: 0; }
   .widget .sy { margin-bottom: 10px; }
   .widget .syt { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; white-space: nowrap; }
   .widget .syt .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--home-sub); font-size: 11.5px; }
@@ -1073,7 +1075,24 @@
   .widget .sy.warn .v { color: var(--wd-warn); }
   .widget .sy.high .bar span { background: var(--wd-danger); }
   .widget .sy.high .v { color: var(--wd-danger); }
-  .widget .syg { display: block; width: 100%; height: 40px; border-bottom: 1px solid var(--home-line); }
+  .widget .sy .bar.two { display: flex; }
+  .widget .sy .bar.two span { flex-shrink: 0; border-radius: 0; }
+  .widget .sy .bar.two .rest { background: color-mix(in srgb, var(--home-sub) 42%, transparent); }
+  .widget .syp { display: flex; justify-content: space-between; margin: -5px 0 6px; color: var(--home-sub); font-size: 11.5px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .widget .syp.warn b { color: var(--wd-warn); }
+  .widget .syp.high b { color: var(--wd-danger); }
+  .widget .syi { display: grid; grid-template-columns: minmax(0, 1fr) 52px 54px; align-items: center; gap: 8px; line-height: 19px; white-space: nowrap; }
+  .widget .syi .n { overflow: hidden; text-overflow: ellipsis; }
+  .widget .syi .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .widget .syi .bar { height: 4px; border-radius: 2px; background: var(--home-tile-h); overflow: hidden; }
+  .widget .syi .bar span { display: block; height: 100%; border-radius: 2px; background: var(--wd-acc); }
+  .widget button.sym { align-self: flex-start; margin: 0 -6px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--home-sub); font: inherit; font-size: 11.5px; line-height: 19px; cursor: pointer; }
+  .widget button.sym:hover { background: var(--home-tile); color: var(--home-fg); }
+  .widget button.sym[hidden] { display: none; }
+  .widget .syb { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--home-line); color: var(--home-sub); }
+  .widget .syb .syi { grid-template-columns: minmax(0, 1fr) auto; }
+  .widget .syb small { display: block; font-size: 11px; line-height: 15px; word-break: keep-all; }
+  .widget .syg { display: block; width: 100%; flex: 1 0 32px; height: 32px; margin-top: 6px; border-bottom: 1px solid var(--home-line); }
   .widget .syg polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .widget .syg .c { stroke: var(--wd-acc); stroke-width: 2; }
   .widget .syg .m { stroke: var(--home-sub); stroke-width: 1; }
@@ -9109,7 +9128,7 @@ document.addEventListener("keyup", e => { if (e.key === "Alt" && Switcher.held &
    9-4. 위젯: 첫 화면 위에 얹는 작은 판
    - 종류: 시계 · 달력 · 메모 · ECU ALM 챙길 일 · 프로젝트 일정 · 단계별 승인 · PC 상태 (WIDGETS 에 항목을 넣으면 늘어남)
    - 넣기: 오른쪽 위 [위젯] 단추 또는 바탕 우클릭. 옮기기: 위쪽 이름을 끌기 (이름에 초점을 두고 화살표 키도 됨). 빼기: ✕ · Delete
-   - 자리는 localStorage webdesktop.widgets {v, list: [{id, type, side, x, y, note}]}. 가까운 쪽 끝(side)에서 잰 거리라
+   - 자리는 localStorage webdesktop.widgets {v: 2, list: [{id, type, side, x, y, note}]}. 가까운 쪽 끝(side)에서 잰 거리라
      창 크기가 바뀌어도 그 끝에 붙어 있고, 화면 밖으로 나가게 되면 보일 때만 안으로 옮겨 그림(저장한 자리는 그대로)
    - 바탕 폭이 1080px 보다 좁으면 바로가기 아래에 줄지어 놓음 (끌면 차례가 바뀜)
    - ECU ALM 내용은 런처의 /alm/widgets 로 웹 데스크톱에 로그인한 계정이 볼 수 있는 것만. 로그인 전 · 로그아웃하면 지우고 숨김.
@@ -9378,22 +9397,26 @@ const WIDGETS = {
       });
     }) };
   } },
-  // PC 상태: 런처의 /api/system/usage (이 PC의 CPU · 메모리 사용률)를 2초마다 읽음. 화면과 위젯이 보일 때만 읽고,
+  // PC 상태: 런처의 /api/system/usage (CPU 사용률, 툴마다 쓰는 메모리, PC 전체 메모리)를 2초마다 읽음. 화면과 위젯이 보일 때만 읽고,
   // 지난 2분(60번)을 선으로 그림. 잠시 안 보다가 돌아오면 선을 새로 시작. 세 번 잇달아 못 읽으면 값을 지우고 20초마다만 다시 해 봄
-  system: { name: "PC 상태", desc: "이 PC의 CPU · 메모리 사용량", h: 204, icon: WI("M6 6h8v8H6zM8.5 3v3M11.5 3v3M8.5 14v3M11.5 14v3M3 8.5h3M3 11.5h3M14 8.5h3M14 11.5h3"), mount(w, body, foot) {
-    const EVERY = 2000, KEEP = 60, NS = "http://www.w3.org/2000/svg", hist = [];
-    let last = null, err = "", busy = false, fails = 0, skip = 0, at = 0;
+  // 툴 메모리 = 툴 서버와 그 서버가 띄운 프로그램 + 웹 데스크톱 자신. 툴의 화면은 브라우저 안에서 돌아 툴별로 나눌 수 없으므로
+  // 합계에 넣지 않고 그렇게 적음 (런처가 브라우저를 찾은 PC 에서는 그 브라우저 전체를 따로 보여 줌)
+  system: { name: "PC 상태", desc: "CPU · 툴마다 쓰는 메모리", h: 368, icon: WI("M6 6h8v8H6zM8.5 3v3M11.5 3v3M8.5 14v3M11.5 14v3M3 8.5h3M3 11.5h3M14 8.5h3M14 11.5h3"), mount(w, body, foot) {
+    const EVERY = 2000, KEEP = 60, ROWS = 5, NS = "http://www.w3.org/2000/svg", hist = [];
+    let last = null, err = "", busy = false, fails = 0, skip = 0, at = 0, all = false;
     const row = label => {
       const r = mk("div", "sy"), top = mk("div", "syt"), note = mk("span", "n"), val = mk("span", "v"), bar = mk("div", "bar"), fill = mk("span");
       bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", label + " 사용률"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
       bar.appendChild(fill); top.append(mk("b", "", label), note, val); r.append(top, bar);
       return { r, note, val, bar, fill };
     };
-    const cpu = row("CPU"), mem = row("메모리");
+    const cpu = row("CPU"), mem = row("툴 메모리"), rest = mk("span", "rest"), pc = mk("div", "syp"), list = mk("div", "syl"), more = mk("button", "sym"), web = mk("div", "syb");
+    mem.bar.classList.add("two"); mem.bar.appendChild(rest);
+    more.onclick = () => { all = !all; paint(); };
     const svg = document.createElementNS(NS, "svg"), lm = document.createElementNS(NS, "polyline"), lc = document.createElementNS(NS, "polyline");
     svg.setAttribute("viewBox", "0 0 236 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "syg"); svg.setAttribute("role", "img");
     lm.setAttribute("class", "m"); lc.setAttribute("class", "c"); svg.append(lm, lc);
-    const gb = n => (n / 1073741824).toFixed(1);
+    const gb = n => (n / 1073741824).toFixed(1), size = n => n < 1048576000 ? Math.round(n / 1048576) + " MB" : gb(n) + " GB";
     const set = (x, pct, note) => {
       const ok = typeof pct === "number";
       x.val.textContent = ok ? Math.round(pct) + "%" : "–";
@@ -9401,6 +9424,35 @@ const WIDGETS = {
       x.fill.style.width = (ok ? Math.max(0, Math.min(100, pct)) : 0) + "%";
       x.r.classList.toggle("warn", ok && pct >= 75 && pct < 90); x.r.classList.toggle("high", ok && pct >= 90);
       ok ? x.bar.setAttribute("aria-valuenow", Math.round(pct)) : x.bar.removeAttribute("aria-valuenow");
+    };
+    // 툴 메모리: 막대는 PC 메모리에서 툴이 쓰는 만큼(진하게)과 다른 프로그램이 쓰는 만큼(흐리게)
+    const setTools = (m, t) => {
+      const pct = m ? m.percent : null, share = m && t ? Math.min(m.percent, t.total * 100 / m.total) : 0;
+      set(mem, share, !t ? "읽을 수 없음" : t.list.length > 1 ? `툴 서버 ${t.list.length - 1}개` : "켜진 툴 서버 없음");
+      mem.r.classList.remove("warn", "high");
+      mem.val.textContent = t ? size(t.total) : "–";
+      mem.bar.setAttribute("aria-label", "PC 메모리에서 툴이 쓰는 몫");
+      rest.style.width = (pct == null ? 0 : Math.max(0, pct - share)) + "%";
+      pc.replaceChildren(mk("span", "", m ? `PC 전체 ${gb(m.used)} / ${gb(m.total)} GB` : "PC 전체 읽을 수 없음"), mk("b", "", m ? Math.round(pct) + "%" : "–"));
+      pc.className = "syp" + (pct >= 90 ? " high" : pct >= 75 ? " warn" : "");
+      const rows = t ? t.list : [], show = all || rows.length <= ROWS ? rows : rows.slice(0, ROWS - 1), hid = rows.slice(ROWS - 1);
+      list.replaceChildren(...show.map(x => {
+        const r = mk("div", "syi"), bar = mk("div", "bar"), fill = mk("span"), part = t.total ? x.mem * 100 / t.total : 0;
+        fill.style.width = part + "%"; bar.appendChild(fill);
+        r.append(mk("span", "n", x.name), bar, mk("span", "v", size(x.mem)));
+        r.title = `${x.name} ${size(x.mem)} · 툴 합계의 ${Math.round(part)}% · 프로세스 ${x.procs}개`;
+        return r;
+      }));
+      more.hidden = rows.length <= ROWS;
+      more.textContent = all ? "줄여 보기" : `그 밖 ${hid.length}개 ${size(hid.reduce((n, x) => n + x.mem, 0))} 보기`;
+      more.setAttribute("aria-expanded", String(all));
+      const b = t && t.browser, say = Object.entries(last.why || {}).map(([k, v]) => `${{ cpu: "CPU", mem: "PC 메모리", tools: "툴 메모리" }[k] || k}를 읽지 못함: ${v || "까닭을 알 수 없음"}`);
+      if (t) say.push(b ? "툴 화면은 이 안에 있어 툴별로 나눌 수 없음. 다른 탭도 들어 있어 합계에서 뺌" : "브라우저 안에서 도는 툴 화면은 재지 못해 빠져 있음");
+      if (t && t.missing.length) say.push(`재지 못한 서버: ${t.missing.join(" · ")}`);
+      web.replaceChildren(...say.map(x => mk("small", "", x)));
+      if (b) { const r = mk("div", "syi"); r.append(mk("span", "n", `${b.name} 전체`), mk("span", "v", size(b.mem))); web.prepend(r); }
+      web.title = "AllInOneDesign · AllInOneCode · DiagStudio · EOL 스튜디오 · 안전 분석 · 음성 기록은 따로 도는 서버가 없어 브라우저 메모리만 씁니다.";
+      web.hidden = !web.childNodes.length;
     };
     const line = (el, key) => el.setAttribute("points", hist.map((h, i) => h[key] == null ? "" : `${(236 - (hist.length - 1 - i) * 236 / (KEEP - 1)).toFixed(1)},${(38 - h[key] * 0.36).toFixed(1)}`).filter(Boolean).join(" "));
     const say = (text, label, act) => {
@@ -9411,14 +9463,14 @@ const WIDGETS = {
     const can = () => IS_LOCAL && location.protocol.startsWith("http");
     const paint = () => {
       foot.textContent = foot.title = "";
-      if (!can()) return say("내 PC에서 시작 스크립트로 열면 CPU · 메모리 사용량이 나옵니다.");
+      if (!can()) return say("내 PC에서 시작 스크립트로 열면 CPU 와 툴마다 쓰는 메모리가 나옵니다.");
       if (!last) return err ? say(err + ".", "다시 읽기", () => { err = ""; fails = 0; paint(); load(); }) : say("읽는 중…");
-      if (svg.parentNode !== body) body.replaceChildren(cpu.r, mem.r, svg);
+      if (svg.parentNode !== body) body.replaceChildren(cpu.r, mem.r, pc, list, more, web, svg);
       set(cpu, last.cpu, last.cpu == null ? "읽을 수 없음" : last.cores ? `${last.cores}코어` : "");
-      set(mem, last.mem ? last.mem.percent : null, last.mem ? `${gb(last.mem.used)} / ${gb(last.mem.total)} GB` : "읽을 수 없음");
+      setTools(last.mem, last.tools);
       line(lc, "cpu"); line(lm, "mem");
-      svg.setAttribute("aria-label", `지난 ${Math.round(hist.length * EVERY / 1000)}초 동안의 CPU · 메모리 사용률`);
-      foot.textContent = foot.title = err ? `새로 읽지 못함: ${err}` : "지난 2분 · 굵은 선 CPU · 가는 선 메모리";
+      svg.setAttribute("aria-label", `지난 ${Math.round(hist.length * EVERY / 1000)}초 동안의 CPU · PC 메모리 사용률`);
+      foot.textContent = foot.title = err ? `새로 읽지 못함: ${err}` : "지난 2분 · 굵은 선 CPU · 가는 선 PC 메모리";
     };
     const load = async () => {
       if (busy || !can()) return;
@@ -9429,6 +9481,7 @@ const WIDGETS = {
         const j = await r.json();
         if (!j.ok) throw new Error("이 PC에서는 사용량을 읽을 수 없습니다");
         if (Date.now() - at > 5 * EVERY) hist.length = 0;              // 한동안 읽지 않았으면 선을 잇지 않음
+        if (!("tools" in j)) j.why = { ...j.why, tools: "런처가 예전 것입니다. 웹 데스크톱을 껐다가 다시 켜세요" };      // 새로 받은 뒤 다시 켜지 않음
         hist.push({ cpu: j.cpu, mem: j.mem ? j.mem.percent : null }); if (hist.length > KEEP) hist.shift();
         last = j; err = ""; fails = 0; at = Date.now();
       } catch (e) {
@@ -9455,9 +9508,9 @@ var Widgets = {
     if (!v || !Array.isArray(v.list)) return this.DEFAULT.map(type => ({ id: this.newId(), type, side: "r", x: null, y: null }));
     return v.list.filter(w => w && Object.hasOwn(WIDGETS, w.type) && typeof w.id === "string" && !seen.has(w.id) && (WIDGETS[w.type].many || !seen.has("type:" + w.type))
         && seen.add(w.id) && seen.add("type:" + w.type)).slice(0, this.MAX)
-      .map(w => ({ id: w.id, type: w.type, side: w.side === "l" ? "l" : "r", x: num(w.x), y: num(w.y), ...(w.type === "memo" ? { note: w.note } : {}) }));
+      .map(w => ({ id: w.id, type: w.type, side: w.side === "l" ? "l" : "r", x: num(w.x), y: num(w.y), ...(w.grew || (w.type === "system" && !(v.v >= 2)) ? { grew: 1 } : {}), ...(w.type === "memo" ? { note: w.note } : {}) }));
   },
-  save() { store.set(this.KEY, { v: 1, list: this.list }); },
+  save() { store.set(this.KEY, { v: 2, list: this.list }); },
   newId() { return Math.random().toString(36).slice(2, 10); },
   has(type) { return this.list.some(w => w.type === type); },
   flow() { return desktopEl.clientWidth < this.FREE; },
@@ -9548,6 +9601,10 @@ var Widgets = {
       this.list.forEach(w => {
         const s = this.size(w), el = this.live.get(w.id)?.el;
         if (!el) return;
+        if (w.grew) {                                                  // PC 상태가 길어지기 전(v 1)에 놓은 자리: 아래 위젯을 덮으면 빈자리로 한 번 옮김
+          delete w.grew; moved = true;
+          if (w.y != null && this.list.some(o => o !== w && o.y != null && this.hit(this.clamp(this.rect(w, W, H), W, H), this.rect(o, W, H)))) w.x = w.y = null;
+        }
         if (w.x == null || w.y == null) { Object.assign(w, this.spot(s, [...placed, ...this.list.filter(o => o !== w && o.y != null).map(o => this.rect(o, W, H))], W, H)); moved = true; }
         const want = this.rect(w, W, H);
         let r = this.clamp(want, W, H);
