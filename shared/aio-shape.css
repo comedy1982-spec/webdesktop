@@ -1,17 +1,20 @@
-/* 웹 데스크톱과 그 안의 모든 툴이 함께 쓰는 모서리 (version 1). Claude 데스크톱의 화면을 본보기로 한 크기입니다.
+/* 웹 데스크톱과 그 안의 모든 툴이 함께 쓰는 모서리 (version 2). Claude 데스크톱의 화면을 본보기로 한 크기입니다.
    원본은 webdesktop/shared/aio-shape.css 하나. 바꿀 때는 원본을 고친 뒤 각 저장소의 사본에 그대로 복사합니다 (tests/test_shape.py 가 비교).
    각 화면의 CSS 에는 border-radius 에 숫자 대신 이 이름을 적습니다.
      xs    표 안의 작은 표식 · 체크 칸 · 키 이름
-     sm    도구 줄의 작은 단추 · 메뉴와 목록의 줄 · 배지
+     sm    도구 줄의 작은 단추 · 메뉴와 목록의 줄 · 배지 · 서로 붙은 도킹 패널
      md    단추 · 입력 칸 · 탭
-     lg    도킹 패널 · 패널 안의 카드 · 메뉴 (안쪽 줄 sm + 여백 4px)
+     lg    패널 안의 카드 · 메뉴 (안쪽 줄 sm + 여백 4px)
      xl    창 · 떼어 낸 창 · 카드 · 떠오르는 판
      2xl   대화 상자 · 첫 화면의 큰 판
      full  개수 표시처럼 양끝이 둥근 것
    안쪽이 바깥보다 둥글면 모서리에 틈이 생깁니다. 테두리 안의 머리말은 calc(var(--aio-r-xl) - 1px) 처럼 테두리만큼 뺍니다.
    네모로 두는 것: 표의 칸 · 코드와 로그 · 회로와 도면, 화면에 꽉 차거나 가장자리 · 칸에 붙인 창, 인쇄하는 문서와 내보낸 보고서, 2px 이하의 표식.
-   --aio-gap 은 도킹 패널 사이의 틈: 둥근 모서리가 서로 닿지 않는 가장 작은 간격입니다. */
+   서로 붙은 도킹 패널 사이에는 틈을 두지 않고, 두 테두리를 --aio-seam 만큼 겹쳐 선 하나로 보이게 합니다 (Claude 의 창과 같음).
+   스크롤바의 손잡이는 양옆을 2px 비워 가늘게 보입니다. 잡히는 폭은 그대로입니다. */
 :root {
   --aio-r-xs: 4px; --aio-r-sm: 6px; --aio-r-md: 8px; --aio-r-lg: 10px; --aio-r-xl: 12px; --aio-r-2xl: 16px; --aio-r-full: 999px;
-  --aio-gap: 6px;
+  --aio-seam: 1px;
 }
+::-webkit-scrollbar-thumb { border: 2px solid transparent !important; background-clip: padding-box !important; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { border-width: 1px !important; }
