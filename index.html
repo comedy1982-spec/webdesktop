@@ -204,7 +204,7 @@
     background: transparent; color: #e2e8f0; font-size: 14px; cursor: pointer; text-align: left;
   }
   #menu button:hover { background: #334155; }
-  #menu .mini { width: 26px; height: 26px; border-radius: var(--aio-r-md); display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; font-size: 14px; }
+  #menu .mini { width: 28px; height: 28px; border-radius: var(--aio-r-md); display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; font-size: 14px; }
   #menu .mini.pic { object-fit: contain; border-radius: 0; }
 
   /* ---------- 계산기 ---------- */
@@ -261,6 +261,8 @@
   .alm { padding: 22px; display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
   .alm .head { display: flex; align-items: center; gap: 12px; }
   .alm .logo { width: 48px; height: 48px; border-radius: var(--aio-r-xl); display: flex; align-items: center; justify-content: center; }
+  .alm .logo.pic { width: 56px; height: 56px; border-radius: 0; }
+  .alm .logo img { width: 100%; height: 100%; object-fit: contain; }
   .alm .head b { display: block; font-size: 18px; }
   .alm .head small { color: var(--wd-mute); font-size: 12.5px; }
   .alm .stages { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -806,7 +808,7 @@
   .win.tinted .titlebar button { color: var(--wd-sub); }
   .win.tinted .titlebar button:hover { background: var(--wd-hover); }
   .win.tinted .titlebar button.close:hover { background: #c42b1c; color: #fff; }
-  .ico { width: 20px; height: 20px; border-radius: var(--aio-r-sm); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  .ico { width: 22px; height: 22px; border-radius: var(--aio-r-sm); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
          overflow: hidden; color: #fff; font-size: 10px; font-weight: 700; }
   .ico.pic { border-radius: 0; }
   .ico img { width: 100%; height: 100%; object-fit: contain; }
@@ -825,14 +827,14 @@
          display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .pin:hover { background: var(--wd-hover); }
   .pin.on { background: var(--wd-sel); }
-  .pin .ico { width: 26px; height: 26px; border-radius: var(--aio-r-md); font-size: 12px; }
+  .pin .ico { width: 28px; height: 28px; border-radius: var(--aio-r-md); font-size: 12px; }
   .pin .ico.pic { border-radius: 0; }
   .pin .dot { position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--wd-mute); }
   .pin.on .dot { width: 16px; margin-left: -8px; background: var(--wd-acc); }
   .pin .n { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--aio-r-full); box-sizing: border-box;
             background: var(--wd-fg); color: var(--wd-win); font-size: 10px; line-height: 16px; text-align: center; font-weight: 700; }
   .task { background: transparent; color: var(--wd-fg); display: inline-flex; align-items: center; gap: 8px; max-width: 220px; flex-shrink: 0; padding: 0 10px 0 8px; }
-  .task .ico { width: 18px; height: 18px; border-radius: var(--aio-r-sm); font-size: 9px; }
+  .task .ico { width: 22px; height: 22px; border-radius: var(--aio-r-sm); font-size: 9px; }
   .task .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .task.tinted { box-shadow: none; }
   .task.tinted .tt::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); margin-right: 6px; vertical-align: 1px; }
@@ -1248,21 +1250,21 @@ const Motion = {
    ========================================================= */
 const APPS = {
   // AI 비서: 요청을 듣고 툴별 에이전트(ECU ALM · AllInOneCode · AllInOneDesign · 데스크톱)에게 일을 나눠 맡김 (아래 'AI 비서')
-  // icon: 첫 화면 바로가기 · 앱 모음 · 시작 메뉴에 쓰는 그림 (icons/). 없으면 glyph 를 씀
-  assistant: { name: "AI 비서", color: "#7c3aed", w: 560, h: 680, mount: mountAssistant, icon: "icons/assistant.svg",
+  // icon: 첫 화면 바로가기 · 앱 모음 · 시작 메뉴 · 작업 표시줄 · 창 제목 · 총괄 · 툴 켜는 화면에 쓰는 그림 (icons/, 사용자 시안에서 떼어 낸 것). 없으면 glyph 를 씀
+  assistant: { name: "AI 비서", color: "#7c3aed", w: 560, h: 680, mount: mountAssistant, icon: "icons/assistant.png",
                glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l1.3 3.4 3.4 1.3-3.4 1.3L8 11.2 6.7 7.8 3.3 6.5l3.4-1.3z" fill="#fde047" stroke="#fde047"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="#fff"/><path d="M3 11.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z" fill="#fff"/></svg>` },
   // 총괄: AI 비서와 툴이 이어진 모습 (앱 ID 는 예전 'ASPICE 총괄' 그대로라 바로가기와 작업 표시줄 고정이 이어짐)
   aspice:   { name: "총괄", color: "#4f46e5", w: 1260, h: 830, mount: mountConductor, icon: "icons/aspice.png",
               glyph: `<svg width="66%" height="66%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5L8 12.5l5.5-9"/><circle cx="2.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="13.5" cy="3.5" r="1.3" fill="#fff"/><circle cx="8" cy="12.5" r="1.3" fill="#fde047" stroke="#fde047"/><path d="M5.6 8h4.8" stroke-dasharray="1.2 1.6"/></svg>` },
   // AI 연결: AI 비서와 툴이 쓸 LLM 설정
-  aiset:    { name: "AI 연결", color: "#475569", w: 620, h: 760, mount: mountAiSetup,
+  aiset:    { name: "AI 연결", color: "#475569", w: 620, h: 760, mount: mountAiSetup, icon: "icons/aiset.png",
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 1.8v3M10.5 1.8v3M3.6 4.8h8.8v2.4a4.4 4.4 0 0 1-8.8 0zM8 11.6v2.6"/></svg>` },
   // 문제 접수함: AI 비서로 접수한 문제 · 개선 제안. 누구나 자기 것과 답을 보고, 관리자는 모두 보며 진단 정보 · 로그를 받아 고침
-  reports:  { name: "문제 접수함", color: "#0369a1", w: 1000, h: 720, mount: mountReports,
+  reports:  { name: "문제 접수함", color: "#0369a1", w: 1000, h: 720, mount: mountReports, icon: "icons/reports.png",
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l1.8-6.2h8.4L14 9.5v3a.9.9 0 0 1-.9.9H2.9a.9.9 0 0 1-.9-.9z"/><path d="M2 9.5h3.4a2.6 2.6 0 0 0 5.2 0H14"/></svg>` },
-  calc:     { name: "계산기", glyph: "=",  color: "#2563eb", w: 300, h: 430, mount: mountCalc },
-  memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo },
-  sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet,
+  calc:     { name: "계산기", glyph: "=",  color: "#2563eb", w: 300, h: 430, mount: mountCalc, icon: "icons/calc.png" },
+  memo:     { name: "메모장", glyph: "M",  color: "#16a34a", w: 560, h: 400, mount: mountMemo, icon: "icons/memo.png" },
+  sheet:    { name: "엑셀", color: "#0f766e", w: 780, h: 500, mount: mountSheet, icon: "icons/sheet.png",
               glyph: `<svg width="60%" height="60%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 6h13M1.5 10h13M6 2v12M10.5 2v12"/></svg>` },
   browser:  { name: "브라우저", color: "#7c3aed", w: 900, h: 600, mount: mountBrowser, icon: "icons/browser.png",
               glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c-2.2 2.4-2.2 10.2 0 12.6M8 1.7c2.2 2.4 2.2 10.2 0 12.6"/></svg>` },
@@ -1280,13 +1282,13 @@ const APPS = {
   diag: { name: "DiagStudio", color: "#b45309", w: 1120, h: 760, mount: mountDiag, icon: "icons/diag.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12.5L5 11l3-6 3 5 3.5-6"/><path d="M1.5 7.5h13" stroke-dasharray="2 2"/></svg>` },
   // EOL 스튜디오 (eol-studio 저장소, 런처의 /eol/): ECU ALM 의 요구사항과 받아 둔 설계 결과에서 EOL 검사 항목 · 예상 시간 · 공백을 뽑음
-  eol: { name: "EOL 스튜디오", color: "#a21caf", w: 1180, h: 780, mount: mountEol,
+  eol: { name: "EOL 스튜디오", color: "#a21caf", w: 1180, h: 780, mount: mountEol, icon: "icons/eol.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l1.3 1.3L5.6 3M2 9l1.3 1.3L5.6 8M8 4.2h6M8 9.2h2.5"/><circle cx="12" cy="11.5" r="2.6"/><path d="M12 10.3v1.3l.9.6"/></svg>` },
   // TestAutoStudio (test-automation-studio 저장소의 TestAutoStudio 폴더): TRACE32 · CANoe · CANape 로 SW 시험을 자동 실행하는 웹 대시보드. 런처가 Flask 서버를 켬
-  tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas,
+  tas: { name: "TestAutoStudio", color: "#0f766e", w: 1280, h: 820, mount: mountTas, icon: "icons/tas.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.8h4M6.8 1.8v4L3 12.6a1 1 0 0 0 .9 1.6h8.2a1 1 0 0 0 .9-1.6L9.2 5.8v-4"/><path d="M5.6 10.4l1.6 1.5 3-3"/></svg>` },
   // UT/IT Studio (sw_ut_it 저장소): C 코드의 유닛 시험(SWE.4, MC/DC) · 통합 시험(SWE.5, 함수 · 호출 커버리지). 런처가 Flask 서버를 켬
-  utit: { name: "UT/IT Studio", color: "#1d4ed8", w: 1320, h: 840, mount: mountUtit,
+  utit: { name: "UT/IT Studio", color: "#1d4ed8", w: 1320, h: 840, mount: mountUtit, icon: "icons/utit.png",
           glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="5" height="5" rx="1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1"/><path d="M4.3 6.8v2.4h7.4V6.8M8 9.2v1"/><path d="M5.6 12.6l1.7 1.6 3.2-3.2"/></svg>` },
   // 안전 분석 (safety-analysis 저장소, 런처의 /safety/): 차량 환경 시뮬레이션으로 안전 목표 · ASIL · FTTI 를 뽑아 ECU ALM 에 보냄
   safety: { name: "안전 분석", color: "#b91c1c", w: 1200, h: 800, mount: mountSafety, icon: "icons/safety.png",
@@ -1301,15 +1303,17 @@ const APPS = {
   dfmea: { name: "SW DFMEA", color: "#7c3aed", w: 1320, h: 820, mount: mountDfmea, icon: "icons/dfmea.png",
            glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.2 2v4.1c0 3-2.1 5.2-5.2 6.3-3.1-1.1-5.2-3.3-5.2-6.3V3.8z"/><path d="M8 5.2v3.6M8 11h.01"/></svg>` },
   // GitStudio (git-studio 저장소): SourceTree 처럼 쓰는 Git 화면. ECU ALM 의 CR · 문제 · 요구사항으로 브랜치와 pull request 를 만듦. 런처가 Python 서버를 켬
-  gitstudio: { name: "GitStudio", color: "#0b5cad", w: 1320, h: 820, mount: mountGitStudio,
+  gitstudio: { name: "GitStudio", color: "#0b5cad", w: 1320, h: 820, mount: mountGitStudio, icon: "icons/gitstudio.png",
                glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 7.1c0 2.6-3.2 2.4-7 3.4"/></svg>` },
   // MISRA C 검사 (misrac-rule-checker 저장소): C 소스 폴더에서 MISRA C:2012 규칙 위반과 실행 오류 의심을 찾고 편차 · 보고서를 관리. 런처가 Python 서버를 켬
-  misra: { name: "MISRA C 검사", color: "#4d7c0f", w: 1280, h: 820, mount: mountMisra,
+  misra: { name: "MISRA C 검사", color: "#4d7c0f", w: 1280, h: 820, mount: mountMisra, icon: "icons/misra.png",
            glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8H4a1.2 1.2 0 0 0-1.2 1.2v10A1.2 1.2 0 0 0 4 14.2h8a1.2 1.2 0 0 0 1.2-1.2V5.5z"/><path d="M9.5 1.8v3.7h3.7"/><path d="M5.6 9.6l1.7 1.7 3.1-3.3"/></svg>` },
   // AllInOneCode (allinonecode): ECU ALM 의 SWE.1~3·HSI 로 C 코드·유닛 테스트를 만듦. ECU ALM 창과 서로 주고받음 (아래 Bridge)
   aic: { name: "AllInOneCode", color: "#0f766e", w: 1180, h: 760, mount: mountAic, icon: "icons/aic.png",
          glyph: `<svg width="62%" height="62%" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4L2 8l3.5 4M10.5 4L14 8l-3.5 4M9 2.5l-2 11"/></svg>` },
 };
+// 툴을 켜는 화면 맨 위의 그림
+const appLogo = a => a.icon ? `<div class="logo pic"><img src="${a.icon}" alt="" draggable="false"></div>` : `<div class="logo" style="background:${a.color}">${a.glyph}</div>`;
 const ALM_URL = "http://localhost:8765";
 // 내 PC에서 띄웠는지 (start_web_desktop.bat 으로 열면 http://localhost:8000)
 // ECU ALM 로그인 쿠키는 SameSite=Strict 라서, 웹 데스크톱과 ALM(localhost:8765)이 같은 사이트여야
@@ -1844,7 +1848,7 @@ function mountAlmLocal(root, opts = {}) {
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">
-        <div class="logo" style="background:#1F5FBF">${APPS.alm.glyph}</div>
+        ${appLogo(APPS.alm)}
         <div><b>ECU ALM</b><small class="st">상태 확인 중…</small></div>
       </div>
       <div class="cfg" hidden>
@@ -1921,7 +1925,7 @@ function mountAlm(root, opts) {
   root.innerHTML = `
     <div class="alm">
       <div class="head">
-        <div class="logo" style="background:#1F5FBF">${APPS.alm.glyph}</div>
+        ${appLogo(APPS.alm)}
         <div><b>ECU ALM</b><small>ASPICE PAM 4.0 요구사항 관리</small></div>
       </div>
       <div class="stages">${stages.map(s => `<span>${s}</span>`).join("")}</div>
@@ -2499,7 +2503,7 @@ const PEERS = {
 // DiagStudio: 런처가 /diag/ 로 주는 화면을 창 안에. 밝기는 처음과 바뀔 때 알려 줌. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountDiag(root, opts = {}) {
   let alive = true;
-  const app = APPS.diag, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.diag, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
@@ -2538,7 +2542,7 @@ function mountDiag(root, opts = {}) {
 // 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountEol(root, opts = {}) {
   let alive = true;
-  const app = APPS.eol, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.eol, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
@@ -2576,7 +2580,7 @@ function mountEol(root, opts = {}) {
 // 안전 분석: 런처가 /safety/ 로 주는 화면(안전 목표 워크시트 · 차량 3D)을 창 안에. 밝기와 ECU ALM 항목 열기는 Bridge 로 주고받음. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountSafety(root, opts = {}) {
   let alive = true;
-  const app = APPS.safety, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.safety, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
@@ -2614,7 +2618,7 @@ function mountSafety(root, opts = {}) {
 // 음성 기록: 런처가 /voice/ 로 주는 화면을 창 안에 (마이크 허용). 런처가 폴더를 못 찾았으면 경로를 받음
 function mountVoice(root, opts = {}) {
   let alive = true;
-  const app = APPS.voice, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.voice, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">찾는 중…</small></div></div>
@@ -2652,7 +2656,7 @@ function mountVoice(root, opts = {}) {
 // 회의: 런처가 회의 서버(Node)를 켜고, 켜지면 창 안에 (카메라 · 마이크 · 화면 공유 허용). 처음 한 번은 라이브러리 받기
 function mountMeet(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.meet, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.meet, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">회의 서버 확인 중…</small></div></div>
@@ -2715,7 +2719,7 @@ function mountMeet(root, opts = {}) {
 // 이미 켜져 있으면(run_web.bat) 그대로 보여 줌. 런처가 폴더를 못 찾았으면 경로를 받음
 function mountTas(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.tas, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.tas, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">TestAutoStudio 서버 확인 중…</small></div></div>
@@ -2779,7 +2783,7 @@ function mountTas(root, opts = {}) {
 // UT/IT Studio: 런처가 sw_ut_it 의 서버(http://localhost:5050)를 켜고 창 안에 보여 줌. 처음에는 라이브러리(flask · libclang · z3)를 설치하느라 몇 분 걸릴 수 있음
 function mountUtit(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.utit, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.utit, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">UT/IT Studio 서버 확인 중…</small></div></div>
@@ -2842,7 +2846,7 @@ function mountUtit(root, opts = {}) {
 
 function mountDfmea(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.dfmea, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.dfmea, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">SW DFMEA 서버 확인 중…</small></div></div>
@@ -2906,7 +2910,7 @@ function mountDfmea(root, opts = {}) {
 // GitStudio: 런처가 켠 서버(기본 8770)의 화면을 창 안에. 같은 브라우저의 ECU ALM 로그인으로 ECU ALM 의 CR · 요구사항을 읽고 씀 (토큰 없이)
 function mountGitStudio(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.gitstudio, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.gitstudio, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">GitStudio 서버 확인 중…</small></div></div>
@@ -2970,7 +2974,7 @@ function mountGitStudio(root, opts = {}) {
 // MISRA C 검사: 런처가 켠 서버(기본 8795)의 화면을 창 안에. 밝기와 로그인한 사람(편차를 처리한 사람 칸)은 Bridge 의 hello 로 알림
 function mountMisra(root, opts = {}) {
   let alive = true, timer = 0;
-  const app = APPS.misra, logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const app = APPS.misra, logo = appLogo(app);
   root.innerHTML = `
     <div class="alm almwait">
       <div class="head">${logo}<div><b>${app.name}</b><small class="st">MISRA C 검사 서버 확인 중…</small></div></div>
@@ -3036,7 +3040,7 @@ function mountAic(root, opts = {}) { return mountPeer("aic", root, opts); }
 function mountPeer(kind, root, opts = {}) {
   let alive = true;
   const app = APPS[kind], spec = PEERS[kind];
-  const logo = `<div class="logo" style="background:${app.color}">${app.glyph}</div>`;
+  const logo = appLogo(app);
   if (!IS_LOCAL) {
     root.innerHTML = `
       <div class="alm">
@@ -3876,7 +3880,8 @@ function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
   const links = Object.fromEntries(condLinks().map(l => [l.key, l]));
   let s = `<defs><linearGradient id="${uid}-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:${V("ai1")}"/><stop offset="1" style="stop-color:${V("ai2")}"/></linearGradient><linearGradient id="${uid}-h"><stop offset="0" style="stop-color:${V("ai1")}"/><stop offset="1" style="stop-color:${V("ai2")}"/></linearGradient></defs>`;
   // 비서
-  s += `<rect x="28" y="${by}" width="${W - 56}" height="${bh}" rx="16" stroke="url(#${uid}-h)" style="fill:${V("ai-bg")};stroke-width:1.5"/><circle cx="66" cy="${by + bh / 2}" r="14" fill="none" stroke="url(#${uid}-a)" stroke-width="4.8" stroke-dasharray="72.8 15.2" stroke-linecap="round" transform="rotate(-60 66 ${by + bh / 2})"/>`
+  s += `<rect x="28" y="${by}" width="${W - 56}" height="${bh}" rx="16" stroke="url(#${uid}-h)" style="fill:${V("ai-bg")};stroke-width:1.5"/>`
+    + (art.assistant ? art.assistant(38, by + 13, 48) : `<circle cx="66" cy="${by + bh / 2}" r="14" fill="none" stroke="url(#${uid}-a)" stroke-width="4.8" stroke-dasharray="72.8 15.2" stroke-linecap="round" transform="rotate(-60 66 ${by + bh / 2})"/>`)
     + T(94, by + 33, "AI 비서", { z: 16, w: 700 }) + T(94, by + 53, "요청을 나누어 맡기고 모읍니다", { z: 12.5, f: "mute" });
   v.stations.forEach(([a, b, k], i) => {
     const x = [400, 606, 826, 1034][i], y = by + bh / 2, dim = k === "todo" || k === "off";
@@ -3897,7 +3902,7 @@ function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
   COND_TOOLS.forEach((t, i) => {
     const q = v.tools[t.id], x = X(i), nm = names[t.id] || t.id, f = q.now || q.k === "err" ? KC[q.k] : q.k === "done" ? "ok" : v.idle && q.open ? "sub" : "mute", io = condIo(t.id);
     s += `<g class="tool" role="button" tabindex="0" data-app="${t.id}" aria-label="${condEsc(`${nm} 열기. ${q.line}`)}"><title>${condEsc(`${nm}: ${q.line}`)}</title>` + box(x, ty, cw, th, 14, "card", q.now ? KC[q.k] : "line", q.now ? 2 : 1, "box")
-      + (art[t.id] ? art[t.id](x + 14, ty + 14, 30) : "") + T(x + 54, ty + 27, condFit(nm, cw - 64, 14), { z: 14, w: 700 }) + T(x + 54, ty + 44, condFit(t.does, cw - 58, 12), { z: 12, f: "mute" }) + (q.open ? dot(x + cw - 13, ty + 13, 4, "ok") : "")
+      + (art[t.id] ? art[t.id](x + 13, ty + 12, 35) : "") + T(x + 54, ty + 27, condFit(nm, cw - 64, 14), { z: 14, w: 700 }) + T(x + 54, ty + 44, condFit(t.does, cw - 58, 12), { z: 12, f: "mute" }) + (q.open ? dot(x + cw - 13, ty + 13, 4, "ok") : "")
       + L(`M${x + 14} ${ty + 62}h${cw - 28}`, "line") + T(x + 14, ty + 84, condFit(q.line, cw - 26, 12.5), { z: 12.5, w: q.used ? 600 : 400, f }) + T(x + 14, ty + 106, condFit("받음: " + condIoLine(io.ins), cw - 26, 11.5), { z: 11.5, f: io.ins.length ? "sub" : "mute" }) + T(x + 14, ty + 124, condFit("보냄: " + condIoLine(io.outs), cw - 26, 11.5), { z: 11.5, f: io.outs.length ? "sub" : "mute" })
       + (q.inner ? T(x + 14, ty + 148, condFit(q.inner.now ? `안에서: ${q.inner.now}` : `안에서 한 일 ${q.inner.n}가지`, cw - 52, 11.5), { z: 11.5, w: 600, f: q.inner.now ? "acc" : "sub" }) : "") + "</g>" + info("tool:" + t.id, x + cw - 18, ty + th - 18, `${nm} 설명: 하는 일과 다른 툴과 주고받는 것`);
   });
@@ -3925,7 +3930,7 @@ function condSvg(v, { names = {}, art = {}, kinds = {}, uid = "c" } = {}) {
     const q = v.tools[t.id], x = SX(i), nm = names[t.id] || t.id, last = q.nums[q.nums.length - 1], hands = !kinds[t.id] ? "비서는 창만 엽니다" : `비서: ${condW(kinds[t.id], 12) > sw - 82 ? kinds[t.id].replace(/ · /g, "·") : kinds[t.id]}`, fl = v.side[t.id] || "", fc = fl === "now" ? "acc" : fl === "done" ? "ok" : fl ? "sub" : "line2", f = q.now || q.k === "err" ? KC[q.k] : q.k === "done" ? "ok" : (v.idle || t.own) && q.open ? "sub" : "mute";
     if (t.alm) { const said = fl === "back" ? "되돌림: " + t.alm : t.alm, lw = condW(said, 11.5) + 12; s += (fl ? "" : L(`M${SC(i)} ${bus}V${sy - 3}`, "line2")) + tip(SC(i), sy - 3, "down", fc, fl ? 2.5 : 1.5) + `<g class="lk" role="button" tabindex="0" data-info="side:${t.id}" aria-label="${condEsc(says(links["side:" + t.id]))}"><title>${condEsc(says(links["side:" + t.id]))}</title><rect x="${SC(i) - lw / 2}" y="${bus + 7}" width="${lw}" height="20" rx="7" style="fill:${V("bg")};stroke:${fl ? V(fc) : V("line")}"/>` + T(SC(i), bus + 21, said, { z: 11.5, w: fl ? 600 : 400, f: fl ? fc : "sub", a: "middle" }) + "</g>"; }
     s += `<g class="tool" role="button" tabindex="0" data-app="${t.id}" aria-label="${condEsc(`${nm} 열기. ${q.line}`)}"><title>${condEsc(`${nm}: ${q.line}${t.alm ? `. ECU ALM ${t.two ? "과" : "에서"} ${t.alm}${t.by ? "" : ` (${nm} 창에서)`}` : ""}. ${hands}`)}</title>` + box(x, sy, sw, sh, 12, "card", q.now ? KC[q.k] : "line", q.now ? 2 : 1, "box")
-      + (art[t.id] ? art[t.id](x + 10, sy + 11, 24) : "") + T(x + 41, sy + 22, condFit(nm, sw - 48, 13), { z: 13, w: 700 }) + T(x + 41, sy + 37, condFit(t.does, sw - 48, 11.5), { z: 11.5, f: "mute" }) + (q.open && !last ? dot(x + sw - 11, sy + 11, 3.5, "ok") : "")
+      + (art[t.id] ? art[t.id](x + 9, sy + 9, 28) : "") + T(x + 41, sy + 22, condFit(nm, sw - 48, 13), { z: 13, w: 700 }) + T(x + 41, sy + 37, condFit(t.does, sw - 48, 11.5), { z: 11.5, f: "mute" }) + (q.open && !last ? dot(x + sw - 11, sy + 11, 3.5, "ok") : "")
       + (last ? dot(x + sw - 9, sy + 1, 11, last.k === "wait" || last.k === "run" ? KC[last.k] : last.k === "done" ? "ok-bg" : last.k === "err" ? "err-bg" : "bg", KC[last.k]) + T(x + sw - 9, sy + 5.2, last.n, { z: 12, w: 700, a: "middle", f: last.k === "wait" || last.k === "run" ? "card" : last.k === "off" || last.k === "todo" ? "mute" : KC[last.k] }) : "")
       + T(x + 12, sy + 58, condFit(q.line, sw - 22, 12), { z: 12, w: q.used ? 600 : 400, f }) + T(x + 12, sy + 76, condFit(hands, sw - 40, 11), { z: 11, f: "mute" }) + "</g>" + info("tool:" + t.id, x + sw - 16, sy + sh - 16, `${nm} 설명: 하는 일과 다른 툴과 주고받는 것`);
   });
@@ -4252,7 +4257,7 @@ function mountConductor(root, opts = {}) {
       <div class="cold cflow cinfo" hidden></div>
     </div>`;
   const $ = s => root.querySelector(s), stage = $(".cstage"), old = $(".cold"), past = $(".cpast"), flow = $(".cflow:not(.cinfo)"), tell = $(".cinfo");
-  const names = Object.fromEntries(COND_ALL.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(COND_ALL.map(t => { const a = APPS[t.id]; return [t.id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
+  const names = Object.fromEntries(COND_ALL.map(t => [t.id, APPS[t.id].name])), art = Object.fromEntries(["assistant", ...COND_ALL.map(t => t.id)].map(id => { const a = APPS[id]; return [id, a.icon ? COND_ART.pic(a.icon) : COND_ART.glyph(a)]; }));
   const K = [["read", "조회"], ["view", "화면"], ["delegate", "맡기기"], ["change", "변경"]];
   const kinds = Object.fromEntries(ASST_AGENTS.map(a => [a.id, K.map(([k, n]) => [n, a.tools.filter(t => t.kind === k).length]).filter(([, c]) => c).map(([n, c]) => `${n} ${c}`)]).map(([id, l]) => [id, l.join(l.length > 3 ? "·" : " · ")]));
   let sample = false, last = "", pick = "", seen = COND.now()?.id || "", cur = null;        // pick: 지난 요청에서 고른 것 · cur: 지금 그린 것 (설명 창이 씀)
@@ -9988,7 +9993,7 @@ const Home = {
       <div class="mid">
         <div class="mark"><svg class="wm" viewBox="0 0 540 232" role="img" aria-label="AllInOne AI"><defs><linearGradient id="wmai" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E2367A"/><stop offset="1" stop-color="#8A48D8"/></linearGradient></defs><g class="ring"><path d="M317.3 54.6A109 109 0 0 1 392.3 4.4L397.2 34.0A79 79 0 0 0 342.8 70.4Z" fill="#E2367A"/><path d="M398.9 3.6A109 109 0 0 1 484.4 32.3L463.9 54.3A79 79 0 0 0 401.9 33.4Z" fill="#D23C93"/><path d="M489.1 37.0A109 109 0 0 1 518.5 122.4L488.6 119.5A79 79 0 0 0 467.4 57.7Z" fill="#BC42AD"/><path d="M517.7 129.0A109 109 0 0 1 468.0 204.3L452.0 178.9A79 79 0 0 0 488.0 124.3Z" fill="#A245C4"/><path d="M462.3 207.7A109 109 0 0 1 372.3 214.3L382.7 186.1A79 79 0 0 0 447.9 181.3Z" fill="#8A48D8"/></g><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><g transform="translate(357.7 33.9)"><path d="M-4 -6L-10 0L-4 6M4 -6L10 0L4 6M2 -8L-2 8"/></g><g transform="translate(440.0 22.9)"><rect x="-6" y="-6" width="12" height="12" rx="2"/><path d="M-3 -6V-10M3 -6V-10M-3 6V10M3 6V10M-6 -3H-10M-6 3H-10M6 -3H10M6 3H10"/></g><g transform="translate(498.9 81.4)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g><g transform="translate(488.5 163.7)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g><g transform="translate(416.9 205.7)"><circle r="3.2"/><circle r="6.6"/><path d="M6.6 0.0L9.6 0.0"/><path d="M4.7 4.7L6.8 6.8"/><path d="M0.0 6.6L0.0 9.6"/><path d="M-4.7 4.7L-6.8 6.8"/><path d="M-6.6 0.0L-9.6 0.0"/><path d="M-4.7 -4.7L-6.8 -6.8"/><path d="M-0.0 -6.6L-0.0 -9.6"/><path d="M4.7 -4.7L6.8 -6.8"/></g></g><text x="12" y="146" class="ink" font-size="80" font-style="italic" font-weight="800" textLength="320" lengthAdjust="spacingAndGlyphs">AllInOne</text><text x="350" y="160" fill="url(#wmai)" font-size="116" font-style="italic" font-weight="800" textLength="112" lengthAdjust="spacingAndGlyphs">AI</text></svg></div>
         <form id="ask" autocomplete="off">
-          <span class="ico" aria-hidden="true"><img src="${APPS.assistant.icon}" alt="" width="26" height="26" draggable="false"></span>
+          <span class="ico" aria-hidden="true"><img src="${APPS.assistant.icon}" alt="" width="32" height="32" draggable="false"></span>
           <input type="text" placeholder="AI 비서에게 물어보기" aria-label="AI 비서에게 물어보기" enterkeyhint="send">
           <button type="button" class="micb" aria-pressed="false">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
