@@ -4298,7 +4298,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self._json({"error": "AllInOneCode 를 찾지 못했습니다. 웹 데스크톱의 AllInOneCode 창에서 폴더를 지정하세요."}, 404)
             ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-                     ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}.get(f.suffix, "application/octet-stream")
+                     ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
             return self._raw(200, f.read_bytes(), ctype)
         if path == "/diag":
             self.send_response(301); self.send_header("Location", "/diag/"); self.end_headers(); return None

@@ -1,19 +1,16 @@
 """첫 화면의 바로가기 (index.html 'Home').
-- 그림 아이콘: SW DFMEA · DiagStudio · 안전 분석 · 회의 · 음성 기록 · 브라우저도 ECU ALM 처럼 그림(icons/<앱>.png, 원본은 icons/src/<앱>.svg)
+- 그림 아이콘은 모든 앱에 있음 (icons/<앱>.png, 자세한 확인은 test_icons.py)
 - 바로가기는 16개까지: 여덟 개까지 한 줄, 더 많으면 두 줄로 고르게. 16개면 [바로가기 추가]가 없어짐
 브라우저(Playwright · Chromium)가 있을 때만 화면으로 확인하고, 없으면 코드와 파일만 확인합니다.
 python -m unittest discover -s tests
 """
 from __future__ import annotations
 
-import re
-import struct
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 HTML = (HERE / "index.html").read_text(encoding="utf-8")
-DRAWN = ("dfmea", "diag", "safety", "meet", "voice", "browser")
 SIXTEEN = ["alm", "aod", "aic", "dfmea", "diag", "safety", "assistant", "aspice", "meet", "voice", "browser", "tas", "gitstudio", "terminal", "memo", "calc"]
 try:
     from playwright.sync_api import sync_playwright
@@ -22,24 +19,6 @@ except ImportError:                                                   # pragma: 
 
 
 class CodeTest(unittest.TestCase):
-    def test_the_six_apps_have_a_picture(self):
-        for app in DRAWN:
-            self.assertRegex(HTML, rf'\n  {app}: +\{{ name: "[^"]+",[^\n]* icon: "icons/{app}\.png",')
-            png = (HERE / "icons" / f"{app}.png").read_bytes()
-            self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
-            w, h, depth, colour = struct.unpack(">IIBB", png[16:26])
-            self.assertEqual((w, h, depth, colour), (256, 256, 8, 6), app)          # square, with transparency (RGBA)
-            self.assertLess(len(png), 80_000, app)
-            src = (HERE / "icons" / "src" / f"{app}.svg").read_text(encoding="utf-8")
-            self.assertIn('viewBox="0 0 128 128"', src)
-            self.assertNotRegex(src, r"<script|href=|<image|<foreignObject")          # a drawing only: nothing fetched, nothing run
-
-    def test_every_picture_named_in_the_registry_exists(self):
-        named = set(re.findall(r'icon: "(icons/[^"]+)"', HTML))
-        self.assertGreaterEqual(len(named), 12)
-        for rel in named:
-            self.assertTrue((HERE / rel).is_file(), rel)
-
     def test_sixteen_shortcuts(self):
         self.assertIn("  MAX: 16,", HTML)
         self.assertIn("최대 16개", (HERE / "README.md").read_text(encoding="utf-8"))
