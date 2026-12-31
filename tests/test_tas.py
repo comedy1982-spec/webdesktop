@@ -135,6 +135,24 @@ class TasManagerTest(unittest.TestCase):
         self.assertEqual(made, [(app, m.venv_python())]); self.assertTrue(m.venv_python().exists())  # a .venv in the tool's folder (its .gitignore hides it), requirements.txt into it
         self.assertIsNone(m.proc)
 
+    def test_pip_reads_requirements_as_utf8_on_any_pc(self):
+        """pip 25.0 전에는 requirements.txt 를 PC 의 기본 인코딩으로 읽음: 한글 Windows(cp949)에서 UTF-8 주석 하나에 설치가 멈췄음."""
+        app = make_repo(self.t).resolve()
+        (app / "requirements.txt").write_text("# TestAutoStudio v1.0.0 — Python 의존성\nflask\n", encoding="utf-8")
+        py, real, seen = app / ".venv" / "bin" / "python", launcher.subprocess.run, []
+
+        def fake_run(cmd, **kw):                                                                       # the child reads the file as old pip does: with the PC's encoding
+            code = "import locale,sys; sys.stdout.write(open(sys.argv[1], 'rb').read().decode(locale.getpreferredencoding(False)))"
+            r = real([sys.executable, "-c", code, cmd[-1]], env=kw["env"], capture_output=True); seen.append((cmd, r))
+            return mock.Mock(returncode=1)
+        with open(self.t / "tas.log", "w", encoding="utf-8") as log, mock.patch.object(launcher.subprocess, "run", fake_run), \
+                mock.patch.dict(launcher.os.environ, {"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}):
+            self.assertFalse(launcher.tas_install(app, py, log))
+        cmd, r = seen[0]
+        self.assertEqual((cmd[0], r.returncode), (str(py), 0), r.stderr.decode(errors="replace")); self.assertIn("의존성", r.stdout.decode("utf-8"))
+        told = (self.t / "tas.log").read_text(encoding="utf-8").splitlines()[-1]                        # what to do by hand: into the Python the launcher will use, not any "pip"
+        self.assertEqual(told, f'"{py}" -X utf8 -m pip install -r "{app / "requirements.txt"}"')
+
     def test_window_routes_and_packaging(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for part in ('tas: { name: "TestAutoStudio"', "function mountTas(", "/api/tas/status", "/api/tas/start", "/api/tas/config", 'class="tasframe"', 'Bridge.attach(opts.pid, "tas"', "tas: [] }"):
