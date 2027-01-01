@@ -1973,6 +1973,7 @@ function mountAlm(root, opts) {
                                                  tool "aod": aod.goto {target}  (HW 블록·부품·인터페이스·HSI·해석 → 블록도·회로도·PCB·HSIS·데이터시트·해석 화면)
                                                  tool "aic": aic.goto {target}  (SW 컴포넌트·유닛·테스트 → 코드·테스트·헤더)
        ECU ALM → alm.dfmea {project, id}       → SW DFMEA 에서 그 행 열기 (dfmea.goto)
+       ECU ALM → alm.assist {rid, tools, open, question} → 전개할 항목을 조력 툴(안전 분석 · DiagStudio · SW DFMEA)에 물어 툴마다 wd.assist {rid, tool, answer | error | closed} 로 돌려줌 (Helpers)
        AllInOneCode → aic.open-alm {id}        → ECU ALM 에서 그 항목 열기 (alm.open)
        AllInOneCode → aic.pushed {project}     → ECU ALM 화면 새로고침 (alm.refresh)
    - ECU ALM 창과 ECU ALM 이 연 창(항목 · 단계 …) 모두
@@ -2236,6 +2237,7 @@ const Bridge = {
       }
       if (d.type === "alm.code" && id(d.project)) return this.send("aic", { type: "aic.pull", project: d.project, focus: id(d.alm_id) ? d.alm_id : "" });
       if (d.type === "alm.dfmea" && id(d.project) && id(d.id)) return this.send("dfmea", { type: "dfmea.goto", project: d.project, id: d.id, sub: "chain" });
+      if (d.type === "alm.assist") return Helpers.forAlm(st, d);
       // ECU ALM 전개 지휘의 할 일 "도구 인계": 그 도구의 창을 엶 (이미 열려 있으면 앞으로). 정해진 도구만, 보내는 데이터는 없음
       if (d.type === "alm.app" && ALM_APPS.has(d.app)) {
         const w = [...WM.wins.values()].find(x => x.app === d.app);
@@ -2246,6 +2248,45 @@ const Bridge = {
         if (target) return this.send(d.tool, { type: d.tool + ".goto", target });
       }
     }
+  },
+};
+// 전개하기 전에 ECU ALM 이 조력 툴에 묻는 길. 물음(ecualm-ask/1)은 전개할 항목의 문장, 답(ecualm-answer/1)은 그 항목에 대해 툴이 아는 것.
+// 툴은 계산해 답하기만 하고 아무것도 바꾸지 않음. 닫힌 창은 사용자가 누른 때(open)에만 열고, 하나가 답하지 못해도 나머지는 그대로 감
+const Helpers = {
+  TOOLS: ["safety", "diag", "dfmea"],
+  async ask(tool, question, open) {
+    if (!open && !Bridge.isOpen(tool)) return { closed: true };
+    try {
+      let a;
+      if (tool === "dfmea") { await asstDfmea.up(); a = await asstJSON("/dfmea/api/ask" + asstQ({ project: BRIDGE_ID.test(question.project || "") ? question.project : "" }), { question }); }
+      else a = await Bridge.ask(tool, "ask", { question });
+      if (!a || a.format !== "ecualm-answer/1" || a.tool !== tool || !Array.isArray(a.findings)) throw new Error("답의 형식이 맞지 않습니다");
+      return { answer: a };
+    } catch (e) {
+      const why = String(e && e.message || e);
+      return { error: (/모르는 명령|없는 (SW DFMEA )?(주소|경로)/.test(why) ? `이 ${APPS[tool].name} 버전은 전개 전의 물음을 모릅니다. Update.bat 으로 업데이트한 뒤 창을 다시 여세요.` : why).slice(0, 400) };
+    }
+  },
+  async forAlm(st, d) {
+    const q = d.question, rid = typeof d.rid === "string" && /^[A-Za-z0-9-]{1,40}$/.test(d.rid) ? d.rid : "";
+    if (!rid || !q || typeof q !== "object" || q.format !== "ecualm-ask/1" || !Array.isArray(q.items) || q.items.length > 2000 || !Array.isArray(d.tools)) return;
+    const open = d.open === true, tools = this.TOOLS.filter(t => d.tools.includes(t)), fresh = open && tools.some(t => t !== "dfmea" && !Bridge.isOpen(t));
+    const all = tools.map(t => this.ask(t, q, open).then(r => Bridge.post(st, { type: "wd.assist", rid, tool: t, ...r })));
+    if (fresh) WM.focus(st.pid);                       // 연 창은 뒤에 두고, 묻던 화면을 앞에 남김
+    await Promise.all(all);
+  },
+  // AI 비서가 전개의 비용을 묻기 전에: 열려 있는 조력 툴에만 묻고 답을 ECU ALM 에 둠. 무엇을 했는지 한 줄. 물을 것이 없거나 예전 ECU ALM 이면 빈 글
+  async forAssistant(pj, from, to, ids) {
+    const q = asstQ({ project: pj });
+    let ask; try { ask = await asstJSON("/alm/assist/question" + q, { from, to, ids }); } catch { return ""; }
+    const tools = this.TOOLS.filter(t => (ask.tools || []).includes(t)), said = [];
+    if (!tools.length || !(ask.items || []).length) return "";
+    await Promise.all(tools.map(async t => {
+      let r = await this.ask(t, ask, false);
+      if (r.answer) { try { const k = await asstJSON("/alm/assist/answer" + q, { answer: r.answer }); r = { n: k.findings }; } catch (e) { r = { error: e.message }; } }
+      said.push(`${APPS[t].name} ${r.n !== undefined ? `결과 ${r.n}개` : r.closed ? "창이 닫혀 있어 묻지 않음" : "답 없음"}`);
+    }));
+    return `조력 툴에 물음: ${said.sort().join(" · ")}`;
   },
 };
 // DiagStudio 창 ↔ AllInOneDesign 의 열린 설계: 진단 창에서 고친 값을 그 회로가 온 설계에 바로 저장함 (설계 안의 DiagStudio에서 고친 것과 같음).
@@ -7222,12 +7263,18 @@ const ASST_PREVIEW = {
   "alm.roll": async (a, run) => {
     const pj = await asstAlm(a.project), what = { from: a.from, to: a.to, only: a.only || "all" }, key = JSON.stringify([pj, what]), had = a.ai !== "no" && ASST_ROLLED.get(key);
     let p = had && Date.now() - had.at < 50 * 60000 ? had.p : await asstRollJob("plan", { ...what, ...(a.ai === "no" ? { ai: false } : {}) }, pj, run || {});
+    let asked = "";
+    if (p.offer && p.est.asked && (p.items || []).length) {      // 열려 있는 조력 툴에 먼저 묻고, 그 답을 넣은 비용을 다시 봄
+      asked = await Helpers.forAssistant(pj, a.from, a.to, p.items.filter(x => x.at !== "calc").map(x => x.id).slice(0, 2000));
+      if (/결과 [1-9]/.test(asked)) p = await asstRollJob("plan", what, pj, run || {});
+    }
     if (p.offer) {                                 // ECU ALM 에 AI 가 연결되어 있음: 물을 것이 있으면 비용부터 묻고, 받아 둔 답으로 되면 바로 초안을 보임
       const e = p.est, g = p.gate, num = n => Number(n).toLocaleString("en-US");
       if (e.asked) {
         const cost = e.usd ? `약 $${e.usd[0].toFixed(2)}~$${e.usd[1].toFixed(2)}` : `토큰 약 ${num(e.tokens[0])}~${num(e.tokens[1])}`;
         return { what: `${p.name}: AI 로 초안 쓰기 (${e.asked}건 · ${cost})`,
           lines: [`AI 에 물을 상위 항목 ${e.asked}건 · 예상 비용 ${cost}${e.minutes && e.minutes[1] ? ` · 예상 시간 ${asstRollMin(e.minutes)}` : ""}${e.limit ? ` · $${e.limit.toFixed(2)} 에 닿으면 스스로 멈춤` : ""}`,
+                  asked, e.helped ? `그 가운데 ${e.helped}건은 조력 툴의 결과로 보강합니다. 승인되지 않은 값은 [TBD: 후보 값] 으로 씁니다` : "",
                   p.divide && p.divide.on ? `먼저 상위 항목 ${Number(p.divide.from) || 0}건을 모두 보고 ${p.divide.word || "설계"} 구성(책임, 인터페이스, 동적 뷰)을 제안한 뒤 나눕니다. 구성을 고치려면 ECU ALM 의 '전개 지휘' 화면에서 합니다` : "", p.way && p.way.say ? p.way.say : "", e.kept ? `전에 받아 둔 답 ${e.kept}건은 비용 없이 다시 씀` : "", p.calc ? `${p.calc}건은 AI 에 묻지 않고 계산함` : "",
                   g.mode !== "off" && g.ok < g.total ? `주의: 승인된 상위 항목은 ${g.ok}/${g.total}건입니다. 상위가 바뀌면 초안을 다시 봐야 합니다` : "",
                   `분석만 합니다. ECU ALM ${pj} 에 저장할지는 초안을 보인 뒤 한 번 더 묻습니다`, "일부 항목이나 장만 하려면 ECU ALM 의 '전개 지휘' 화면에서 고릅니다"].filter(Boolean),

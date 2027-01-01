@@ -26,9 +26,9 @@ const vm = require('node:vm'), src = require('node:fs').readFileSync(0, 'utf8');
 const wins = new Map(), sent = [], opened = []; let pid = 0;
 const frame = p => ({ contentWindow: { postMessage: (m, o) => sent.push([p, m, o]) }, on: {}, addEventListener(t, f) { this.on[t] = f; }, isConnected: true });
 const ctx = vm.createContext({ console, setTimeout: (f, ms) => setTimeout(f, ms > 1000 ? 60 : ms), clearTimeout, Math, URL, fetch: async () => ({ ok: false }), location: { origin: 'http://localhost:8000' },
-  APPS: { aod: { name: 'AllInOneDesign' }, diag: { name: 'DiagStudio' }, dfmea: { name: 'SW DFMEA' }, aic: { name: 'AllInOneCode' }, alm: { name: 'ECU ALM' } }, Theme: { get: () => 'dark' }, window: { addEventListener() {} },
+  APPS: { aod: { name: 'AllInOneDesign' }, diag: { name: 'DiagStudio' }, dfmea: { name: 'SW DFMEA' }, aic: { name: 'AllInOneCode' }, alm: { name: 'ECU ALM' }, safety: { name: '안전 분석' } }, Theme: { get: () => 'dark' }, window: { addEventListener() {} },
   WM: { wins, open(app) { const p = ++pid; wins.set(p, { pid: p, app }); opened.push(app); const f = frame(p); wins.get(p).f = f; ctx.Bridge.attach(p, app, f, 'http://localhost:8000'); return p; }, focus() {}, setTitle() {} } });
-vm.runInContext(src + ';globalThis.Bridge = Bridge; globalThis.DiagLink = DiagLink;', ctx);
+vm.runInContext(src + ';globalThis.Bridge = Bridge; globalThis.DiagLink = DiagLink; globalThis.Helpers = Helpers;', ctx);
 const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => setTimeout(r, ms)), out = {}, no = p => p.then(() => 'ok', e => e.message);
 (async () => {
   const a = B.ask('diag', 'state', { x: 1 }); await wait(5);
@@ -59,6 +59,23 @@ const B = ctx.Bridge, st = p => B.frames.get(p), wait = ms => new Promise(r => s
     B.handle(S, { wd: 1, type: 'diag.pull' }); await wait(5); reply(4, { project: { format: 'aod-diag' }, link: { key: 'K' }, other: 1 }); await wait(5);
     out.link = { closed: said('diag.kept')[0], not_opened: opened.slice(0, n0).filter(x => x === 'aod').length, one, asks: said('wd.ask').map(q => [q.op, q.args.rev, q.approved]), kept: said('diag.kept').slice(1).map(k => [k.n, k.ok, k.conflict, k.why]), take: Object.keys(said('diag.take')[0]) };
   }
+  // ECU ALM 이 전개하기 전에 조력 툴에 물음
+  {
+    wins.clear(); sent.length = 0; B.frames.clear(); const H = ctx.Helpers, q = { format: 'ecualm-ask/1', project: 'DADU 과제', items: [{ id: 'S-1', title: 't', text: 'x' }] }, back = () => sent.filter(x => x[1].type === 'wd.assist').map(x => x[1]);
+    const m = ctx.WM.open('alm'), M = st(m), d = ctx.WM.open('diag'), D = st(d); B.handle(M, { wd: 1, type: 'alm.ready', ask: 1 }); B.handle(D, { wd: 1, type: 'diag.ready', ask: 1 });
+    const say = (S, tool, more) => { const a = sent.filter(x => x[1].type === 'wd.ask').at(-1)[1]; B.handle(S, { wd: 1, type: 'wd.answer', rid: a.rid, ok: true, result: { format: 'ecualm-answer/1', tool, findings: [] }, ...more }); return a; };
+    const n0 = opened.length; B.handle(M, { wd: 1, type: 'alm.assist', rid: 'as1', tools: ['diag', 'dfmea', 'safety', 'aic'], open: false, question: q }); await wait(5); const asked = say(D, 'diag'); await wait(5);
+    const quiet = { opened: opened.length - n0, op: [asked.op, asked.approved, asked.args.question.items.length], back: back().map(x => [x.tool, x.rid, !!x.answer, !!x.closed]).sort() };
+    sent.length = 0; B.handle(M, { wd: 1, type: 'alm.assist', rid: 'as2', tools: ['diag'], open: true, question: q }); await wait(5); say(D, 'diag', { ok: false, error: 'DiagStudio 에서 모르는 명령입니다: ask' }); await wait(5); const old = back()[0].error;
+    sent.length = 0; B.handle(M, { wd: 1, type: 'alm.assist', rid: 'as3', tools: ['diag'], open: true, question: q }); await wait(5); say(D, 'safety'); await wait(5); const wrong = back()[0].error;
+    sent.length = 0; for (const bad of [{ rid: 'a b' }, { question: { ...q, format: 'x' } }, { question: null }, { tools: 'diag' }]) B.handle(M, { wd: 1, type: 'alm.assist', rid: 'as4', tools: ['diag'], open: true, question: q, ...bad });
+    B.handle(D, { wd: 1, type: 'alm.assist', rid: 'as5', tools: ['diag'], open: true, question: q }); await wait(5); const none = sent.length;
+    ctx.asstDfmea = { up: async () => {} }; ctx.asstQ = o => '?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v)); const urls = [];
+    ctx.asstJSON = async (u, b) => { urls.push([u, Object.keys(b)]); return u.startsWith('/alm/assist/question') ? { ...q, tools: ['dfmea', 'safety'] } : u.startsWith('/alm/assist/answer') ? { findings: 3 } : { format: 'ecualm-answer/1', tool: 'dfmea', findings: [1] }; };
+    ctx.WM.open('dfmea'); const line = await H.forAssistant('DADU', 'SYS1', 'SYS2', ['S-1']);
+    ctx.asstJSON = async () => { throw new Error('예전'); };
+    out.helpers = { quiet, old, wrong, none, line, urls, before: await H.forAssistant('DADU', 'SYS1', 'SYS2', ['S-1']) };
+  }
   console.log(JSON.stringify(out)); process.exit(0);
 })();
 """
@@ -88,6 +105,14 @@ class ToolBridgeTest(unittest.TestCase):
         self.assertEqual([x[:3] for x in k["kept"]], [[2, True, None], [3, True, None], [4, False, True], [5, False, None]])
         self.assertIn("Update.bat", k["kept"][3][3])
         self.assertEqual(sorted(k["take"]), ["link", "project", "type", "wd"])
+        h = o["helpers"]
+        self.assertEqual(h["quiet"], {"opened": 0, "op": ["ask", False, 1], "back": [["dfmea", "as1", False, True], ["diag", "as1", True, False], ["safety", "as1", False, True]]})      # 닫힌 창은 누르기 전에는 열지 않음
+        self.assertIn("Update.bat", h["old"])
+        self.assertIn("형식", h["wrong"])                                                       # 다른 툴의 답을 제 것이라 하지 못함
+        self.assertEqual(h["none"], 0)                                                          # 꼴이 틀린 물음, ECU ALM 이 아닌 창의 물음
+        self.assertEqual(h["line"], "조력 툴에 물음: SW DFMEA 결과 3개 · 안전 분석 창이 닫혀 있어 묻지 않음")
+        self.assertEqual([u for u, _ in h["urls"]], ["/alm/assist/question?project=DADU", "/dfmea/api/ask?", "/alm/assist/answer?project=DADU"])
+        self.assertEqual(h["before"], "")                                                       # 이 길을 모르는 예전 ECU ALM 이면 말없이 그대로 전개
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -155,6 +180,20 @@ class LauncherToolPathsTest(unittest.TestCase):
         self.assertEqual(Fake.seen, [])
         type(self).on = False
         self.assertEqual(self.req("GET", "/dfmea/api/state")[0], 503)
+
+    def test_the_helper_tools_are_asked_before_a_roll_out(self):
+        q = {"format": "ecualm-ask/1", "items": [{"id": "S-1", "text": "가" * 200000}]}                  # 전개할 항목의 본문이 모두 들어가 다른 요청보다 큼
+        self.assertEqual(self.req("POST", "/dfmea/api/ask?project=DADU", body={"question": q})[0], 200)
+        self.assertEqual((Fake.seen[-1][1], Fake.seen[-1][3]), ("/api/ask?project=DADU", {"question": q}))
+        self.assertEqual(self.req("POST", "/alm/assist/question?project=DADU", body={"from": "SYS1", "to": "SYS2", "ids": ["S-1", "../x", 3], "more": 1})[0], 200)
+        self.assertEqual((Fake.seen[-1][1], Fake.seen[-1][3], Fake.seen[-1][2].get("x-project")), ("/api/assist/question", {"from": "SYS1", "to": "SYS2", "ids": ["S-1"]}, "DADU"))
+        self.assertEqual(self.req("POST", "/alm/assist/answer?project=DADU", body={"answer": {"format": "ecualm-answer/1", "text": "가" * 200000}, "more": 1})[0], 200)
+        self.assertEqual((Fake.seen[-1][1], list(Fake.seen[-1][3])), ("/api/assist/answer", ["answer"]))
+        Fake.seen.clear()
+        self.assertEqual(self.req("POST", "/alm/assist/question", body={"from": "x", "to": "SYS2"})[0], 400)
+        self.assertEqual(self.req("POST", "/alm/assist/answer", {"X-Web-Desktop": ""}, {})[0], 403)
+        self.assertEqual(self.req("POST", "/aic/alm/assist/answer", body={})[0], 404)
+        self.assertEqual(Fake.seen, [])
 
     def raw(self, path, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
