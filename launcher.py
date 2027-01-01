@@ -2857,11 +2857,19 @@ def roll_body(what: str, d: dict):
     """전개의 한 단계로 ECU ALM 에 넘길 것만 추림. 형식이 틀리면 그 까닭(글)."""
     if what == "run":
         return {"plan": d["plan"]} if AGENT_JOB_RE.match(str(d.get("plan") or "")) else "계획 ID 형식이 아닙니다"
+    if what == "stop":
+        return {"job": d["job"]} if AGENT_JOB_RE.match(str(d.get("job") or "")) else "작업 ID 형식이 아닙니다"
     a, b = str(d.get("from") or ""), str(d.get("to") or "")
     if not (ROLL_STAGE.match(a) and ROLL_STAGE.match(b)):
         return "단계 이름 형식이 아닙니다"
     if what == "plan":
-        return {"from": a, "to": b, "only": "approved" if d.get("only") == "approved" else "all"}
+        out = {"from": a, "to": b, "only": "approved" if d.get("only") == "approved" else "all"}
+        # ai 없음: AI 가 연결되어 있으면 건수 · 예상 비용만 옴. true: AI 가 초안을 씀 (비용 카드를 승인한 뒤에만), false: AI 없이
+        if isinstance(d.get("ai"), bool):
+            out["ai"] = d["ai"]
+        if d.get("ai") is True and isinstance(d.get("limit_usd"), (int, float)) and not isinstance(d["limit_usd"], bool) and 0 < d["limit_usd"] < 10000:
+            out["limit_usd"] = d["limit_usd"]
+        return out
     picks = d.get("picks")
     if not isinstance(picks, list) or not 0 < len(picks) <= 5000:
         return "고른 항목이 없습니다"
@@ -4052,7 +4060,7 @@ class Handler(SimpleHTTPRequestHandler):
             # remote: 화면은 여기 있음. ECU ALM 이 자기 화면을 여는 대신 그 단계를 승인 카드로 묻고 실행하게
             body = json.dumps({"messages": msgs, "context": ctx, "confirm_all": True, "remote": True}, ensure_ascii=False).encode("utf-8")
             return self._alm_forward("POST", "/api/agent/start", cookie, project, body, timeout=120)
-        if path in ("/alm/rollout/plan", "/alm/rollout/run", "/alm/rollout/revise"):      # 계획(아무것도 쓰지 않음) → 승인 카드 → 그 계획대로 만들기
+        if path in ("/alm/rollout/plan", "/alm/rollout/run", "/alm/rollout/revise", "/alm/rollout/stop"):      # 계획(아무것도 쓰지 않음) → 승인 카드 → 그 계획대로 만들기
             out = roll_body(path.rsplit("/", 1)[-1], data)
             if isinstance(out, str):
                 return self._json({"error": out}, 400)
