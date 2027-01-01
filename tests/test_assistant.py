@@ -497,6 +497,10 @@ class AssistantCoreTest(unittest.TestCase):
             self.assertIn(f'"{t}": async', preview, t)                          # 바꾸는 일은 모두 승인 카드에 보일 내용을 먼저 계산함
             self.assertIn(f'"{t}": async', execs, t)
 
+    def test_a_thin_step_is_not_called_done(self):
+        for word in ("단계에 thin 이 있으면", "'AI 로 다시 쓰기'로 합니다", "alm.roll 은 이 일을 하지 않습니다", "p.divide && p.divide.on", "thin: condThin(x)"):
+            self.assertIn(word, HTML)
+
     def test_nothing_is_made_up(self):
         p = self.o["prove"]
         ok = lambda k: self.assertEqual(p[k][0], 0, (k, p[k]))

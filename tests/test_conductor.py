@@ -43,6 +43,7 @@ out.idle = pick(condView(null, names, { alm: true }));
 { const st = (doing, from, to) => condRoll({ project: "DADU", done: 2, total: 14, next: { do: doing, from, to, say: "…", why: "" }, steps: [{ name: "SYS.1 → SYS.2", state: "done", done: 4, sources: 4 }, { name: "SYS.2 → SWE.1", state: "todo", done: 1, sources: 4, todo: 3, shared: { with: "HWE.1", count: 2 }, may_change: "SYS.2 → SYS.3 전개 뒤 달라질 수 있음" }, { name: "x", state: "new" }] });
   out.roll = st("derive", "SYS2", "SWE1"); out.roll_other = [st("recheck", "SYS1", "SYS2").ask, st("approve", "SYS2", "SWE1").ask, st("reply", "SYS1", "SYS2").ask, condRoll(null), condRoll({ error: "x" })];
   out.left = [condLeft({ name: "SYS.2 → HWE.1", sources: 467, todo: 122 }), condLeft({ name: "SYS.2 → HWE.1", sources: 467, todo: 0 }), condLeft({ of: "SYS.2", name: "x", sources: 5, todo: 1, shared: {}, may_change: "" })];      // 앞의 것: 이 말을 주지 않는 예전 ECU ALM
+  out.roll_thin = (r => [r.rows[0].word, r.rows[0].note, r.rows[0].state, r.ask])(condRoll({ total: 1, done: 1, steps: [{ name: "SWE.2 → SWE.3", state: "done", done: 10, sources: 10, thin: ["SW 유닛 20건 중 20건에 로직이 없음"], redo: 10 }], next: { do: "redo", from: "SWE2", to: "SWE3", say: "…" } }));
   out.roll_person = condRoll({ total: 1, done: 0, steps: [], next: { do: "recheck", from: "SYS1", to: "SYS2", say: "…", suggested: 0 } }).ask; }
 const a = [plan("running"), step(1, "diag.load", "diag", "회로로 진단 만들기", "waiting"), { type: "wait", agent: "DiagStudio", what: "회로로 진단 만들기" }];
 out.wait = pick(see(a));
@@ -237,6 +238,7 @@ class ConductorCore(unittest.TestCase):
         self.assertEqual((a["name"], a["word"], a["done"], a["all"], a["pct"]), ("SYS.1 → SYS.2", "됨", 4, 4, 100))
         self.assertEqual((b["word"], b["pct"]), ("전개할 것 있음", round(b["done"] / b["all"] * 100)))
         self.assertIn("SYS.2 4건 중 3건 남음", b["note"])
+        self.assertEqual(self.o["roll_thin"], ["됨 · 얇음", "SW 유닛 20건 중 20건에 로직이 없음", "done", ""])      # 건수는 찼어도 얇은 곳은 이유까지. 다시 쓰기는 초안을 지우는 일이라 비서에게 맡기지 않음
         self.assertIn("앞으로 만들어질 항목의 수가 아닙니다", between("function condRollMount(roll)", "function mountConductor(root"))
         self.assertEqual((c["word"], c["pct"]), ("상위가 비어 있음", 0))
         self.assertIn("시험 결과는 세지 않습니다", between("function condRollMount(roll)", "function mountConductor(root"))
