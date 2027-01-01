@@ -335,6 +335,19 @@ eq("trim", asstTrim([{ role: "assistant", content: "a" }, { role: "user", conten
     eq("nothing_left", { states: ev.filter(e => e.type === "step").map(e => e.state), note: heard[1], halts: ev.filter(e => e.type === "halt").length, text: ev.find(e => e.type === "final").text }); }
   eq("claim_question", (await say(['{"final":"지난주에 만들었습니다."}'], "이 초안 누가 만들었어?")).again);
   eq("roll_check", [asstCheck("alm.roll", { from: "SYS1", to: "SYS2", only: "approved" }), asstCheck("alm.roll", { from: "SYS1" }), asstCheck("alm.roll", { from: "SYS9", to: "SYS2" }), asstNeedsConfirm("alm.roll"), asstNeedsConfirm("alm.revise"), asstNeedsConfirm("alm.rollout")]);
+  // AI 로 전개: 비용 카드 → 분석 → (모델에게 묻지 않고) 저장 카드
+  const twice = async (yes, fin) => {
+    const s = ['{"tool":"alm.roll","args":{"from":"SYS2","to":"HWE1"}}', ...fin], cards = [], ev = []; let n = 0, asked = 0, got = false;
+    const convo = await asstRun({ history: [{ role: "user", content: "SYS.2 를 HWE.1 로 전개해줘" }], ask: async () => { asked++; return s.shift(); },
+      preview: async () => (got ? { what: "AI 가 쓴 초안 저장", lines: [], ctx: { plan: "p" } } : { what: "AI 로 초안 쓰기 (4건 · 약 $0.10~$0.30)", lines: [], ctx: { ask: 1 } }),
+      exec: async (t, a, r, ctx) => { if (ctx.ask) { got = true; return { analyzed: "초안 4건", _summary: "초안 4건 · 아직 저장하지 않음", _next: { say: "", tool: t, args: a } }; } return { _changed: "ECU ALM P: 4건 초안을 만듦" }; },
+      confirm: async c => { cards.push(c.what); return yes[n++]; }, on: e => ev.push(e) });
+    const f = ev.at(-1);
+    return { cards, asked, left: s.length, changes: f.changes, text: f.text, next: convo.some(m => m.role === "user" && m.content.includes("_next")), made: convo.filter(m => m.made).length };
+  };
+  eq("roll_two_cards", await twice([true, true], ['{"final":"초안을 만들었습니다."}']));
+  eq("roll_not_saved", await twice([true, false], ['{"final":"SYS.2 → HWE.1 전개를 실행했습니다. 초안을 만들었습니다."}']));
+  eq("roll_cost_refused", await twice([false], ['{"final":"하지 않았습니다."}']));
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -415,6 +428,16 @@ class AssistantCoreTest(unittest.TestCase):
         self.assertEqual(o["claim_question"], 0)
         c = o["roll_check"]
         self.assertEqual((c[0], len(c[1]), len(c[2]), c[3:]), ([], 1, 1, [True, True, False]))
+
+    def test_an_ai_roll_out_asks_for_the_cost_and_then_for_saving(self):
+        r = self.o["roll_two_cards"]
+        self.assertEqual(r["cards"], ["AI 로 초안 쓰기 (4건 · 약 $0.10~$0.30)", "AI 가 쓴 초안 저장"])      # 모델은 두 번만 물음: 도구 고르기와 마지막 답
+        self.assertEqual((r["asked"], r["left"], r["changes"], r["next"], r["made"]), (2, 0, ["ECU ALM P: 4건 초안을 만듦"], False, 1))
+        r = self.o["roll_not_saved"]                                                                      # 분석만 하고 저장하지 않은 것을 만들었다고 하지 못함
+        self.assertEqual((len(r["cards"]), r["changes"], r["made"]), (2, [], 0))
+        self.assertTrue(r["text"].startswith("확인: 이번 요청에서 실제로 만들어지거나 바뀐 것은 없습니다."))
+        r = self.o["roll_cost_refused"]
+        self.assertEqual((len(r["cards"]), r["changes"], r["text"]), (1, [], "하지 않았습니다."))
 
     def test_parse(self):
         o = self.o
@@ -818,6 +841,10 @@ class LauncherAgentTest(unittest.TestCase):
         self.assertEqual(self.req("GET", "/alm/rollout/job/abc123")[0], 200)
         code, j = self.req("POST", "/alm/rollout/plan?project=DADU", self.WD, {"from": "SYS1", "to": "SYS2", "only": "weird", "ids": ["x"]})
         self.assertEqual((code, FakeAlm.seen[-1][1], FakeAlm.seen[-1][3]), (200, "/api/rollout/plan", {"from": "SYS1", "to": "SYS2", "only": "all"}))
+        for sent, kept in (({"ai": True, "limit_usd": 3.1}, {"ai": True, "limit_usd": 3.1}), ({"ai": False, "limit_usd": 3}, {"ai": False}), ({"ai": "yes", "limit_usd": 3}, {}), ({"ai": True, "limit_usd": -1}, {"ai": True})):
+            self.req("POST", "/alm/rollout/plan", self.WD, {"from": "SYS2", "to": "SWE1", **sent})
+            self.assertEqual(FakeAlm.seen[-1][3], {"from": "SYS2", "to": "SWE1", "only": "all", **kept})      # AI 는 true 라고 적힌 것만
+        self.assertIn(self.req("POST", "/alm/rollout/stop", self.WD, {"job": "../x"})[0], (400,))
         self.assertEqual(self.req("POST", "/alm/rollout/run", self.WD, {"plan": "abc123def456"})[0], 200)
         self.assertEqual(FakeAlm.seen[-1][3], {"plan": "abc123def456"})
         pick = {"id": "SYS2-1", "up": "CRS-1", "version": 1, "up_version": 2, "choice": "apply", "text": "몰래"}
