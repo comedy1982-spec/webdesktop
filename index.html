@@ -4004,14 +4004,16 @@ function condLeft(x) {
   if (!n(x.todo)) return "";
   return `${condOf(x)} ${n(x.sources)}건 중 ${n(x.todo)}건 남음` + (n(s.count) ? ` (${n(s.count)}건은 ${s.with} 에도 감)` : "") + (x.may_change ? ` · ${x.may_change}` : "");
 }
+// 건수는 찼어도 내용이 얇은 곳: ECU ALM 이 센 이유 그대로 (한곳에 몰린 요구, 이름뿐인 컴포넌트, 로직 없는 유닛). 세지 않는 예전 ECU ALM 이면 없음
+const condThin = x => (Array.isArray(x.thin) ? x.thin.map(String).filter(Boolean) : []);
 function condRoll(s) {
   if (!s || !Array.isArray(s.steps) || !s.next) return null;
   const n = s.next, on = x => String(x || "").replace(/^([A-Z]{3})(\d)$/, "$1.$2"), pair = `${on(n.from)} → ${on(n.to)}`;
   return { done: `${s.done} / ${s.total}단계`, project: String(s.project || ""), say: String(n.say || ""), why: String(n.why || ""),
            ask: n.do === "derive" ? `${pair} 전개해줘` : n.do === "recheck" && n.suggested !== 0 ? `${pair} 에서 바뀐 상위 내용을 반영해줘` : "",
-           rows: s.steps.map(x => { const n = v => Number(v) || 0, all = n(x.sources), up = x.upper || {}, st = COND_ROLL_ST[x.state] ? x.state : "empty";
-             return { name: String(x.name), test: !!x.verify, state: st, word: COND_ROLL_ST[st], done: n(x.done), all, pct: all ? Math.round(n(x.done) / all * 100) : 0,
-                      note: [condLeft(x), n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
+           rows: s.steps.map(x => { const n = v => Number(v) || 0, all = n(x.sources), up = x.upper || {}, st = COND_ROLL_ST[x.state] ? x.state : "empty", thin = condThin(x);
+             return { name: String(x.name), test: !!x.verify, state: st, word: COND_ROLL_ST[st] + (thin.length && st === "done" ? " · 얇음" : ""), thin, done: n(x.done), all, pct: all ? Math.round(n(x.done) / all * 100) : 0,
+                      note: [...thin, condLeft(x), n(x.changed_items) ? `상위가 바뀜 ${n(x.changed_items)}` : "", n(x.duty) ? `제출물 · 절차로 보임 ${n(x.duty)}` : "", n(x.out) ? `대상 아님 ${n(x.out)}` : "", n(x.hold) ? `회신 기다림 ${n(x.hold)}` : "", n(up.total) ? `상위 ${String(up.word || "승인")} ${n(up.ok)}/${n(up.total)}` : ""].filter(Boolean).join(" · ") }; }),
            dots: s.steps.map(x => ({ name: String(x.name), state: ["done", "recheck", "todo", "wait"].includes(x.state) ? x.state : "empty", tip: `${x.name}: ${x.done}/${x.sources}` + (x.todo ? ` · ${condLeft(x)}` : "") + (x.changed_items ? ` · 상위가 바뀜 ${x.changed_items}` : "") })) };
 }
 // ECU ALM 의 조력자 지도(/alm/helpers) → ASPICE 전체 흐름: 걸음마다 ECU ALM 안의 조력자가 몇이고 무엇이 빠졌는지, 어느 툴이 무엇을 받아 무엇을 주는지.
@@ -4951,6 +4953,7 @@ ${full ? "" : `${ASST_ALWAYS.map(id => ASST_AGENT_NAME[id]).join(" · ")} 의 �
   - 건수는 위 단계 항목을 센 것이니 무엇을 센 수인지 함께 적습니다. "HWE.1(122건)이 남아 있습니다"가 아니라 "SYS.2 467건 중 HWE.1 로 보낼 것 122건"처럼 적고, 양쪽으로 가는 수와 달라질 수 있다는 말이 left 에 있으면 함께 적습니다. 아직 만들지 않은 아래 항목이 이미 있는 것처럼 말하지 않습니다.
   - next.do 가 recheck 이면 더 전개하기 전에 alm.revise 로 바뀐 상위 내용을 먼저 반영합니다. 사람이 정할 항목(left_for_person)이 남으면 몇 건인지와 ECU ALM 의 '전개 지휘' 화면에서 정한다고 알리고 멈춥니다.
   - next.do 가 reply(고객 회신) · approve(승인) · import 이면 사람이 하는 일입니다. 대신 채우거나 승인하지 말고 알립니다.
+  - 단계에 thin 이 있으면 건수는 찼어도 내용이 얇은 것입니다. 다 되었다고만 하지 말고 thin 의 이유를 함께 알립니다. next.do 가 redo 이면 규칙이 쓴 초안을 AI 로 다시 쓰는 일이고, 있던 초안을 지우므로 사용자가 ECU ALM 의 '전개 지휘' 화면에서 'AI 로 다시 쓰기'로 합니다. alm.roll 은 이 일을 하지 않습니다.
   - 윗단계가 승인되지 않았다는 주의는 카드에 보이고 사용자가 정합니다. "승인된 것만"이라고 하면 only 를 approved 로 합니다.
   - 결과에 made 가 없으면 만들어진 것이 없는 것입니다. 제출물·절차로 보이는 고객 요구처럼 빠진 것이 있으면 수를 함께 알립니다.
 - alm.ask 의 답에 not_run 이 있으면 그 일은 실행되지 않은 것입니다. 했다고 말하지 말고, 할 수 있는 도구로 하거나 ECU ALM 창에서 하는 일이라고 알립니다.
@@ -6628,7 +6631,7 @@ const ASST_EXEC = {
     const s = await asstJSON("/alm/rollout" + asstQ({ project: pj }));
     return { project: pj, done: `${s.done}/${s.total}단계`, customer_replies: `${s.customer.answered}/${s.customer.total}`, when_upper_not_approved: s.gates[s.gate] || s.gate,
              counts_are: "rolled_out · left · not_applicable 은 모두 위 단계에 있는 항목을 센 수입니다. 만들어진 아래 항목이나 앞으로 만들어질 항목의 수가 아닙니다.",
-             steps: s.steps.filter(x => x.sources).map(x => ({ step: x.name, from: x.from, to: x.to, state: ASST_ROLL_STATE[x.state] || x.state, rolled_out: `${condOf(x)} ${x.sources}건 중 ${x.done}건`, ...(x.todo ? { left: condLeft(x) } : {}), ...(x.changed_items ? { upper_changed: x.changed_items } : {}), ...(x.reached ? { reached_from_further_up: x.reached } : {}), ...(x.hold ? { waiting_for_reply: x.hold } : {}), ...(x.duty ? { looks_like_submission_or_process: x.duty } : {}), ...(x.out ? { not_applicable: x.out } : {}), upper: `${x.upper.word} ${x.upper.ok}/${x.upper.total}` })),
+             steps: s.steps.filter(x => x.sources).map(x => ({ step: x.name, from: x.from, to: x.to, state: ASST_ROLL_STATE[x.state] || x.state, rolled_out: `${condOf(x)} ${x.sources}건 중 ${x.done}건`, ...(condThin(x).length ? { thin: condThin(x), ...(x.redo ? { rule_drafts_ai_could_rewrite: x.redo } : {}) } : {}), ...(x.todo ? { left: condLeft(x) } : {}), ...(x.changed_items ? { upper_changed: x.changed_items } : {}), ...(x.reached ? { reached_from_further_up: x.reached } : {}), ...(x.hold ? { waiting_for_reply: x.hold } : {}), ...(x.duty ? { looks_like_submission_or_process: x.duty } : {}), ...(x.out ? { not_applicable: x.out } : {}), upper: `${x.upper.word} ${x.upper.ok}/${x.upper.total}` })),
              next: s.next, source: asstAlmSrc(pj, "전개 진행"), _summary: `${s.done}/${s.total}단계 · 다음: ${asstClip(s.next.say, 70)}` };
   },
   "alm.roll": async (a, run, ctx) => {
@@ -7225,7 +7228,7 @@ const ASST_PREVIEW = {
         const cost = e.usd ? `약 $${e.usd[0].toFixed(2)}~$${e.usd[1].toFixed(2)}` : `토큰 약 ${num(e.tokens[0])}~${num(e.tokens[1])}`;
         return { what: `${p.name}: AI 로 초안 쓰기 (${e.asked}건 · ${cost})`,
           lines: [`AI 에 물을 상위 항목 ${e.asked}건 · 예상 비용 ${cost}${e.minutes && e.minutes[1] ? ` · 예상 시간 ${asstRollMin(e.minutes)}` : ""}${e.limit ? ` · $${e.limit.toFixed(2)} 에 닿으면 스스로 멈춤` : ""}`,
-                  p.way && p.way.say ? p.way.say : "", e.kept ? `전에 받아 둔 답 ${e.kept}건은 비용 없이 다시 씀` : "", p.calc ? `${p.calc}건은 AI 에 묻지 않고 계산함` : "",
+                  p.divide && p.divide.on ? `먼저 상위 항목 ${Number(p.divide.from) || 0}건을 모두 보고 ${p.divide.word || "설계"} 구성(책임, 인터페이스, 동적 뷰)을 제안한 뒤 나눕니다. 구성을 고치려면 ECU ALM 의 '전개 지휘' 화면에서 합니다` : "", p.way && p.way.say ? p.way.say : "", e.kept ? `전에 받아 둔 답 ${e.kept}건은 비용 없이 다시 씀` : "", p.calc ? `${p.calc}건은 AI 에 묻지 않고 계산함` : "",
                   g.mode !== "off" && g.ok < g.total ? `주의: 승인된 상위 항목은 ${g.ok}/${g.total}건입니다. 상위가 바뀌면 초안을 다시 봐야 합니다` : "",
                   `분석만 합니다. ECU ALM ${pj} 에 저장할지는 초안을 보인 뒤 한 번 더 묻습니다`, "일부 항목이나 장만 하려면 ECU ALM 의 '전개 지휘' 화면에서 고릅니다"].filter(Boolean),
           ctx: { pj, key, name: p.name, ask: what, limit: e.limit } };
